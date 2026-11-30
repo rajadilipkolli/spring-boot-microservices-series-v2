@@ -46,7 +46,7 @@
         <spotless.version>3.12.0</spotless.version>
         <maven-install-plugin.version>3.1.2</maven-install-plugin.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
-        <taikai.version>3.0.0</taikai.version>
+        <taikai.version>3.0.1</taikai.version>
 
         <properties-maven-plugin.version>1.4.0</properties-maven-plugin.version>
         <sonar-maven-plugin.version>5.9.0.7382</sonar-maven-plugin.version>
