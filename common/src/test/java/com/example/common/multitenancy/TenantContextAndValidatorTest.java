@@ -63,7 +63,10 @@ class TenantContextAndValidatorTest {
         assertThat(TenantValidator.resolveAndValidate(" ", props)).isNull();
 
         props.setStrict(true);
+        props.setDefaultTenant("default-t");
         assertThatThrownBy(() -> TenantValidator.resolveAndValidate(null, props))
+                .isInstanceOf(TenantException.class);
+        assertThatThrownBy(() -> TenantValidator.resolveAndValidate(" ", props))
                 .isInstanceOf(TenantException.class);
 
         props.setAllowedTenants(Set.of("acme", "globex"));

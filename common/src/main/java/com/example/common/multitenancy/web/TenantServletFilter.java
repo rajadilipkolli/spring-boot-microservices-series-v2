@@ -35,7 +35,11 @@ public class TenantServletFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
         String path = request.getRequestURI();
-        return path != null && path.startsWith("/actuator");
+        if (path == null) {
+            return false;
+        }
+        String appPath = path.substring(request.getContextPath().length());
+        return appPath.equals("/actuator") || appPath.startsWith("/actuator/");
     }
 
     @Override

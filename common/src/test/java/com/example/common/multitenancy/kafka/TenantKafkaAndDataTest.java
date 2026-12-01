@@ -20,15 +20,30 @@ import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.kafka.clients.admin.NewTopic;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.serialization.StringDeserializer;
 import org.jooq.ExecuteContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.testcontainers.kafka.KafkaContainer;
 
 class TenantKafkaAndDataTest {
 
@@ -94,9 +109,11 @@ class TenantKafkaAndDataTest {
                                 Connection.class.getClassLoader(),
                                 new Class<?>[] {Connection.class},
                                 (proxy, method, args) ->
-                                        "createStatement".equals(method.getName())
-                                                ? statement
-                                                : null);
+                                        switch (method.getName()) {
+                                            case "createStatement" -> statement;
+                                            case "getAutoCommit" -> false;
+                                            default -> null;
+                                        });
         ExecuteContext executeContext =
                 (ExecuteContext)
                         Proxy.newProxyInstance(
@@ -106,16 +123,81 @@ class TenantKafkaAndDataTest {
                                         "connection".equals(method.getName()) ? connection : null);
 
         TenantJooqExecuteListener listener = new TenantJooqExecuteListener(props);
-        TenantContext.runWithTenant("acme", () -> listener.start(executeContext));
+        TenantContext.runWithTenant("acme", () -> listener.executeStart(executeContext));
 
         assertThat(executedSql).containsExactly("SET LOCAL app.current_tenant = 'acme'");
 
         TenantCurrentIdentifierResolver resolver = new TenantCurrentIdentifierResolver(props);
         assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("fallback");
+        props.setStrict(true);
+        assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("fallback");
+        props.setAllowedTenants(Set.of("acme"));
+        assertThatThrownBy(resolver::resolveCurrentTenantIdentifier)
+                .isInstanceOf(TenantException.class);
+        props.setDefaultTenant(null);
+        assertThatThrownBy(resolver::resolveCurrentTenantIdentifier)
+                .isInstanceOf(TenantException.class);
+        props.setStrict(false);
+        assertThatThrownBy(resolver::resolveCurrentTenantIdentifier)
+                .isInstanceOf(TenantException.class);
+        props.setAllowedTenants(Set.of());
+        assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("default");
         assertThat(resolver.validateExistingCurrentSessions()).isTrue();
         TenantContext.runWithTenant(
                 "acme",
                 () -> assertThat(resolver.resolveCurrentTenantIdentifier()).isEqualTo("acme"));
+    }
+
+    @Test
+    @DisabledInNativeImage
+    void autoConfiguredKafkaTemplateSendsTenantHeader() {
+        String topic = "tenant-events";
+        try (var broker = new KafkaContainer("apache/kafka-native:4.4.0")) {
+            broker.start();
+            new ApplicationContextRunner()
+                    .withConfiguration(
+                            AutoConfigurations.of(
+                                    KafkaAutoConfiguration.class,
+                                    TenantKafkaAutoConfiguration.class))
+                    .withPropertyValues(
+                            "spring.kafka.bootstrap-servers=" + broker.getBootstrapServers(),
+                            "app.multitenancy.header-name=X-Custom-Tenant")
+                    .withBean(NewTopic.class, () -> new NewTopic(topic, 1, (short) 1))
+                    .run(context -> {
+                        @SuppressWarnings("unchecked")
+                        var template =
+                                (KafkaTemplate<String, String>)
+                                        context.getBean(KafkaTemplate.class);
+                        TenantContext.callWithTenant(
+                                "acme",
+                                () ->
+                                        template.send(topic, "key", "value")
+                                                .get(10, TimeUnit.SECONDS));
+                        try (var consumer =
+                                new KafkaConsumer<>(
+                                        Map.of(
+                                                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                                                broker.getBootstrapServers()),
+                                        new StringDeserializer(),
+                                        new StringDeserializer())) {
+                            var partitions = List.of(new TopicPartition(topic, 0));
+                            consumer.assign(partitions);
+                            consumer.seekToBeginning(partitions);
+                            assertThat(consumer.poll(Duration.ofSeconds(10)))
+                                    .singleElement()
+                                    .satisfies(record ->
+                                            assertThat(
+                                                            record.headers()
+                                                                    .lastHeader("X-Custom-Tenant")
+                                                                    .value())
+                                                    .isEqualTo(
+                                                            "acme"
+                                                                    .getBytes(
+                                                                            StandardCharsets
+                                                                                    .UTF_8)));
+                        }
+                    });
+        }
     }
 
     @Test
@@ -129,6 +211,12 @@ class TenantKafkaAndDataTest {
                     assertThat(context).hasSingleBean(TenantKafkaProducerInterceptor.class);
                     assertThat(context).hasSingleBean(TenantCurrentIdentifierResolver.class);
                     assertThat(context).hasSingleBean(TenantJooqExecuteListener.class);
+                    Map<String, Object> settings = new HashMap<>();
+                    context.getBean(HibernatePropertiesCustomizer.class).customize(settings);
+                    assertThat(settings)
+                            .containsEntry(
+                                    "hibernate.tenant_identifier_resolver",
+                                    context.getBean(TenantCurrentIdentifierResolver.class));
                 });
     }
 }

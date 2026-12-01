@@ -8,6 +8,7 @@ package com.example.common.multitenancy.data;
 
 import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.TenantValidator;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 
 /**
@@ -27,7 +28,10 @@ public class TenantCurrentIdentifierResolver implements CurrentTenantIdentifierR
         return TenantContext.getTenantId()
                 .orElseGet(() -> {
                     String fallback = properties.getDefaultTenant();
-                    return (fallback != null && !fallback.isBlank()) ? fallback : "default";
+                    if (!properties.isStrict() && (fallback == null || fallback.isBlank())) {
+                        fallback = "default";
+                    }
+                    return TenantValidator.resolveAndValidate(fallback, properties);
                 });
     }
 

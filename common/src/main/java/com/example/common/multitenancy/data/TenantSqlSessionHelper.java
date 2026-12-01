@@ -14,6 +14,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Shared SQL session helpers for PostgreSQL Row-Level Security (RLS) using {@code SET LOCAL}. Both
@@ -60,9 +61,70 @@ public final class TenantSqlSessionHelper {
         if (tenantId.isEmpty()) {
             return;
         }
-        String sql = buildSetLocalSql(properties, tenantId.get());
+        if (connection.getAutoCommit()) {
+            throw new SQLException("SET LOCAL requires an active transaction");
+        }
+        setLocal(connection, buildSetLocalSql(properties, tenantId.get()));
+    }
+
+    /**
+     * Starts a local transaction only when RLS needs one and the connection is in auto-commit mode.
+     * The caller must finish any transaction returned by this method before releasing the
+     * connection.
+     */
+    static @Nullable LocalTransaction beginStatement(
+            Connection connection, TenantProperties properties) throws SQLException {
+        var tenant = TenantContext.getTenantId();
+        if (!properties.isRlsEnabled() || tenant.isEmpty()) {
+            return null;
+        }
+        String sql = buildSetLocalSql(properties, tenant.get());
+        LocalTransaction transaction = null;
+        if (connection.getAutoCommit()) {
+            connection.setAutoCommit(false);
+            transaction = new LocalTransaction(connection);
+        }
+        try {
+            setLocal(connection, sql);
+            return transaction;
+        } catch (SQLException | RuntimeException ex) {
+            if (transaction != null) {
+                try {
+                    transaction.finish(false);
+                } catch (SQLException cleanup) {
+                    ex.addSuppressed(cleanup);
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static void setLocal(Connection connection, String sql) throws SQLException {
         try (Statement stmt = connection.createStatement()) {
             stmt.execute(sql);
+        }
+    }
+
+    record LocalTransaction(Connection connection) {
+
+        void finish(boolean success) throws SQLException {
+            if (success) {
+                try {
+                    connection.commit();
+                } catch (SQLException ex) {
+                    try {
+                        finish(false);
+                    } catch (SQLException cleanup) {
+                        ex.addSuppressed(cleanup);
+                    }
+                    throw ex;
+                }
+            } else {
+                connection.rollback();
+            }
+            // Switching back to auto-commit can implicitly commit, so do so only after a
+            // successful commit or rollback.
+            connection.setAutoCommit(true);
         }
     }
 }

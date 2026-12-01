@@ -14,7 +14,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.client.RestClient;
@@ -44,5 +46,15 @@ public class TenantWebAutoConfiguration {
     @ConditionalOnClass(RestClient.class)
     public TenantRestClientInterceptor tenantRestClientInterceptor(TenantProperties properties) {
         return new TenantRestClientInterceptor(properties);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(RestClientCustomizer.class)
+    static class ClientCustomizationConfiguration {
+
+        @Bean
+        RestClientCustomizer tenantRestClientCustomizer(TenantRestClientInterceptor component) {
+            return builder -> builder.requestInterceptor(component);
+        }
     }
 }

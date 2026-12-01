@@ -67,6 +67,14 @@ public class CommonRuntimeHints implements RuntimeHintsRegistrar {
                         MemberCategory.INVOKE_DECLARED_METHODS,
                         MemberCategory.ACCESS_DECLARED_FIELDS);
         hints.resources().registerPattern("schema-processed-messages.sql");
+        if (ClassUtils.isPresent(
+                "org.apache.kafka.clients.producer.ProducerInterceptor", classLoader)) {
+            hints.reflection()
+                    .registerType(
+                            TypeReference.of(
+                                    "com.example.common.multitenancy.kafka.TenantKafkaProducerInterceptor"),
+                            MemberCategory.INVOKE_PUBLIC_CONSTRUCTORS);
+        }
         if (ClassUtils.isPresent("io.hypersistence.tsid.TSID", classLoader)) {
             hints.reflection()
                     .registerType(

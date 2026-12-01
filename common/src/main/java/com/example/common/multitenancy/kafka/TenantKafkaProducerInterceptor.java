@@ -21,7 +21,12 @@ import org.jspecify.annotations.Nullable;
  */
 public class TenantKafkaProducerInterceptor implements ProducerInterceptor<Object, Object> {
 
-    private final TenantProperties properties;
+    static final String TENANT_PROPERTIES_CONFIG =
+            TenantKafkaProducerInterceptor.class.getName() + ".properties";
+
+    private TenantProperties properties = new TenantProperties();
+
+    public TenantKafkaProducerInterceptor() {}
 
     public TenantKafkaProducerInterceptor(TenantProperties properties) {
         this.properties = properties;
@@ -52,6 +57,8 @@ public class TenantKafkaProducerInterceptor implements ProducerInterceptor<Objec
 
     @Override
     public void configure(Map<String, ?> configs) {
-        // Configured via Spring TenantProperties
+        if (configs.get(TENANT_PROPERTIES_CONFIG) instanceof TenantProperties tenantProperties) {
+            this.properties = tenantProperties;
+        }
     }
 }

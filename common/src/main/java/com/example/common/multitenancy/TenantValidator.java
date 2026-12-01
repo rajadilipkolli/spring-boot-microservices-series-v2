@@ -22,7 +22,8 @@ public final class TenantValidator {
 
     /**
      * Resolves and validates a candidate tenant ID, falling back to {@link
-     * TenantProperties#getDefaultTenant()} when {@code candidate} is null or blank.
+     * TenantProperties#getDefaultTenant()} only in non-strict mode when {@code candidate} is null
+     * or blank.
      *
      * @param candidate raw tenant identifier from request, JWT, or message header
      * @param properties multitenancy configuration
@@ -31,16 +32,17 @@ public final class TenantValidator {
      */
     public static @Nullable String resolveAndValidate(
             @Nullable String candidate, TenantProperties properties) {
-        String resolved =
-                (candidate == null || candidate.isBlank())
-                        ? properties.getDefaultTenant()
-                        : candidate.trim();
-
+        String resolved = candidate;
         if (resolved == null || resolved.isBlank()) {
             if (properties.isStrict()) {
                 throw new TenantException("Missing required tenant identifier");
             }
-            return null;
+            resolved = properties.getDefaultTenant();
+            if (resolved == null || resolved.isBlank()) {
+                return null;
+            }
+        } else {
+            resolved = resolved.trim();
         }
 
         validate(resolved, properties.getAllowedTenants());

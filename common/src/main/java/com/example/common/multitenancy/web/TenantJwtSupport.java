@@ -7,11 +7,14 @@
 package com.example.common.multitenancy.web;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.BeanFactoryUtils;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.util.ClassUtils;
 import reactor.core.publisher.Mono;
 
@@ -38,6 +41,11 @@ final class TenantJwtSupport {
         return ServletDelegate.extract(claimName);
     }
 
+    static boolean isReactiveJwtEnabled(ListableBeanFactory beans) {
+        return JWT_PRESENT && ReactiveDelegate.hasDecoder(beans);
+    }
+
+    // An empty string represents an authenticated JWT with no tenant claim.
     static Mono<String> extractFromReactiveSecurityContext(String claimName) {
         if (!JWT_PRESENT) {
             return Mono.empty();
@@ -61,9 +69,21 @@ final class TenantJwtSupport {
     }
 
     private static final class ReactiveDelegate {
+        private static boolean hasDecoder(ListableBeanFactory beans) {
+            return BeanFactoryUtils.beanNamesForTypeIncludingAncestors(
+                                    beans, ReactiveJwtDecoder.class, true, false)
+                            .length
+                    > 0;
+        }
+
         private static Mono<String> extract(String claimName) {
             return ReactiveSecurityContextHolder.getContext()
-                    .mapNotNull(ctx -> extractClaim(ctx.getAuthentication(), claimName));
+                    .mapNotNull(SecurityContext::getAuthentication)
+                    .filter(auth -> auth.isAuthenticated() && auth.getPrincipal() instanceof Jwt)
+                    .map(auth -> {
+                        String claim = extractClaim(auth, claimName);
+                        return claim != null ? claim : "";
+                    });
         }
     }
 }

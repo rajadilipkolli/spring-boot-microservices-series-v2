@@ -10,8 +10,10 @@ import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.TenantException;
 import com.example.common.multitenancy.TenantProperties;
 import com.example.common.multitenancy.TenantValidator;
+import io.micrometer.context.ContextRegistry;
 import java.nio.charset.StandardCharsets;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpStatus;
@@ -20,6 +22,7 @@ import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import reactor.core.publisher.Hooks;
 import reactor.core.publisher.Mono;
 
 /**
@@ -30,14 +33,32 @@ import reactor.core.publisher.Mono;
 public class TenantWebFilter implements WebFilter, Ordered {
 
     private final TenantProperties properties;
+    private final boolean jwtEnabled;
+
+    static {
+        // Reactor restores this MDC entry around callbacks, including after thread switches.
+        ContextRegistry.getInstance()
+                .registerThreadLocalAccessor(
+                        TenantContext.REACTOR_CONTEXT_KEY,
+                        () -> MDC.get(TenantContext.MDC_KEY),
+                        tenant -> MDC.put(TenantContext.MDC_KEY, tenant),
+                        () -> MDC.remove(TenantContext.MDC_KEY));
+        Hooks.enableAutomaticContextPropagation();
+    }
 
     public TenantWebFilter(TenantProperties properties) {
+        this(properties, false);
+    }
+
+    TenantWebFilter(TenantProperties properties, boolean jwtEnabled) {
         this.properties = properties;
+        this.jwtEnabled = jwtEnabled;
     }
 
     @Override
     public int getOrder() {
-        return Ordered.HIGHEST_PRECEDENCE + 20;
+        // Spring Security's WebFilterChainProxy is ordered at -100.
+        return 0;
     }
 
     @Override
@@ -53,8 +74,11 @@ public class TenantWebFilter implements WebFilter, Ordered {
 
         return TenantJwtSupport.extractFromReactiveSecurityContext(properties.getJwtClaimName())
                 .map(jwtTenant -> new Resolution(jwtTenant, true))
-                .switchIfEmpty(Mono.just(new Resolution(headerTenant, false)))
+                .defaultIfEmpty(new Resolution(jwtEnabled ? null : headerTenant, false))
                 .flatMap(resolution -> {
+                    if (resolution.fromJwt() && resolution.candidate().isBlank()) {
+                        return writeError(exchange, "Missing required tenant claim");
+                    }
                     String tenantId;
                     try {
                         tenantId =
@@ -64,21 +88,26 @@ public class TenantWebFilter implements WebFilter, Ordered {
                         return writeError(exchange, ex.getMessage());
                     }
 
-                    if (tenantId == null) {
-                        return chain.filter(exchange);
-                    }
-
                     ServerWebExchange targetExchange = exchange;
-                    if (resolution.fromJwt()) {
+                    if (resolution.fromJwt() || jwtEnabled) {
                         ServerHttpRequest mutatedRequest =
                                 exchange.getRequest()
                                         .mutate()
-                                        .headers(headers -> headers.set(headerName, tenantId))
+                                        .headers(headers -> {
+                                            headers.remove(headerName);
+                                            if (resolution.fromJwt()) {
+                                                headers.set(headerName, tenantId);
+                                            }
+                                        })
                                         .build();
                         targetExchange = exchange.mutate().request(mutatedRequest).build();
                     }
 
-                    return chain.filter(targetExchange)
+                    if (tenantId == null) {
+                        return chain.filter(targetExchange);
+                    }
+                    ServerWebExchange scopedExchange = targetExchange;
+                    return Mono.defer(() -> chain.filter(scopedExchange))
                             .contextWrite(TenantContext.withReactorContext(tenantId));
                 });
     }

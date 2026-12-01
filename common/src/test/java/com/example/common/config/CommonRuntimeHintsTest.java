@@ -12,7 +12,9 @@ import com.example.common.dto.OrderDto;
 import com.example.common.dto.PagedResult;
 import com.example.common.dto.ProductDto;
 import com.example.common.kafka.dlt.DltRecordPayload;
+import com.example.common.multitenancy.kafka.TenantKafkaProducerInterceptor;
 import com.example.common.tsid.TsidFactorySupplier;
+import org.apache.kafka.clients.producer.ProducerInterceptor;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.springframework.aot.hint.RuntimeHints;
@@ -45,16 +47,17 @@ class CommonRuntimeHintsTest {
                         TypeReference.of(OrderDto.class),
                         TypeReference.of(OrderDto.OrderItemDto.class),
                         TypeReference.of(DltRecordPayload.class),
-                        TypeReference.of(TsidFactorySupplier.class));
+                        TypeReference.of(TsidFactorySupplier.class),
+                        TypeReference.of(TenantKafkaProducerInterceptor.class));
         assertThat(RuntimeHintsPredicates.resource().forResource("schema-processed-messages.sql"))
                 .accepts(hints);
         assertThat(hints.proxies().jdkProxyHints()).isEmpty();
     }
 
     @Test
-    void omitsPagedResultWhenSpringDataAbsent() {
+    void omitsHintsForAbsentOptionalDependencies() {
         RuntimeHints hints = new RuntimeHints();
-        ClassLoader filteredLoader = new FilteredClassLoader(Page.class);
+        ClassLoader filteredLoader = new FilteredClassLoader(Page.class, ProducerInterceptor.class);
         registrar.registerHints(hints, filteredLoader);
 
         assertThat(RuntimeHintsPredicates.reflection().onType(PagedResult.class)).rejects(hints);

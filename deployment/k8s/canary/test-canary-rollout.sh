@@ -38,39 +38,59 @@ TIMEOUT=120
 ELAPSED=0
 STATUS=""
 while [ $ELAPSED -lt $TIMEOUT ]; do
-    STATUS=$(kubectl -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" -o jsonpath='{.status.phase}' 2>/dev/null || echo "Waiting")
-    if [ "$STATUS" == "Initialized" ]; then
-        echo "Canary ${TARGET_DEPLOYMENT} is successfully Initialized."
+    STATUS=$(kubectl --request-timeout=5s -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" -o jsonpath='{.status.phase}' 2>/dev/null || echo "Waiting")
+    if [[ "$STATUS" == "Initialized" || "$STATUS" == "Succeeded" ]]; then
+        echo "Canary ${TARGET_DEPLOYMENT} is initialized (phase: ${STATUS})."
         break
+    fi
+    if [ "$STATUS" == "Failed" ]; then
+        echo "ERROR: Canary entered Failed during initialization."
+        exit 1
     fi
     echo "Current status: '${STATUS}'... waiting (elapsed: ${ELAPSED}s)"
     sleep 5
     ELAPSED=$((ELAPSED + 5))
 done
 
-if [ "$STATUS" != "Initialized" ]; then
-    echo "WARNING: Canary did not reach 'Initialized' within ${TIMEOUT}s. (Current: ${STATUS})"
+if [[ "$STATUS" != "Initialized" && "$STATUS" != "Succeeded" ]]; then
+    echo "ERROR: Canary did not initialize within ${TIMEOUT}s. (Current: ${STATUS})"
     echo "Please verify Flagger controller logs: kubectl -n flagger-system logs -l app=flagger"
+    exit 1
 fi
 
 echo "5. Simulating Rollout Scenario (triggering image update)..."
 CURRENT_IMAGE=$(kubectl -n "${NAMESPACE}" get deployment "${TARGET_DEPLOYMENT}" -o jsonpath='{.spec.template.spec.containers[0].image}')
 echo "Current image: ${CURRENT_IMAGE}"
 
+PREVIOUS_SPEC=$(kubectl -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" -o jsonpath='{.status.lastAppliedSpec}')
+
 echo "Triggering new release with an updated annotation..."
-kubectl -n "${NAMESPACE}" patch deployment "${TARGET_DEPLOYMENT}" -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"date\":\"$(date +%s)\"}}}}}"
+kubectl -n "${NAMESPACE}" patch deployment "${TARGET_DEPLOYMENT}" -p "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"date\":\"$(date +%s%N)\"}}}}}"
 
 echo "Monitoring canary rollout phase..."
-for i in {1..12}; do
-    PHASE=$(kubectl -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" -o jsonpath='{.status.phase}' 2>/dev/null || echo "Unknown")
-    WEIGHT=$(kubectl -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" -o jsonpath='{.status.canaryWeight}' 2>/dev/null || echo "0")
-    echo "Rollout progress: Phase=${PHASE}, CanaryWeight=${WEIGHT}%"
-    if [ "$PHASE" == "Succeeded" ]; then
+ROLLOUT_SUCCEEDED=false
+# Each analysis step takes 30s in the catalog canary manifest.
+for ((i=0; i<60; i++)); do
+    snapshot=$(kubectl --request-timeout=5s -n "${NAMESPACE}" get canary "${TARGET_DEPLOYMENT}" \
+        -o jsonpath='{.status.phase}{"|"}{.status.canaryWeight}{"|"}{.status.lastAppliedSpec}' 2>/dev/null || echo "Unknown||")
+    IFS='|' read -r PHASE WEIGHT APPLIED_SPEC <<< "$snapshot"
+    echo "Rollout progress: Phase=${PHASE}, CanaryWeight=${WEIGHT:-0}%"
+    if [ "$PHASE" == "Failed" ]; then
+        echo "ERROR: Canary rollout failed."
+        exit 1
+    fi
+    if [[ "$PHASE" == "Succeeded" && -n "$APPLIED_SPEC" && "$APPLIED_SPEC" != "$PREVIOUS_SPEC" ]]; then
         echo "Canary rollout succeeded!"
+        ROLLOUT_SUCCEEDED=true
         break
     fi
     sleep 10
 done
+
+if [ "$ROLLOUT_SUCCEEDED" != "true" ]; then
+    echo "ERROR: Timed out waiting for Flagger to complete the patched rollout."
+    exit 1
+fi
 
 echo "6. Simulating Rollback Scenario (optional chaos/failure injection test)..."
 echo "To test automated rollback under failure:"

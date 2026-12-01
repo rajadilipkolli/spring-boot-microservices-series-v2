@@ -7,6 +7,9 @@
 package com.example.common.multitenancy.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.TenantProperties;
@@ -16,9 +19,12 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.boot.webclient.autoconfigure.WebClientAutoConfiguration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -35,9 +41,14 @@ import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
 class TenantWebMultitenancyTest {
 
@@ -68,6 +79,11 @@ class TenantWebMultitenancyTest {
 
         MockHttpServletRequest actuatorReq = new MockHttpServletRequest("GET", "/actuator/health");
         assertThat(filter.shouldNotFilter(actuatorReq)).isTrue();
+
+        MockHttpServletRequest contextual =
+                new MockHttpServletRequest("GET", "/shop/actuator/health");
+        contextual.setContextPath("/shop");
+        assertThat(filter.shouldNotFilter(contextual)).isTrue();
     }
 
     @Test
@@ -112,26 +128,41 @@ class TenantWebMultitenancyTest {
                         .header("alg", "none")
                         .claims(claims -> claims.put("tenant_id", "jwt-tenant"))
                         .build();
-        Authentication auth = new TestingAuthenticationToken(jwt, null);
+        Authentication auth = new TestingAuthenticationToken(jwt, null, "ROLE_USER");
 
         AtomicReference<String> forwardedHeader = new AtomicReference<>();
         AtomicReference<String> reactorTenant = new AtomicReference<>();
+        AtomicReference<String> mdcTenant = new AtomicReference<>();
 
         filter.filter(
                         exchange,
                         ex ->
-                                Mono.deferContextual(ctx -> {
-                                    forwardedHeader.set(
-                                            ex.getRequest().getHeaders().getFirst("X-Tenant-Id"));
-                                    reactorTenant.set(
-                                            TenantContext.getFromReactorContext(ctx).orElse(null));
-                                    return Mono.empty();
-                                }))
+                                Mono.just(ex)
+                                        .publishOn(Schedulers.single())
+                                        .flatMap(request ->
+                                                Mono.deferContextual(ctx -> {
+                                                    forwardedHeader.set(
+                                                            request.getRequest()
+                                                                    .getHeaders()
+                                                                    .getFirst("X-Tenant-Id"));
+                                                    reactorTenant.set(
+                                                            TenantContext.getFromReactorContext(ctx)
+                                                                    .orElse(null));
+                                                    mdcTenant.set(MDC.get(TenantContext.MDC_KEY));
+                                                    return Mono.empty();
+                                                })))
                 .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth))
                 .block();
 
         assertThat(forwardedHeader.get()).isEqualTo("jwt-tenant");
         assertThat(reactorTenant.get()).isEqualTo("jwt-tenant");
+        assertThat(mdcTenant.get()).isEqualTo("jwt-tenant");
+        assertThat(MDC.get(TenantContext.MDC_KEY)).isNull();
+        assertThat(
+                        Mono.fromCallable(() -> MDC.get(TenantContext.MDC_KEY))
+                                .subscribeOn(Schedulers.single())
+                                .block())
+                .isNull();
     }
 
     @Test
@@ -153,6 +184,118 @@ class TenantWebMultitenancyTest {
                 .block();
 
         assertThat(captured.get().getFirst("X-Tenant-Id")).isEqualTo("tenant-r");
+    }
+
+    @Test
+    void reactiveFilterRejectsAuthenticatedJwtMissingTenantEvenWithDefault() {
+        TenantProperties properties = new TenantProperties();
+        properties.setDefaultTenant("default-tenant");
+        TenantWebFilter filter = new TenantWebFilter(properties);
+
+        for (String claim : new String[] {null, " "}) {
+            var exchange =
+                    MockServerWebExchange.from(
+                            MockServerHttpRequest.get("/items")
+                                    .header("X-Tenant-Id", "header-tenant"));
+            var jwt = Jwt.withTokenValue("token").header("alg", "none").claim("sub", "user");
+            if (claim != null) {
+                jwt.claim("tenant_id", claim);
+            }
+            var auth = new TestingAuthenticationToken(jwt.build(), null, "ROLE_USER");
+            filter.filter(
+                            exchange,
+                            ex -> Mono.error(new AssertionError("Forwarded JWT without tenant")))
+                    .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth))
+                    .block();
+            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    @Test
+    void reactiveFilterOnlyTrustsHeadersWhenJwtIsDisabled() {
+        new ReactiveWebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(TenantReactiveWebAutoConfiguration.class))
+                .withBean(ReactiveJwtDecoder.class, () -> token -> Mono.error(new AssertionError()))
+                .run(context -> {
+                    var exchange =
+                            MockServerWebExchange.from(
+                                    MockServerHttpRequest.get("/items")
+                                            .header("X-Tenant-Id", "header-tenant"));
+                    context.getBean(TenantWebFilter.class)
+                            .filter(
+                                    exchange,
+                                    ex -> {
+                                        assertThat(
+                                                        ex.getRequest()
+                                                                .getHeaders()
+                                                                .getFirst("X-Tenant-Id"))
+                                                .isNull();
+                                        return Mono.empty();
+                                    })
+                            .block();
+                });
+        var exchange =
+                MockServerWebExchange.from(
+                        MockServerHttpRequest.get("/items").header("X-Tenant-Id", "header-tenant"));
+        new TenantWebFilter(new TenantProperties())
+                .filter(
+                        exchange,
+                        ex ->
+                                Mono.deferContextual(context -> {
+                                    assertThat(TenantContext.getFromReactorContext(context))
+                                            .contains("header-tenant");
+                                    return Mono.empty();
+                                }))
+                .block();
+    }
+
+    @Test
+    void autoConfiguredBuildersPropagateTenant() {
+        new WebApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(
+                                RestClientAutoConfiguration.class,
+                                TenantWebAutoConfiguration.class))
+                .run(context -> {
+                    var builder = context.getBean(RestClient.Builder.class);
+                    var server = MockRestServiceServer.bindTo(builder).build();
+                    server.expect(requestTo("http://localhost/items"))
+                            .andExpect(header("X-Tenant-Id", "rest-tenant"))
+                            .andRespond(withSuccess());
+                    var client = builder.build();
+                    TenantContext.runWithTenant(
+                            "rest-tenant",
+                            () ->
+                                    client.get()
+                                            .uri("http://localhost/items")
+                                            .retrieve()
+                                            .toBodilessEntity());
+                    server.verify();
+                });
+
+        new ReactiveWebApplicationContextRunner()
+                .withConfiguration(
+                        AutoConfigurations.of(
+                                WebClientAutoConfiguration.class,
+                                TenantReactiveWebAutoConfiguration.class))
+                .run(context -> {
+                    var captured = new AtomicReference<String>();
+                    var client =
+                            context.getBean(WebClient.Builder.class)
+                                    .exchangeFunction(request -> {
+                                        captured.set(request.headers().getFirst("X-Tenant-Id"));
+                                        return Mono.just(
+                                                ClientResponse.create(HttpStatus.OK).build());
+                                    })
+                                    .build();
+                    client.get()
+                            .uri("http://localhost/items")
+                            .retrieve()
+                            .toBodilessEntity()
+                            .contextWrite(TenantContext.withReactorContext("web-tenant"))
+                            .block();
+                    assertThat(captured.get()).isEqualTo("web-tenant");
+                });
     }
 
     @Test

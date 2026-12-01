@@ -7,13 +7,17 @@
 package com.example.common.multitenancy.data;
 
 import com.example.common.multitenancy.TenantProperties;
+import org.hibernate.cfg.MultiTenancySettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.jooq.ExecuteListener;
+import org.jooq.ExecuteListenerProvider;
+import org.jooq.impl.DefaultExecuteListenerProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -37,6 +41,19 @@ public class TenantDataAutoConfiguration {
                 TenantProperties properties) {
             return new TenantCurrentIdentifierResolver(properties);
         }
+
+        @Configuration(proxyBeanMethods = false)
+        @ConditionalOnClass(HibernatePropertiesCustomizer.class)
+        static class HibernateBootConfiguration {
+
+            @Bean
+            HibernatePropertiesCustomizer tenantIdentifierResolverCustomizer(
+                    CurrentTenantIdentifierResolver<?> resolver) {
+                return settings ->
+                        settings.putIfAbsent(
+                                MultiTenancySettings.MULTI_TENANT_IDENTIFIER_RESOLVER, resolver);
+            }
+        }
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -47,6 +64,11 @@ public class TenantDataAutoConfiguration {
         @ConditionalOnMissingBean
         public TenantJooqExecuteListener tenantJooqExecuteListener(TenantProperties properties) {
             return new TenantJooqExecuteListener(properties);
+        }
+
+        @Bean
+        ExecuteListenerProvider tenantExecuteListenerProvider(TenantJooqExecuteListener listener) {
+            return new DefaultExecuteListenerProvider(listener);
         }
     }
 }
