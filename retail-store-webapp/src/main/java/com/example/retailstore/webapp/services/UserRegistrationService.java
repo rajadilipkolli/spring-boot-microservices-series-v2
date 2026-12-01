@@ -1,5 +1,6 @@
 package com.example.retailstore.webapp.services;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
@@ -7,11 +8,14 @@ import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 
 @Service
 public class UserRegistrationService {
+
+    private final String registrationTenant;
 
     private static final Logger log = LoggerFactory.getLogger(UserRegistrationService.class);
 
@@ -19,7 +23,10 @@ public class UserRegistrationService {
     private final CustomerServiceClient customerServiceClient;
 
     public UserRegistrationService(
-            IdentityProviderPort identityProviderPort, CustomerServiceClient customerServiceClient) {
+            IdentityProviderPort identityProviderPort,
+            CustomerServiceClient customerServiceClient,
+            @Value("${app.multitenancy.default-tenant:default}") String registrationTenant) {
+        this.registrationTenant = registrationTenant;
         this.identityProviderPort = identityProviderPort;
         this.customerServiceClient = customerServiceClient;
     }
@@ -51,7 +58,8 @@ public class UserRegistrationService {
                     request.zipCode(),
                     request.country(),
                     BigDecimal.valueOf(10_000));
-            CustomerResponse customerResponse = customerServiceClient.getOrCreateCustomer(customerRequest);
+            CustomerResponse customerResponse = TenantContext.callWithTenant(
+                    registrationTenant, () -> customerServiceClient.getOrCreateCustomer(customerRequest));
 
             log.info("User {} registered successfully with id: {}", request.username(), customerResponse.customerId());
             return customerResponse;

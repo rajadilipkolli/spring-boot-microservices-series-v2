@@ -10,6 +10,7 @@ import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.entities.OutboxPayload;
 import com.example.catalogservice.repositories.OutboxEventRepository;
+import com.example.common.multitenancy.TenantContext;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -37,6 +38,8 @@ public class OutboxService {
      * Serializes the payload immediately and saves a pending outbox event. Serialization failures
      * reach the caller immediately; repository failures propagate through the returned publisher.
      *
+     * <p>A subscription without a tenant uses the legacy default tenant, as product creation does.
+     *
      * @param aggregateType type of aggregate that produced the event
      * @param aggregateId identifier of the aggregate
      * @param eventType type of event to publish
@@ -47,22 +50,25 @@ public class OutboxService {
     public Mono<OutboxEvent> createOutboxEvent(
             String aggregateType, String aggregateId, String eventType, Object payload) {
         String payloadString = jsonMapper.writeValueAsString(payload);
-        OutboxEvent event =
-                new OutboxEvent()
-                        .setId(UUID.randomUUID())
-                        .setAggregateType(aggregateType)
-                        .setAggregateId(aggregateId)
-                        .setEventType(eventType)
-                        .setPayload(new OutboxPayload(payloadString))
-                        .setStatus(OutboxEventStatus.PENDING)
-                        .setNew(true)
-                        .setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC))
-                        .setRetryCount(0);
+        return Mono.deferContextual(ctx -> {
+            OutboxEvent event =
+                    new OutboxEvent()
+                            .setId(UUID.randomUUID())
+                            .setTenantId(TenantContext.getFromReactorContext(ctx).orElse("default"))
+                            .setAggregateType(aggregateType)
+                            .setAggregateId(aggregateId)
+                            .setEventType(eventType)
+                            .setPayload(new OutboxPayload(payloadString))
+                            .setStatus(OutboxEventStatus.PENDING)
+                            .setNew(true)
+                            .setCreatedAt(OffsetDateTime.now(ZoneOffset.UTC))
+                            .setRetryCount(0);
 
-        log.info(
-                "Saving outbox event: {} for aggregate: {} to database",
-                event.getId(),
-                aggregateId);
-        return outboxEventRepository.save(event);
+            log.info(
+                    "Saving outbox event: {} for aggregate: {} to database",
+                    event.getId(),
+                    aggregateId);
+            return outboxEventRepository.save(event);
+        });
     }
 }

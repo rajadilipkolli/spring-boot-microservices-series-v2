@@ -1,6 +1,7 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.services.provider;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.jooq.tables.records.LedgerEntriesRecord;
 import com.example.paymentservice.repositories.CustomerBalanceRepository;
@@ -100,6 +101,7 @@ public class InternalLedgerAdapter implements PaymentProviderPort {
 
         String status = success ? "ACCEPT" : "REJECT";
         LedgerEntriesRecord entry = new LedgerEntriesRecord();
+        entry.setTenantId(TenantContext.getTenantId().orElse("default"));
         entry.setCustomerId(command.customerId());
         entry.setOperationId(command.operationId());
         entry.setDownstreamKey(downstreamKey);

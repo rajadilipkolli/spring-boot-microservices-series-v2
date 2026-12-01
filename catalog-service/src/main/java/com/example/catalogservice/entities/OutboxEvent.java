@@ -21,6 +21,8 @@ public class OutboxEvent implements Persistable<UUID> {
 
     @Transient private boolean isNew = false;
 
+    private String tenantId;
+
     private String aggregateType;
 
     private String aggregateId;
@@ -52,6 +54,15 @@ public class OutboxEvent implements Persistable<UUID> {
 
     public OutboxEvent setId(UUID id) {
         this.id = id;
+        return this;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public OutboxEvent setTenantId(String tenantId) {
+        this.tenantId = tenantId;
         return this;
     }
 

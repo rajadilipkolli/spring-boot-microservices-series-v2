@@ -2,6 +2,7 @@
 package com.example.paymentservice.services;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.jooq.tables.records.PaymentOperationsRecord;
 import com.example.paymentservice.repositories.PaymentOperationRepository;
@@ -92,7 +93,7 @@ public class PaymentReconciler {
 
         for (PaymentOperationsRecord op : claimedOps) {
             reclaimedCounter.increment();
-            reconcileOperation(op);
+            TenantContext.runWithTenant(op.getTenantId(), () -> reconcileOperation(op));
         }
     }
 

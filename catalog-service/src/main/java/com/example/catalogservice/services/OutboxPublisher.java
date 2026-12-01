@@ -107,7 +107,7 @@ public class OutboxPublisher {
     private Mono<OutboxEvent> publishEvent(OutboxEvent event) {
         log.info("Sending outbox event to Kafka: {}", event.getId());
         return catalogKafkaProducer
-                .send(event.getAggregateId(), event.getPayload().content())
+                .send(event.getAggregateId(), event.getPayload().content(), event.getTenantId())
                 .flatMap(success -> {
                     if (success) {
                         return handleSuccess(event);

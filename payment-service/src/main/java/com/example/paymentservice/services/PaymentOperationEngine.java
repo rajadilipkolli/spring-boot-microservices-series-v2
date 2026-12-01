@@ -2,6 +2,7 @@
 package com.example.paymentservice.services;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.exception.CustomerNotFoundException;
 import com.example.paymentservice.exception.OperationConflictException;
@@ -288,6 +289,7 @@ public class PaymentOperationEngine {
             OffsetDateTime leaseUntil) {
         return transactionTemplate.execute(status -> {
             PaymentOperationsRecord record = new PaymentOperationsRecord();
+            record.setTenantId(TenantContext.getTenantId().orElse("default"));
             record.setOperationKey(operationKey);
             record.setOrderId(orderId);
             record.setCustomerId(customerId);
@@ -426,6 +428,7 @@ public class PaymentOperationEngine {
             String fingerprint =
                     generateFingerprint(orderDto.customerId(), settlementType, BigDecimal.ZERO);
             PaymentOperationsRecord record = new PaymentOperationsRecord();
+            record.setTenantId(TenantContext.getTenantId().orElse("default"));
             record.setOperationKey(operationKey);
             record.setOrderId(orderDto.orderId());
             record.setCustomerId(orderDto.customerId());
@@ -443,6 +446,7 @@ public class PaymentOperationEngine {
     /** Registers a payload-free reply awaiting the reserve result, preserving an existing reply. */
     private OutboxEventsRecord insertAwaitingReply(Long orderId, String attemptId) {
         OutboxEventsRecord outbox = new OutboxEventsRecord();
+        outbox.setTenantId(TenantContext.getTenantId().orElse("default"));
         outbox.setAggregateType("PAYMENT_ORDER");
         outbox.setAggregateId(String.valueOf(orderId));
         outbox.setEventType("RESERVE_REPLY:" + attemptId);
@@ -463,6 +467,7 @@ public class PaymentOperationEngine {
         String payloadJson = serialize(replyDto);
 
         OutboxEventsRecord outbox = new OutboxEventsRecord();
+        outbox.setTenantId(TenantContext.getTenantId().orElse("default"));
         outbox.setAggregateType("PAYMENT_ORDER");
         outbox.setAggregateId(String.valueOf(orderId));
         outbox.setEventType("RESERVE_REPLY:" + attemptId);

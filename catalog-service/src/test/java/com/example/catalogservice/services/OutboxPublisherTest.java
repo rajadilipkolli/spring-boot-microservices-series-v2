@@ -46,13 +46,14 @@ class OutboxPublisherTest {
                 new OutboxEvent()
                         .setId(UUID.randomUUID())
                         .setAggregateId("P001")
+                        .setTenantId("shop-a")
                         .setPayload(new OutboxPayload("{}"))
                         .setStatus(OutboxEventStatus.PROCESSING)
                         .setCreatedAt(OffsetDateTime.now().minusDays(60));
         when(repository.claimPendingEvents(100)).thenReturn(Flux.just(event));
         when(repository.save(any(OutboxEvent.class)))
                 .thenAnswer(call -> Mono.just(call.getArgument(0)));
-        when(producer.send("P001", "{}"))
+        when(producer.send("P001", "{}", "shop-a"))
                 .thenReturn(
                         sendThrows
                                 ? Mono.error(new IllegalStateException("Kafka unavailable"))

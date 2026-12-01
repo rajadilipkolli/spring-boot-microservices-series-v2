@@ -3,6 +3,7 @@ package com.example.paymentservice.repositories;
 
 import static com.example.paymentservice.jooq.tables.Customers.CUSTOMERS;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.exception.CustomerExistsException;
 import com.example.paymentservice.jooq.tables.records.CustomersRecord;
 import java.math.BigDecimal;
@@ -153,6 +154,7 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
         for (var customer : customerList) {
             normalizeCustomer(customer);
             CustomersRecord record = insertDsl.newRecord(CUSTOMERS, customer);
+            record.setTenantId(TenantContext.getTenantId().orElse("default"));
             record.reset(CUSTOMERS.VERSION);
             customersRecordList.add(record);
         }
@@ -304,6 +306,7 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
      */
     private CustomersRecord getInsertedCustomersRecord(CustomersRecord requestCustomer) {
         CustomersRecord customersRecord = insertDsl.newRecord(CUSTOMERS, requestCustomer);
+        customersRecord.setTenantId(TenantContext.getTenantId().orElse("default"));
         customersRecord.reset(CUSTOMERS.VERSION);
         try {
             int inserted = customersRecord.insert();

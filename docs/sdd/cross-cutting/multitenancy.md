@@ -57,7 +57,17 @@ flowchart LR
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2c0e50eb5ce79fd317b661f9c82fcd055bd9213737bd53205f776b3fa9389c7f -->
+
+Catalog binds the Reactor tenant on every database connection checkout. With no tenant, product reads return no rows and writes are denied for roles subject to RLS. The outbox worker can still claim rows across tenants. New catalog events explicitly store the subscriber’s tenant (or `default` when absent); publication uses that stored value for the Kafka tenant header.
+
+Payment writes the active tenant on new customers, operations, ledger entries, and outbox events, using `default` for unscoped work. Anonymous retail registration uses the server’s `app.multitenancy.default-tenant` for both the Keycloak account and the payment customer.
+
 ## 4. Package Structure in `common`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```text
 com.example.common.multitenancy

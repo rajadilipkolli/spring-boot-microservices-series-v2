@@ -13,6 +13,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.core.read.ListAppender;
+import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.config.KeycloakProperties;
 import com.example.retailstore.webapp.exception.KeyCloakException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
@@ -83,7 +84,7 @@ class KeycloakRegistrationServiceTest {
     @BeforeEach
     void beforeEach() {
         given(keycloakProperties.getRealm()).willReturn("retailstore");
-        svc = new KeycloakRegistrationService(keycloakProperties, keycloak);
+        svc = new KeycloakRegistrationService(keycloakProperties, keycloak, "shop-a");
     }
 
     /** Verifies user details, permanent credentials, role assignment, and response cleanup. */
@@ -120,11 +121,12 @@ class KeycloakRegistrationServiceTest {
         userRole.setName("user");
         given(roleResource.toRepresentation()).willReturn(userRole);
 
-        assertDoesNotThrow(() -> svc.registerUser(request));
+        assertDoesNotThrow(() -> TenantContext.runWithTenant("caller", () -> svc.registerUser(request)));
 
         verify(usersResource).create(userCaptor.capture());
         UserRepresentation captured = userCaptor.getValue();
 
+        assertThat(captured.getAttributes().get("tenant_id")).containsExactly("shop-a");
         assertThat(captured.getUsername()).isEqualTo("testuser");
         assertThat(captured.getEmail()).isEqualTo("test@example.com");
         assertThat(captured.getFirstName()).isEqualTo("Test");
