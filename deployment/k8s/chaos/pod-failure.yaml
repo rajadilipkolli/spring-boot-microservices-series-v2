@@ -1,0 +1,18 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: service-pod-failure
+  namespace: microservices-chaos
+spec:
+  action: pod-failure
+  mode: fixed-percent
+  value: '50'
+  duration: '3m'
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/part-of: spring-boot-microservices
+      app.kubernetes.io/name: order-service
+  scheduler:
+    cron: '@every 10m'

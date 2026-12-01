@@ -1,0 +1,48 @@
+apiVersion: flagger.app/v1beta1
+kind: Canary
+metadata:
+  name: order-service
+  namespace: microservices
+spec:
+  provider: gateway.networking.k8s.io
+  # deployment reference
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: order-service
+  # service configuration
+  service:
+    port: 18282
+    targetPort: 18282
+    gatewayRefs:
+      - name: retailstore-gateway
+        namespace: retailstore
+  # canary analysis
+  analysis:
+    interval: 30s
+    threshold: 5
+    maxWeight: 50
+    stepWeight: 10
+    metrics:
+      - name: request-success-rate
+        templateRef:
+          name: envoy-success-rate
+          namespace: microservices
+        thresholdRange:
+          min: 99
+        interval: 1m
+      - name: request-duration
+        templateRef:
+          name: envoy-request-duration
+          namespace: microservices
+        thresholdRange:
+          max: 500
+        interval: 1m
+    webhooks:
+      - name: load-test
+        type: rollout
+        url: http://flagger-loadtester.microservices/
+        timeout: 5s
+        metadata:
+          type: cmd
+          cmd: "hey -z 1m -q 10 -c 2 http://order-service-canary.microservices:18282/actuator/health"

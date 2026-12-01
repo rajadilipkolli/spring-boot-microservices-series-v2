@@ -1,0 +1,28 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: order-downstream-latency
+  namespace: microservices-chaos
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/name: order-service
+  delay:
+    latency: '200ms'
+    jitter: '20ms'
+    correlation: '50'
+  direction: to
+  target:
+    selector:
+      namespaces:
+        - microservices
+      labelSelectors:
+        app.kubernetes.io/part-of: spring-boot-microservices
+    mode: all
+  duration: '5m'
+  scheduler:
+    cron: '@every 15m'
