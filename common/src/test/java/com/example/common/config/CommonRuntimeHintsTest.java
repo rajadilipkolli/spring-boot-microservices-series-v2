@@ -23,6 +23,8 @@ import org.springframework.aot.hint.TypeReference;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.data.domain.Page;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 
 @DisabledInNativeImage
 class CommonRuntimeHintsTest {
@@ -48,7 +50,9 @@ class CommonRuntimeHintsTest {
                         TypeReference.of(OrderDto.OrderItemDto.class),
                         TypeReference.of(DltRecordPayload.class),
                         TypeReference.of(TsidFactorySupplier.class),
-                        TypeReference.of(TenantKafkaProducerInterceptor.class));
+                        TypeReference.of(TenantKafkaProducerInterceptor.class),
+                        TypeReference.of(Jwt.class),
+                        TypeReference.of(SecurityContextHolder.class));
         assertThat(RuntimeHintsPredicates.resource().forResource("schema-processed-messages.sql"))
                 .accepts(hints);
         assertThat(hints.proxies().jdkProxyHints()).isEmpty();
@@ -57,7 +61,12 @@ class CommonRuntimeHintsTest {
     @Test
     void omitsHintsForAbsentOptionalDependencies() {
         RuntimeHints hints = new RuntimeHints();
-        ClassLoader filteredLoader = new FilteredClassLoader(Page.class, ProducerInterceptor.class);
+        ClassLoader filteredLoader =
+                new FilteredClassLoader(
+                        Page.class,
+                        ProducerInterceptor.class,
+                        Jwt.class,
+                        SecurityContextHolder.class);
         registrar.registerHints(hints, filteredLoader);
 
         assertThat(RuntimeHintsPredicates.reflection().onType(PagedResult.class)).rejects(hints);
