@@ -39,6 +39,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
                 Instancio.ofList(Inventory.class)
                         .size(15)
                         .ignore(field(Inventory::getId))
+                        .ignore(field(Inventory::getTenantId))
                         .set(field(Inventory::getVersion), (short) 0)
                         .set(field(Inventory::isDeleted), false)
                         .create();
