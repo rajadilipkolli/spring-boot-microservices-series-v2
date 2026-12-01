@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: kafka-broker-outage
+  namespace: microservices-chaos
+spec:
+  action: pod-kill
+  mode: one
+  duration: '2m'
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/name: kafka
+  scheduler:
+    cron: '@every 20m'

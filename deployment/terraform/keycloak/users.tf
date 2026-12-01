@@ -17,6 +17,10 @@ resource "keycloak_user" "raja" {
   first_name     = "Raja Dilip"
   last_name      = "Kolli"
   email_verified = true
+
+  attributes = {
+    tenant_id = "default"
+  }
 }
 
 # Assign default realm role. `default-roles-retailstore` is a Keycloak built-in
@@ -48,6 +52,10 @@ resource "keycloak_user" "retail" {
   first_name     = "Retail"
   last_name      = "Store"
   email_verified = true
+
+  attributes = {
+    tenant_id = "retail"
+  }
 }
 
 resource "keycloak_user_roles" "retail_roles" {

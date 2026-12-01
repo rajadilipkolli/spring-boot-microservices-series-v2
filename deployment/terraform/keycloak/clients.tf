@@ -85,3 +85,16 @@ resource "keycloak_openid_user_session_note_protocol_mapper" "client_host_mapper
   claim_value_type = "String"
   session_note     = "clientHost"
 }
+
+resource "keycloak_openid_user_attribute_protocol_mapper" "tenant_id_mapper" {
+  realm_id            = keycloak_realm.retailstore.id
+  client_id           = keycloak_openid_client.retailstore_webapp.id
+  name                = "tenant_id"
+  user_attribute      = "tenant_id"
+  claim_name          = "tenant_id"
+  claim_value_type    = "String"
+  multivalued         = false
+  add_to_id_token     = true
+  add_to_access_token = true
+  add_to_userinfo     = true
+}

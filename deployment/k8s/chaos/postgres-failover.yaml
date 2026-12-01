@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: postgres-primary-failover
+  namespace: microservices-chaos
+spec:
+  action: pod-kill
+  mode: one
+  duration: '1m'
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/name: postgresql
+  scheduler:
+    cron: '@every 30m'
