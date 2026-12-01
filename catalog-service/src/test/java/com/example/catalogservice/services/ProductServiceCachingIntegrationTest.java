@@ -167,6 +167,9 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String cacheKey(String key) {
-        return key + ":" + productCacheGenerationRepository.findCacheGeneration().block();
+        return "v2:default:"
+                + key
+                + ":"
+                + productCacheGenerationRepository.findCacheGeneration().block();
     }
 }

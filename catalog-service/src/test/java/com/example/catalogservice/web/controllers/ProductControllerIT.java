@@ -269,7 +269,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
 
         // Verify cache is populated
         String generation = productCacheGenerationRepository.findCacheGeneration().block();
-        Boolean hasKey = redisOps.hasKey("products:1_2_id_asc:" + generation).block();
+        Boolean hasKey = redisOps.hasKey("v2:default:products:1_2_id_asc:" + generation).block();
         assertThat(hasKey).isTrue();
     }
 
