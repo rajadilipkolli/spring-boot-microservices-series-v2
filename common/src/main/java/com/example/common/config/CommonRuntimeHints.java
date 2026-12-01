@@ -67,6 +67,12 @@ public class CommonRuntimeHints implements RuntimeHintsRegistrar {
                         MemberCategory.INVOKE_DECLARED_METHODS,
                         MemberCategory.ACCESS_DECLARED_FIELDS);
         hints.resources().registerPattern("schema-processed-messages.sql");
+        // TenantJwtSupport checks these optional classes by name at runtime.
+        hints.reflection()
+                .registerTypeIfPresent(classLoader, "org.springframework.security.oauth2.jwt.Jwt")
+                .registerTypeIfPresent(
+                        classLoader,
+                        "org.springframework.security.core.context.SecurityContextHolder");
         if (ClassUtils.isPresent(
                 "org.apache.kafka.clients.producer.ProducerInterceptor", classLoader)) {
             hints.reflection()

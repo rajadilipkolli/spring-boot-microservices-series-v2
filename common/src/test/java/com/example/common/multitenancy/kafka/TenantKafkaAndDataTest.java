@@ -201,6 +201,7 @@ class TenantKafkaAndDataTest {
     }
 
     @Test
+    @DisabledInNativeImage
     void kafkaAndDataAutoConfigurationsRegisterBeans() {
         new ApplicationContextRunner()
                 .withConfiguration(

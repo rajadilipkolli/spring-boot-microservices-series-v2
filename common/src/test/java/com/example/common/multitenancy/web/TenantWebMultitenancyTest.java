@@ -19,6 +19,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.slf4j.MDC;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
@@ -212,7 +213,8 @@ class TenantWebMultitenancyTest {
     }
 
     @Test
-    void reactiveFilterOnlyTrustsHeadersWhenJwtIsDisabled() {
+    @DisabledInNativeImage
+    void autoConfiguredReactiveFilterIgnoresHeadersWhenJwtIsEnabled() {
         new ReactiveWebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(TenantReactiveWebAutoConfiguration.class))
                 .withBean(ReactiveJwtDecoder.class, () -> token -> Mono.error(new AssertionError()))
@@ -234,6 +236,10 @@ class TenantWebMultitenancyTest {
                                     })
                             .block();
                 });
+    }
+
+    @Test
+    void reactiveFilterTrustsHeaderWhenJwtIsDisabled() {
         var exchange =
                 MockServerWebExchange.from(
                         MockServerHttpRequest.get("/items").header("X-Tenant-Id", "header-tenant"));
@@ -250,6 +256,7 @@ class TenantWebMultitenancyTest {
     }
 
     @Test
+    @DisabledInNativeImage
     void autoConfiguredBuildersPropagateTenant() {
         new WebApplicationContextRunner()
                 .withConfiguration(
@@ -299,6 +306,7 @@ class TenantWebMultitenancyTest {
     }
 
     @Test
+    @DisabledInNativeImage
     void autoConfigurationsRegisterExpectedBeans() {
         new WebApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(TenantWebAutoConfiguration.class))
