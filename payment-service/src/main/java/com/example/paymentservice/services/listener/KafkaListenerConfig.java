@@ -3,6 +3,8 @@ package com.example.paymentservice.services.listener;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.kafka.TenantKafkaSupport;
 import com.example.paymentservice.exception.CustomerNotFoundException;
 import com.example.paymentservice.exception.OperationConflictException;
 import com.example.paymentservice.services.PaymentOrderManageService;
@@ -11,8 +13,10 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.EnableKafka;
@@ -35,6 +39,7 @@ public class KafkaListenerConfig {
     private final PaymentOrderManageService paymentOrderManageService;
     private final JsonMapper jsonMapper;
     private final Validator validator;
+    private final TenantProperties tenantProperties;
 
     private final CountDownLatch deadLetterLatch = new CountDownLatch(1);
 
@@ -45,9 +50,23 @@ public class KafkaListenerConfig {
             PaymentOrderManageService paymentOrderManageService,
             JsonMapper jsonMapper,
             Validator validator) {
+        this(paymentOrderManageService, jsonMapper, validator, new TenantProperties());
+    }
+
+    /**
+     * Creates the listener with payment processing, JSON deserialization, validation, and
+     * multitenancy configuration.
+     */
+    @Autowired
+    public KafkaListenerConfig(
+            PaymentOrderManageService paymentOrderManageService,
+            JsonMapper jsonMapper,
+            Validator validator,
+            TenantProperties tenantProperties) {
         this.paymentOrderManageService = paymentOrderManageService;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
+        this.tenantProperties = tenantProperties;
     }
 
     /**
@@ -83,6 +102,11 @@ public class KafkaListenerConfig {
             dltTopicSuffix = "-dlt-payment",
             topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE)
     @KafkaListener(id = "payment-orders", topics = AppConstants.ORDERS_TOPIC, groupId = "payment")
+    public void onRecord(ConsumerRecord<String, String> record) throws JacksonException {
+        TenantKafkaSupport.runWithRecordTenant(
+                record, tenantProperties, () -> onEvent(record.value()));
+    }
+
     public void onEvent(String orderDtoStr) throws JacksonException {
         OrderDto orderDto = jsonMapper.readValue(orderDtoStr, OrderDto.class);
         Set<ConstraintViolation<OrderDto>> violations = validator.validate(orderDto);
