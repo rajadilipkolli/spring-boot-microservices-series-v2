@@ -1,5 +1,6 @@
 package com.example.retailstore.webapp.services;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.config.KeycloakProperties;
 import com.example.retailstore.webapp.exception.KeyCloakException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
@@ -113,6 +114,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         credential.setValue(request.password());
         credential.setTemporary(false);
         user.setCredentials(List.of(credential));
+        user.singleAttribute("tenant_id", TenantContext.getTenantId().orElse("default"));
         return user;
     }
 }

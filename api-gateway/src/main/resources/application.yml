@@ -130,3 +130,7 @@ gateway:
     CATALOG: "http://CATALOG-SERVICE/catalog-service/api/catalog/generate"
     INVENTORY: "http://INVENTORY-SERVICE/inventory-service/api/inventory/generate"
     ORDER: "http://ORDER-SERVICE/order-service/api/orders/generate"
+
+app:
+  multitenancy:
+    default-tenant: default

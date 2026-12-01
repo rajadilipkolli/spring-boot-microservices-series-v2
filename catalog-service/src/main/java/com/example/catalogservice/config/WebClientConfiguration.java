@@ -9,6 +9,7 @@ package com.example.catalogservice.config;
 import static io.netty.channel.ChannelOption.CONNECT_TIMEOUT_MILLIS;
 import static reactor.core.publisher.Mono.just;
 
+import com.example.common.multitenancy.web.TenantWebClientFilter;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
 import java.time.Duration;
@@ -68,20 +69,22 @@ public class WebClientConfiguration {
     }
 
     @Bean
-    WebClientCustomizer webClientCustomizer() {
-        return webClientBuilder ->
-                webClientBuilder
-                        .defaultHeaders(httpHeaders -> {
-                            httpHeaders.add(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
-                            httpHeaders.add(
-                                    HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
-                        })
-                        .filter(logRequestDetails())
-                        .filter(logResponseDetails())
-                        .filter((request, next) ->
-                                next.exchange(request)
-                                        .retryWhen(Retry.backoff(3, Duration.ofMillis(100))))
-                        .clientConnector(new ReactorClientHttpConnector(clientConnectorConfig()));
+    WebClientCustomizer webClientCustomizer(
+            ObjectProvider<TenantWebClientFilter> tenantWebClientFilterProvider) {
+        return webClientBuilder -> {
+            webClientBuilder
+                    .defaultHeaders(httpHeaders -> {
+                        httpHeaders.add(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE);
+                        httpHeaders.add(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+                    })
+                    .filter(logRequestDetails())
+                    .filter(logResponseDetails())
+                    .filter((request, next) ->
+                            next.exchange(request)
+                                    .retryWhen(Retry.backoff(3, Duration.ofMillis(100))))
+                    .clientConnector(new ReactorClientHttpConnector(clientConnectorConfig()));
+            tenantWebClientFilterProvider.ifAvailable(webClientBuilder::filter);
+        };
     }
 
     private ExchangeFilterFunction logRequestDetails() {

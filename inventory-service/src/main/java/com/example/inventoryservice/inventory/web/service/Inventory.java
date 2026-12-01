@@ -13,6 +13,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import org.hibernate.annotations.TenantId;
 
 @Entity
 @Table(name = "inventory")
@@ -22,7 +23,11 @@ class Inventory {
     @Tsid(TsidFactorySupplier.class)
     private Long id;
 
-    @Column(name = "product_code", nullable = false, unique = true, updatable = false)
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
+    private String tenantId;
+
+    @Column(name = "product_code", nullable = false, updatable = false)
     private String productCode;
 
     @Column(name = "quantity")
@@ -40,6 +45,15 @@ class Inventory {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public Inventory setTenantId(String tenantId) {
+        this.tenantId = tenantId;
+        return this;
     }
 
     public Inventory setId(Long id) {

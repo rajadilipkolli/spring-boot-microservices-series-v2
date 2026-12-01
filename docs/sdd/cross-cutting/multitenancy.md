@@ -86,6 +86,6 @@ com.example.common.multitenancy
 
 ## 5. Rollout Plan
 
-1. **Phase 1 (Current):** Implement `com.example.common.multitenancy` in `common`, register auto-configurations in `AutoConfiguration.imports`, add unit tests and `ArchitectureTest` compliance.
-2. **Phase 2 (Edge):** Configure `api-gateway` to extract `tenant_id` from JWT (when `ReactiveJwtDecoder` is present) and overwrite `X-Tenant-Id` downstream; update `retail-store-webapp` to propagate tenant context.
-3. **Phase 3 (Services & DB):** Update each service's SDD under `docs/sdd/services/<service>/` before adding Liquibase `tenant_id` migrations, indexes, optional PostgreSQL RLS policies, `@TenantId` / jOOQ / R2DBC filters, and Testcontainers isolation tests.
+1. **Phase 1 (Completed):** Implemented `com.example.common.multitenancy` in `common`, registered auto-configurations in `AutoConfiguration.imports`, added unit tests and `ArchitectureTest` compliance.
+2. **Phase 2 (Completed):** Added Keycloak `tenant_id` protocol mapper and user attributes (`clients.tf`, `users.tf`), wired `TenantWebClientFilter` in `api-gateway` (`WebClientConfiguration`), wired `TenantRestClientInterceptor` and `tenant_id` registration attribute in `retail-store-webapp` (`ClientsConfig`, `KeycloakRegistrationService`), and set `app.multitenancy.default-tenant=default`.
+3. **Phase 3 (Completed — Services & DB):** Added Liquibase `tenant_id` columns, tenant indexes, and PostgreSQL RLS policies (`app.current_tenant`) across `inventory-service`, `order-service`, `payment-service`, and `catalog-service`; wired Hibernate `@TenantId`, jOOQ `tenant_id` + `TenantJooqExecuteListener`, R2DBC `BeforeConvertCallback`, `TenantWebClientFilter`, and `TenantKafkaSupport` listeners. Updated [inventory-service data-model.md](../../docs/sdd/services/inventory-service/data-model.md).
