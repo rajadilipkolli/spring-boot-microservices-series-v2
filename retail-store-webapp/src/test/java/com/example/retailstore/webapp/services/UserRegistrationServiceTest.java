@@ -7,6 +7,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
@@ -45,7 +46,7 @@ class UserRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        userRegistrationService = new UserRegistrationService(registrationService, customerServiceClient);
+        userRegistrationService = new UserRegistrationService(registrationService, customerServiceClient, "shop-a");
     }
 
     private static RegistrationRequest validRegistrationRequest() {
@@ -67,20 +68,24 @@ class UserRegistrationServiceTest {
     @Test
     void shouldRegisterUserAndCustomerSuccessfully() {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
-                .thenReturn(new CustomerResponse(
-                        1L,
-                        TEST_USERNAME,
-                        TEST_EMAIL,
-                        "9848022334",
-                        "junitAddress",
-                        null,
-                        "Test City",
-                        "Test State",
-                        "12345",
-                        "Test Country",
-                        BigDecimal.valueOf(10_000)));
+                .thenAnswer(invocation -> {
+                    assertThat(TenantContext.getTenantId()).contains("shop-a");
+                    return new CustomerResponse(
+                            1L,
+                            TEST_USERNAME,
+                            TEST_EMAIL,
+                            "9848022334",
+                            "junitAddress",
+                            null,
+                            "Test City",
+                            "Test State",
+                            "12345",
+                            "Test Country",
+                            BigDecimal.valueOf(10_000));
+                });
 
-        CustomerResponse response = userRegistrationService.registerUserAndCustomer(validRegistrationRequest());
+        CustomerResponse response = TenantContext.callWithTenant(
+                "caller", () -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()));
 
         assertThat(response).isNotNull();
         assertThat(response.customerId()).isEqualTo(1L);

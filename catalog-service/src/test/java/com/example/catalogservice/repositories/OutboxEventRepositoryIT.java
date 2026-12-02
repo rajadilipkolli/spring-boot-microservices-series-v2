@@ -13,18 +13,37 @@ import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.entities.OutboxPayload;
 import com.example.catalogservice.services.OutboxPublisher;
+import com.example.catalogservice.services.OutboxService;
+import com.example.common.multitenancy.TenantContext;
 import java.time.OffsetDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.test.StepVerifier;
 
 // A fixed delay still allows an immediate first run that can claim the test fixtures.
 @MockitoBean(types = OutboxPublisher.class)
 class OutboxEventRepositoryIT extends AbstractIntegrationTest {
+
+    @Autowired OutboxService outboxService;
+
+    @Test
+    void savesTheTenantOfEachSubscription() {
+        var save = outboxService.createOutboxEvent("product", "P001", "created", "payload");
+        save.contextWrite(TenantContext.withReactorContext("shop-a")).block();
+        save.block();
+        assertThat(
+                        outboxEventRepository
+                                .claimPendingEvents(2)
+                                .map(OutboxEvent::getTenantId)
+                                .collectList()
+                                .block())
+                .containsExactlyInAnyOrder("shop-a", "default");
+    }
 
     @BeforeEach
     void setUp() {

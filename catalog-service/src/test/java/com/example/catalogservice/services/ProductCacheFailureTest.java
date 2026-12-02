@@ -20,6 +20,7 @@ import com.example.catalogservice.model.response.ProductResponse;
 import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import com.example.common.dto.PagedResult;
+import com.example.common.multitenancy.TenantContext;
 import io.hypersistence.tsid.TSID;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -139,7 +140,7 @@ class ProductCacheFailureTest {
     @Test
     void failedEvictionCannotExposeOldEntriesToAnotherNodeAfterRedisRecovers() {
         service.findProductByProductCode("P001", false).block();
-        assertThat(cache).containsKey("productCode:p001:initial");
+        assertThat(cache).containsKey("v2:default:productCode:p001:initial");
         product.setProductName("Updated");
         when(redis.delete(any(String[].class)))
                 .thenReturn(Mono.error(new IllegalStateException("Redis unavailable")));
@@ -152,10 +153,41 @@ class ProductCacheFailureTest {
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
                 .verifyComplete();
 
-        assertThat(cache).containsKey("productCode:p001:initial");
+        assertThat(cache).containsKey("v2:default:productCode:p001:initial");
         StepVerifier.create(newService().findProductByProductCode("p001", false))
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
                 .verifyComplete();
+    }
+
+    @Test
+    void cachesAreScopedByTenantAndIgnoreLegacyUntaggedEntries() {
+        cache.put(
+                "productCode:p001:initial",
+                new ProductResponse(
+                        999L,
+                        "P001",
+                        "LegacyUntagged",
+                        "Description",
+                        null,
+                        BigDecimal.TEN,
+                        false));
+
+        StepVerifier.create(
+                        service.findProductByProductCode("P001", false)
+                                .contextWrite(TenantContext.withReactorContext("tenant-a")))
+                .assertNext(response -> assertThat(response.productName()).isEqualTo("Fresh"))
+                .verifyComplete();
+
+        assertThat(cache).containsKey("v2:tenant-a:productCode:p001:initial");
+        assertThat(cache).doesNotContainKey("v2:tenant-b:productCode:p001:initial");
+
+        StepVerifier.create(
+                        service.findProductByProductCode("P001", false)
+                                .contextWrite(TenantContext.withReactorContext("tenant-b")))
+                .assertNext(response -> assertThat(response.productName()).isEqualTo("Fresh"))
+                .verifyComplete();
+
+        assertThat(cache).containsKey("v2:tenant-b:productCode:p001:initial");
     }
 
     @Test

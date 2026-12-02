@@ -10,6 +10,7 @@ import static com.example.orderservice.utils.AppConstants.PROFILE_TEST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.orderservice.common.OrderServicePostGreSQLContainer;
 import com.example.orderservice.config.AuditConfiguration;
 import com.example.orderservice.entities.Order;
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
@@ -39,6 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 
 @ActiveProfiles({PROFILE_TEST})
 @Import({OrderServicePostGreSQLContainer.class, AuditConfiguration.class})
+@ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=validate"})
 class OrderRepositoryTest {
 

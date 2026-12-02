@@ -2,7 +2,10 @@ server:
   port: 18282
   servlet:
     contextPath: /${spring.application.name}
-  forward-headers-strategy: framework
+  request:
+    header:
+      forwarded:
+        strategy: framework
 spring:
   application:
     name: order-service
@@ -84,3 +87,7 @@ jobrunr:
     port: 28282
   miscellaneous:
     allow-anonymous-data-usage: false
+
+app:
+  multitenancy:
+    default-tenant: default

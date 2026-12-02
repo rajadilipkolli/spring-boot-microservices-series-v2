@@ -7,6 +7,8 @@
 package com.example.catalogservice.kafka;
 
 import com.example.common.logging.Loggable;
+import java.nio.charset.StandardCharsets;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.stream.function.StreamBridge;
 import org.springframework.kafka.support.KafkaHeaders;
 import org.springframework.messaging.Message;
@@ -29,16 +31,24 @@ public class CatalogKafkaProducer {
 
     private final StreamBridge streamBridge;
 
-    public CatalogKafkaProducer(StreamBridge streamBridge) {
+    private final String tenantHeader;
+
+    public CatalogKafkaProducer(
+            StreamBridge streamBridge,
+            @Value("${app.multitenancy.header-name:X-Tenant-Id}") String tenantHeader) {
+        this.tenantHeader = tenantHeader;
         this.streamBridge = streamBridge;
     }
 
-    public Mono<Boolean> send(String key, String payload) {
+    public Mono<Boolean> send(String key, String payload, String tenantId) {
         return Mono.fromCallable(
                         () -> {
                             Message<String> message =
                                     MessageBuilder.withPayload(payload)
                                             .setHeader(KafkaHeaders.KEY, key)
+                                            .setHeader(
+                                                    tenantHeader,
+                                                    tenantId.getBytes(StandardCharsets.UTF_8))
                                             .build();
                             return streamBridge.send("inventory-out-0", message);
                         })

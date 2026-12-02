@@ -26,6 +26,8 @@ public class Product implements Serializable, Persistable<Long> {
 
     @Transient private boolean isNew = false;
 
+    private String tenantId;
+
     private String productCode;
 
     private String productName;
@@ -42,6 +44,15 @@ public class Product implements Serializable, Persistable<Long> {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public Product setTenantId(String tenantId) {
+        this.tenantId = tenantId;
+        return this;
     }
 
     public Product setId(Long id) {

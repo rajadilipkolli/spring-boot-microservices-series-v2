@@ -6,7 +6,9 @@
 
 package com.example.api.gateway.config;
 
+import com.example.common.multitenancy.web.TenantWebClientFilter;
 import io.netty.channel.ChannelOption;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
@@ -47,10 +49,15 @@ public class WebClientConfiguration {
 
     @Bean
     @LoadBalanced
-    WebClient.Builder loadBalancedWebClientBuilder(HttpClient gatewayHttpClient) {
+    WebClient.Builder loadBalancedWebClientBuilder(
+            HttpClient gatewayHttpClient,
+            ObjectProvider<TenantWebClientFilter> tenantWebClientFilterProvider) {
 
-        return WebClient.builder()
-                .clientConnector(new ReactorClientHttpConnector(gatewayHttpClient));
+        WebClient.Builder builder =
+                WebClient.builder()
+                        .clientConnector(new ReactorClientHttpConnector(gatewayHttpClient));
+        tenantWebClientFilterProvider.ifAvailable(builder::filter);
+        return builder;
     }
 
     @Bean

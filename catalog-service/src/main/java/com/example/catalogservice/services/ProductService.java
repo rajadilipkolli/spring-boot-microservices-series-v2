@@ -16,6 +16,7 @@ import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import com.example.common.dto.PagedResult;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
 import io.hypersistence.tsid.TSID;
 import io.micrometer.observation.annotation.Observed;
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
@@ -40,6 +42,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.util.context.ContextView;
 
 @Service
 @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
@@ -48,6 +51,7 @@ public class ProductService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductService.class);
     private static final Duration CACHE_EXPIRY = Duration.ofMinutes(5);
+    private static final String CACHE_KEY_VERSION = "v2";
 
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
@@ -99,17 +103,9 @@ public class ProductService {
     @Observed(name = "product.findAll", contextualName = "find-all-products")
     public Mono<PagedResult<ProductResponse>> findAllProducts(
             int pageNo, int pageSize, String sortBy, String sortDir) {
-        String cacheKey =
-                "products:"
-                        + pageNo
-                        + "_"
-                        + pageSize
-                        + "_"
-                        + sortBy
-                        + "_"
-                        + sortDir.toLowerCase(Locale.ROOT);
-
-        return cached(cacheKey, () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir));
+        return cached(
+                tenant -> productsPageCacheKey(tenant, pageNo, pageSize, sortBy, sortDir),
+                () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir));
     }
 
     /**
@@ -157,9 +153,8 @@ public class ProductService {
      */
     @Observed(name = "product.findProductById", contextualName = "findProductById")
     public Mono<ProductResponse> findProductById(Long id) {
-        String cacheKey = "product:" + id;
         return cached(
-                cacheKey,
+                tenant -> productIdCacheKey(tenant, id),
                 () ->
                         productRepository
                                 .findByIdAndDeletedFalse(id)
@@ -180,11 +175,9 @@ public class ProductService {
     @Observed(name = "product.findByCode", contextualName = "findByProductCode")
     public Mono<ProductResponse> findProductByProductCode(
             String productCode, boolean fetchInStock) {
-        String cacheKey = productCodeCacheKey(productCode);
-
         Mono<ProductResponse> productResponseMono =
                 cached(
-                        cacheKey,
+                        tenant -> productCodeCacheKey(tenant, productCode),
                         () ->
                                 productRepository
                                         .findByProductCodeAllIgnoreCaseAndDeletedFalse(productCode)
@@ -531,9 +524,39 @@ public class ProductService {
                 productResponseFlux, pageable, totalCount);
     }
 
-    /** Builds a generation-free cache key using locale-independent lowercase product codes. */
-    private static String productCodeCacheKey(String productCode) {
-        return "productCode:" + productCode.toLowerCase(Locale.ROOT);
+    private static String resolveTenant(ContextView contextView) {
+        return TenantContext.getFromReactorContext(contextView).orElse("default");
+    }
+
+    private static String productsPageCacheKey(
+            String tenant, int pageNo, int pageSize, String sortBy, String sortDir) {
+        return CACHE_KEY_VERSION
+                + ":"
+                + tenant
+                + ":products:"
+                + pageNo
+                + "_"
+                + pageSize
+                + "_"
+                + sortBy
+                + "_"
+                + sortDir.toLowerCase(Locale.ROOT);
+    }
+
+    private static String productIdCacheKey(String tenant, Long id) {
+        return CACHE_KEY_VERSION + ":" + tenant + ":product:" + id;
+    }
+
+    /**
+     * Builds a generation-free, tenant-scoped cache key using locale-independent lowercase product
+     * codes.
+     */
+    private static String productCodeCacheKey(String tenant, String productCode) {
+        return CACHE_KEY_VERSION
+                + ":"
+                + tenant
+                + ":productCode:"
+                + productCode.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -550,26 +573,30 @@ public class ProductService {
     }
 
     /**
-     * Reads the current generation on each subscription and loads from the source on a cache miss.
-     * Redis read failures count as misses, and write failures do not discard source results.
-     * Generation lookup and source errors propagate; empty results and errors are not cached.
+     * Reads the current tenant and generation on each subscription and loads from the source on a
+     * cache miss. Redis read failures count as misses, and write failures do not discard source
+     * results. Generation lookup and source errors propagate; empty results and errors are not
+     * cached.
      *
-     * @param key the cache key without its generation suffix
+     * @param keyBuilder builds the versioned, tenant-scoped cache key without its generation suffix
      * @param source supplies the value on a miss; emitted values are cached for five minutes
      * @return the cached value or the source result
      */
-    private <T> Mono<T> cached(String key, Supplier<Mono<T>> source) {
-        return Mono.defer(() ->
-                cacheGeneration()
-                        .flatMap(generation -> {
-                            String cacheKey = key + ":" + generation;
-                            return this.<T>readCache(cacheKey)
-                                    .switchIfEmpty(
-                                            Mono.defer(source)
-                                                    .flatMap(result ->
-                                                            writeCache(cacheKey, result)
-                                                                    .thenReturn(result)));
-                        }));
+    private <T> Mono<T> cached(Function<String, String> keyBuilder, Supplier<Mono<T>> source) {
+        return Mono.deferContextual(ctx -> {
+            String tenant = resolveTenant(ctx);
+            String key = keyBuilder.apply(tenant);
+            return cacheGeneration()
+                    .flatMap(generation -> {
+                        String cacheKey = key + ":" + generation;
+                        return this.<T>readCache(cacheKey)
+                                .switchIfEmpty(
+                                        Mono.defer(source)
+                                                .flatMap(result ->
+                                                        writeCache(cacheKey, result)
+                                                                .thenReturn(result)));
+                    });
+        });
     }
 
     /**
@@ -634,14 +661,21 @@ public class ProductService {
      * @return completion without a value, even if Redis deletion fails
      */
     private Mono<Void> deleteCacheEntries(Long id, String[] productCodes, String generation) {
-        String[] keys =
-                Stream.concat(
-                                Stream.of(productCodes).map(ProductService::productCodeCacheKey),
-                                Stream.of("product:" + id))
-                        .map(key -> key + ":" + generation)
-                        .distinct()
-                        .toArray(String[]::new);
-        return Mono.defer(() -> redisOps.delete(keys))
+        return Mono.deferContextual(
+                        ctx -> {
+                            String tenant = resolveTenant(ctx);
+                            String[] keys =
+                                    Stream.concat(
+                                                    Stream.of(productCodes)
+                                                            .map(code ->
+                                                                    productCodeCacheKey(
+                                                                            tenant, code)),
+                                                    Stream.of(productIdCacheKey(tenant, id)))
+                                            .map(key -> key + ":" + generation)
+                                            .distinct()
+                                            .toArray(String[]::new);
+                            return redisOps.delete(keys);
+                        })
                 .onErrorResume(ex -> {
                     log.warn("Product cache eviction failed; old generation is no longer used", ex);
                     return Mono.empty();

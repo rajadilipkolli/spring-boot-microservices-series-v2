@@ -18,6 +18,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.Objects;
+import org.hibernate.annotations.TenantId;
 import org.hibernate.proxy.HibernateProxy;
 
 @Entity
@@ -32,6 +33,10 @@ public class OrderItem implements Serializable {
     @Id
     @Tsid(TsidFactorySupplier.class)
     private Long id;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
+    private String tenantId;
 
     @Column(nullable = false, name = "product_code")
     private String productCode;
@@ -52,6 +57,15 @@ public class OrderItem implements Serializable {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public OrderItem setTenantId(String tenantId) {
+        this.tenantId = tenantId;
+        return this;
     }
 
     public OrderItem setProductCode(String productCode) {

@@ -8,11 +8,13 @@ package com.example.inventoryservice.inventory.web.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
             "spring.cloud.config.enabled=false"
         })
 @Import(SQLContainersConfig.class)
+@ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 @AutoConfigureTestDatabase
 class InventoryRepositoryTest {
 

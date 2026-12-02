@@ -6,11 +6,13 @@
 
 package com.example.inventoryservice.inventory.web.service;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.TenantId;
 
 @Entity
 @Table(name = "processed_order_events")
@@ -20,6 +22,10 @@ public class ProcessedOrderEvent {
     @Id private Long orderId;
 
     @Id private String eventType;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
+    private String tenantId;
 
     private Instant processedAt;
 

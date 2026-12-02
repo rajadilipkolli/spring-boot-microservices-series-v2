@@ -1,6 +1,7 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.services.provider;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.config.ApplicationProperties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -30,7 +31,14 @@ public class TimeoutGuardedPaymentProvider implements PaymentProviderPort {
             @Qualifier("applicationTaskExecutor") AsyncTaskExecutor executor) {
         this.delegate = delegate;
         this.properties = properties;
-        this.executor = executor;
+        this.executor =
+                task -> {
+                    var tenant = TenantContext.getTenantId();
+                    executor.execute(
+                            tenant.isPresent()
+                                    ? () -> TenantContext.runWithTenant(tenant.get(), task)
+                                    : task);
+                };
     }
 
     /**

@@ -13,10 +13,13 @@ import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 public class KeycloakRegistrationService implements IdentityProviderPort {
+
+    private final String registrationTenant;
 
     private static final Logger log = LoggerFactory.getLogger(KeycloakRegistrationService.class);
 
@@ -29,7 +32,11 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
      * @param keycloakProperties configuration containing the target registration realm
      * @param keycloakClient client used to create users and assign realm roles
      */
-    KeycloakRegistrationService(KeycloakProperties keycloakProperties, Keycloak keycloakClient) {
+    KeycloakRegistrationService(
+            KeycloakProperties keycloakProperties,
+            Keycloak keycloakClient,
+            @Value("${app.multitenancy.default-tenant:default}") String registrationTenant) {
+        this.registrationTenant = registrationTenant;
         this.realm = keycloakProperties.getRealm();
         this.keycloakClient = keycloakClient;
     }
@@ -113,6 +120,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         credential.setValue(request.password());
         credential.setTemporary(false);
         user.setCredentials(List.of(credential));
+        user.singleAttribute("tenant_id", registrationTenant);
         return user;
     }
 }

@@ -57,7 +57,23 @@ flowchart LR
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2c0e50eb5ce79fd317b661f9c82fcd055bd9213737bd53205f776b3fa9389c7f -->
+
+Catalog binds the Reactor tenant on every database connection checkout. With no tenant, product reads return no rows and writes are denied for roles subject to RLS. The outbox worker can still claim rows across tenants. New catalog events explicitly store the subscriber’s tenant (or `default` when absent); publication uses that stored value for the Kafka tenant header.
+
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4c20de19869ff6bf965e7a6749be8e64e4bfe52899434445222ac2c20962f238 -->
+
+Payment writes the active tenant on new customers, operations, ledger entries, and outbox events, using `default` for unscoped work. The payment outbox publisher binds the stored tenant while sending each reply to Kafka, so the producer interceptor can add the tenant header. The publisher waits for Kafka acknowledgment after the binding ends. Anonymous retail registration uses the server’s `app.multitenancy.default-tenant` for both the Keycloak account and the payment customer.
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 ## 4. Package Structure in `common`
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```text
 com.example.common.multitenancy
@@ -86,6 +102,6 @@ com.example.common.multitenancy
 
 ## 5. Rollout Plan
 
-1. **Phase 1 (Current):** Implement `com.example.common.multitenancy` in `common`, register auto-configurations in `AutoConfiguration.imports`, add unit tests and `ArchitectureTest` compliance.
-2. **Phase 2 (Edge):** Configure `api-gateway` to extract `tenant_id` from JWT (when `ReactiveJwtDecoder` is present) and overwrite `X-Tenant-Id` downstream; update `retail-store-webapp` to propagate tenant context.
-3. **Phase 3 (Services & DB):** Update each service's SDD under `docs/sdd/services/<service>/` before adding Liquibase `tenant_id` migrations, indexes, optional PostgreSQL RLS policies, `@TenantId` / jOOQ / R2DBC filters, and Testcontainers isolation tests.
+1. **Phase 1 (Completed):** Implemented `com.example.common.multitenancy` in `common`, registered auto-configurations in `AutoConfiguration.imports`, added unit tests and `ArchitectureTest` compliance.
+2. **Phase 2 (Completed):** Added Keycloak `tenant_id` protocol mapper and user attributes (`clients.tf`, `users.tf`), wired `TenantWebClientFilter` in `api-gateway` (`WebClientConfiguration`), wired `TenantRestClientInterceptor` and `tenant_id` registration attribute in `retail-store-webapp` (`ClientsConfig`, `KeycloakRegistrationService`), and set `app.multitenancy.default-tenant=default`.
+3. **Phase 3 (Completed — Services & DB):** Added Liquibase `tenant_id` columns, tenant indexes, and PostgreSQL RLS policies (`app.current_tenant`) across `inventory-service`, `order-service`, `payment-service`, and `catalog-service`; wired Hibernate `@TenantId`, jOOQ `tenant_id` + `TenantJooqExecuteListener`, R2DBC `BeforeConvertCallback`, `TenantWebClientFilter`, and `TenantKafkaSupport` listeners. Updated [inventory-service data-model.md](../../docs/sdd/services/inventory-service/data-model.md).

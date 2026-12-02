@@ -85,6 +85,7 @@ The service maintains four tables in the database:
 | `05-create-processed-order-events.sql` | `05-create-processed-order-events` | N/A | Creates `processed_order_events` with PK `(order_id, event_type)`. | None |
 | `06-add-inventory-deleted-column.json` | `06-add-inventory-deleted-column` | `rajakolli` | Adds `deleted BOOLEAN NOT NULL DEFAULT false` to `inventory`. | **Supported**: Drops column `deleted`. |
 | `07-add-result-status-to-processed-order-events.sql` | `07-add-result-status-to-processed-order-events` | `raja` | Adds `result_status VARCHAR(50)` to `processed_order_events`. Alters `event_type` to `VARCHAR(100)`. | **Supported**: Drops `result_status`, reverts `event_type` to 50. |
+| `08-add-tenant-id-and-rls.sql` | `08-add-tenant-id-and-rls` | `rajakolli` | Adds `tenant_id VARCHAR(64) NOT NULL DEFAULT 'default'` to `inventory` and `processed_order_events`, replaces `inventory_product_code_key` with `inventory_tenant_product_code_key` (`UNIQUE (tenant_id, product_code)`), adds tenant indexes, and enables PostgreSQL Row-Level Security (`app.current_tenant`). | **Supported**: Drops RLS policies, indexes, and `tenant_id` columns; restores `inventory_product_code_key`. |
 
 ### Local Seeding via `Initializer.java`
 Under profile `local`, if `inventoryRepository.count() == 0`, `Initializer.java` runs on startup and inserts 100 sample records (`Product0` to `Product99` with random quantities up to 1000).

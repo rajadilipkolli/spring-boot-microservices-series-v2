@@ -2,6 +2,7 @@
 package com.example.paymentservice.services;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.jooq.tables.records.OutboxEventsRecord;
 import com.example.paymentservice.repositories.OutboxEventRepository;
@@ -102,9 +103,11 @@ public class OutboxPublisher {
         try {
             OrderDto dto = jsonMapper.readValue(event.getPayload(), OrderDto.class);
             long timeoutMs = properties.getOutbox().getSendTimeout().toMillis();
-            kafkaTemplate
-                    .send(event.getTopic(), event.getMessageKey(), dto)
-                    .get(timeoutMs, TimeUnit.MILLISECONDS);
+            var sendResult =
+                    TenantContext.callWithTenant(
+                            event.getTenantId(),
+                            () -> kafkaTemplate.send(event.getTopic(), event.getMessageKey(), dto));
+            sendResult.get(timeoutMs, TimeUnit.MILLISECONDS);
 
         } catch (Exception e) {
             log.error("Failed to publish outbox event {}", event.getId(), e);

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.paymentservice.common.AbstractIntegrationTest;
 import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.exception.CustomerNotFoundException;
@@ -61,6 +62,41 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         record.setAmountAvailable(BigDecimal.valueOf(100.00));
         record.setAmountReserved(BigDecimal.ZERO);
         customer = customerRepository.saveCustomer(record);
+    }
+
+    @Test
+    void reservePersistsActiveTenantOnAllNewRecords() {
+        TenantContext.runWithTenant(
+                "shop-a",
+                () -> {
+                    CustomersRecord record = new CustomersRecord();
+                    record.from(customer);
+                    record.setId(null);
+                    record.setEmail("tenant-probe@example.com");
+                    CustomersRecord saved = customerRepository.saveCustomer(record);
+                    assertThat(saved.getTenantId()).isEqualTo("shop-a");
+                    var item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
+                    var order =
+                            new OrderDto(
+                                    1016L,
+                                    saved.getId(),
+                                    "NEW",
+                                    "INVENTORY",
+                                    List.of(item),
+                                    "tenant-probe");
+                    assertThat(paymentOperationEngine.processReserve(order).status())
+                            .isEqualTo("ACCEPT");
+                });
+
+        assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS))
+                .extracting(PaymentOperationsRecord::getTenantId)
+                .containsOnly("shop-a");
+        assertThat(dslContext.fetch(LedgerEntries.LEDGER_ENTRIES))
+                .extracting(LedgerEntriesRecord::getTenantId)
+                .containsOnly("shop-a");
+        assertThat(dslContext.fetch(OutboxEvents.OUTBOX_EVENTS))
+                .extracting(OutboxEventsRecord::getTenantId)
+                .containsOnly("shop-a");
     }
 
     @ParameterizedTest

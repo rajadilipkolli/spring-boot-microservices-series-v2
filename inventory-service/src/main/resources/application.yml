@@ -58,3 +58,8 @@ namastack:
         - java.lang.RuntimeException
     instance:
       graceful-shutdown-timeout: 1s
+
+app:
+  multitenancy:
+    default-tenant: default
+    rls-enabled: true

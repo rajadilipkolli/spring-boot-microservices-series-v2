@@ -8,6 +8,7 @@ package com.example.inventoryservice.inventory.web.service;
 
 import static com.example.inventoryservice.inventory.jooq.tables.Inventory.INVENTORY;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -15,9 +16,11 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.SortField;
 import org.jooq.TableField;
+import org.jooq.impl.DSL;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -31,10 +34,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
 
+    private static final org.jooq.Field<String> TENANT_ID_FIELD =
+            DSL.field(DSL.name("tenant_id"), String.class);
+
     private final DSLContext dslContext;
 
     public InventoryJOOQRepositoryImpl(DSLContext dslContext) {
         this.dslContext = dslContext;
+    }
+
+    private static Condition currentTenantCondition() {
+        return TENANT_ID_FIELD.eq(TenantContext.getTenantId().orElse("default"));
     }
 
     /**
@@ -43,7 +53,10 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
      */
     @Override
     public Optional<InventoryRecord> findById(Long inventoryId) {
-        return dslContext.selectFrom(INVENTORY).where(INVENTORY.ID.eq(inventoryId)).fetchOptional();
+        return dslContext
+                .selectFrom(INVENTORY)
+                .where(INVENTORY.ID.eq(inventoryId).and(currentTenantCondition()))
+                .fetchOptional();
     }
 
     /**
@@ -53,7 +66,12 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     public Optional<InventoryRecord> findByIdAndDeletedFalse(Long inventoryId) {
         return dslContext
                 .selectFrom(INVENTORY)
-                .where(INVENTORY.ID.eq(inventoryId).and(INVENTORY.DELETED.isFalse()))
+                .where(
+                        INVENTORY
+                                .ID
+                                .eq(inventoryId)
+                                .and(INVENTORY.DELETED.isFalse())
+                                .and(currentTenantCondition()))
                 .fetchOptional();
     }
 
@@ -61,7 +79,12 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     @Override
     public boolean existsByIdAndDeletedFalse(Long inventoryId) {
         return dslContext.fetchExists(
-                INVENTORY, INVENTORY.ID.eq(inventoryId).and(INVENTORY.DELETED.isFalse()));
+                INVENTORY,
+                INVENTORY
+                        .ID
+                        .eq(inventoryId)
+                        .and(INVENTORY.DELETED.isFalse())
+                        .and(currentTenantCondition()));
     }
 
     /**
@@ -72,16 +95,17 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
      */
     @Override
     public Page<InventoryRecord> findAllAndDeletedFalse(Pageable pageable) {
+        Condition condition = INVENTORY.DELETED.isFalse().and(currentTenantCondition());
         return new PageImpl<>(
                 dslContext
                         .selectFrom(INVENTORY)
-                        .where(INVENTORY.DELETED.isFalse())
+                        .where(condition)
                         .orderBy(getSortFields(pageable.getSort()))
                         .limit(pageable.getPageSize())
                         .offset(pageable.getOffset())
                         .fetch(),
                 pageable,
-                dslContext.fetchCount(INVENTORY, INVENTORY.DELETED.isFalse()));
+                dslContext.fetchCount(INVENTORY, condition));
     }
 
     /**
@@ -92,7 +116,12 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     public Optional<InventoryRecord> findByProductCodeAndDeletedFalse(String productCode) {
         return dslContext
                 .selectFrom(INVENTORY)
-                .where(INVENTORY.PRODUCT_CODE.eq(productCode).and(INVENTORY.DELETED.isFalse()))
+                .where(
+                        INVENTORY
+                                .PRODUCT_CODE
+                                .eq(productCode)
+                                .and(INVENTORY.DELETED.isFalse())
+                                .and(currentTenantCondition()))
                 .fetchOptional();
     }
 
@@ -105,22 +134,22 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     @Override
     public Page<InventoryRecord> findByProductCodeInAndDeletedFalse(
             List<String> productCodes, Pageable pageable) {
+        Condition condition =
+                INVENTORY
+                        .PRODUCT_CODE
+                        .in(productCodes)
+                        .and(INVENTORY.DELETED.isFalse())
+                        .and(currentTenantCondition());
         return new PageImpl<>(
                 dslContext
                         .selectFrom(INVENTORY)
-                        .where(
-                                INVENTORY
-                                        .PRODUCT_CODE
-                                        .in(productCodes)
-                                        .and(INVENTORY.DELETED.isFalse()))
+                        .where(condition)
                         .orderBy(getSortFields(pageable.getSort()))
                         .limit(pageable.getPageSize())
                         .offset(pageable.getOffset())
                         .fetch(),
                 pageable,
-                dslContext.fetchCount(
-                        INVENTORY,
-                        INVENTORY.PRODUCT_CODE.in(productCodes).and(INVENTORY.DELETED.isFalse())));
+                dslContext.fetchCount(INVENTORY, condition));
     }
 
     /**
@@ -130,7 +159,12 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     @Override
     public boolean existsByProductCodeAndDeletedFalse(String productCode) {
         return dslContext.fetchExists(
-                INVENTORY, INVENTORY.PRODUCT_CODE.eq(productCode).and(INVENTORY.DELETED.isFalse()));
+                INVENTORY,
+                INVENTORY
+                        .PRODUCT_CODE
+                        .eq(productCode)
+                        .and(INVENTORY.DELETED.isFalse())
+                        .and(currentTenantCondition()));
     }
 
     /**
@@ -141,7 +175,7 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     public Optional<InventoryRecord> findByProductCode(String productCode) {
         return dslContext
                 .selectFrom(INVENTORY)
-                .where(INVENTORY.PRODUCT_CODE.eq(productCode))
+                .where(INVENTORY.PRODUCT_CODE.eq(productCode).and(currentTenantCondition()))
                 .fetchOptional();
     }
 
@@ -153,7 +187,7 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     public List<InventoryRecord> findByProductCodeIn(List<String> productCodes) {
         return dslContext
                 .selectFrom(INVENTORY)
-                .where(INVENTORY.PRODUCT_CODE.in(productCodes))
+                .where(INVENTORY.PRODUCT_CODE.in(productCodes).and(currentTenantCondition()))
                 .fetch();
     }
 
@@ -165,7 +199,12 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     public List<InventoryRecord> findByProductCodeInAndDeletedFalse(List<String> productCodes) {
         return dslContext
                 .selectFrom(INVENTORY)
-                .where(INVENTORY.PRODUCT_CODE.in(productCodes).and(INVENTORY.DELETED.isFalse()))
+                .where(
+                        INVENTORY
+                                .PRODUCT_CODE
+                                .in(productCodes)
+                                .and(INVENTORY.DELETED.isFalse())
+                                .and(currentTenantCondition()))
                 .fetch();
     }
 

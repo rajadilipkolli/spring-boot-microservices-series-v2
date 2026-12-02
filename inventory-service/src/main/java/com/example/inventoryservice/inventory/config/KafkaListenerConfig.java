@@ -8,6 +8,8 @@ package com.example.inventoryservice.inventory.config;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.dto.ProductDto;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.kafka.TenantKafkaSupport;
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
 import com.example.inventoryservice.inventory.ProductManageService;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -40,17 +42,20 @@ class KafkaListenerConfig {
     private final ProductManageService productManageService;
     private final JsonMapper jsonMapper;
     private final Validator validator;
+    private final TenantProperties tenantProperties;
 
     /** Creates the Kafka adapter with segregated services, JSON mapper, and payload validator. */
     KafkaListenerConfig(
             InventoryOrderManageService inventoryOrderManageService,
             ProductManageService productManageService,
             JsonMapper jsonMapper,
-            Validator validator) {
+            Validator validator,
+            TenantProperties tenantProperties) {
         this.inventoryOrderManageService = inventoryOrderManageService;
         this.productManageService = productManageService;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
+        this.tenantProperties = tenantProperties;
     }
 
     /**
@@ -69,14 +74,19 @@ class KafkaListenerConfig {
             topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE)
     @KafkaListener(id = "inventory-orders", topics = AppConstants.ORDERS_TOPIC, groupId = "stock")
     public void onEvent(ConsumerRecord<String, String> record) throws JacksonException {
-        String orderDtoStr = record.value();
-        OrderDto orderDto = validate(jsonMapper.readValue(orderDtoStr, OrderDto.class));
-        log.info("Received Order: {}", orderDto);
-        if ("NEW".equals(orderDto.status())) {
-            inventoryOrderManageService.reserve(orderDto);
-        } else {
-            inventoryOrderManageService.confirm(orderDto);
-        }
+        TenantKafkaSupport.runWithRecordTenant(
+                record,
+                tenantProperties,
+                () -> {
+                    String orderDtoStr = record.value();
+                    OrderDto orderDto = validate(jsonMapper.readValue(orderDtoStr, OrderDto.class));
+                    log.info("Received Order: {}", orderDto);
+                    if ("NEW".equals(orderDto.status())) {
+                        inventoryOrderManageService.reserve(orderDto);
+                    } else {
+                        inventoryOrderManageService.confirm(orderDto);
+                    }
+                });
     }
 
     /**
@@ -94,10 +104,16 @@ class KafkaListenerConfig {
             topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE)
     @KafkaListener(id = "products", topics = AppConstants.PRODUCT_TOPIC, groupId = "product")
     public void onSaveProductEvent(ConsumerRecord<String, String> record) throws JacksonException {
-        String productDtoStr = record.value();
-        log.info("Received Product: {}", productDtoStr);
-        ProductDto productDto = validate(jsonMapper.readValue(productDtoStr, ProductDto.class));
-        productManageService.manage(productDto);
+        TenantKafkaSupport.runWithRecordTenant(
+                record,
+                tenantProperties,
+                () -> {
+                    String productDtoStr = record.value();
+                    log.info("Received Product: {}", productDtoStr);
+                    ProductDto productDto =
+                            validate(jsonMapper.readValue(productDtoStr, ProductDto.class));
+                    productManageService.manage(productDto);
+                });
     }
 
     private <T> T validate(T object) {

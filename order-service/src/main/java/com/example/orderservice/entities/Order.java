@@ -25,6 +25,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import org.hibernate.annotations.TenantId;
 
 @Entity
 @Table(name = "orders")
@@ -33,6 +34,10 @@ public class Order extends Auditable<String> implements Serializable {
     @Id
     @Tsid(TsidFactorySupplier.class)
     private Long id;
+
+    @TenantId
+    @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
+    private String tenantId;
 
     @Column(name = "customer_id", nullable = false)
     private Long customerId;
@@ -81,6 +86,15 @@ public class Order extends Auditable<String> implements Serializable {
 
     public Long getId() {
         return id;
+    }
+
+    public String getTenantId() {
+        return tenantId;
+    }
+
+    public Order setTenantId(String tenantId) {
+        this.tenantId = tenantId;
+        return this;
     }
 
     public Order setCustomerId(Long customerId) {
