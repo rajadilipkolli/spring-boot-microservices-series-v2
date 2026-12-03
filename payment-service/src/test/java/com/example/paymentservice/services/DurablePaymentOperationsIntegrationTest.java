@@ -691,8 +691,8 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * Asserts that the attempt reply is pending or published and contains the expected attempt ID
-     * and outcome.
+     * Asserts that the attempt reply has entered the publication lifecycle and contains the
+     * expected attempt ID and outcome.
      */
     private void assertReplyReady(Long orderId, String attemptId, String outcome) {
         OutboxEventsRecord reply =
@@ -700,7 +700,8 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
                         .findByAggregateIdAndEventType(
                                 String.valueOf(orderId), "RESERVE_REPLY:" + attemptId)
                         .orElseThrow();
-        assertThat(reply.getStatus()).isIn("PENDING", "PUBLISHED");
+        // The scheduled publisher can claim the reply before this read.
+        assertThat(reply.getStatus()).isIn("PENDING", "PROCESSING", "PUBLISHED");
         OrderDto payload = jsonMapper.readValue(reply.getPayload(), OrderDto.class);
         assertThat(payload.attemptId()).isEqualTo(attemptId);
         assertThat(payload.status()).isEqualTo(outcome);
