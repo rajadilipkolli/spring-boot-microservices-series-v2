@@ -16,9 +16,16 @@ jobs:
           name: Install JDK 25
           command: |
             sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+      - restore_cache:
+          keys:
+            - m2-{{ checksum "pom.xml" }}
       - run:
           name: Build and Test
           command: mvn -B verify
+      - save_cache:
+          key: m2-{{ checksum "pom.xml" }}
+          paths:
+            - ~/.m2
 
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
