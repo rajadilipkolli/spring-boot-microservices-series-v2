@@ -16,12 +16,16 @@ jobs:
           name: Install JDK 25
           command: |
             sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
       - restore_cache:
           keys:
             - m2-{{ checksum "pom.xml" }}
       - run:
           name: Build and Test
-          command: mvn -B verify
+          command: |
+            java -version && mvn -v
+            mvn -B verify
       - save_cache:
           key: m2-{{ checksum "pom.xml" }}
           paths:
