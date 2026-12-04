@@ -1,5 +1,5 @@
 -- liquibase formatted sql
--- changeset rajakolli:06-add-tenant-id-and-rls
+-- changeset rajakolli:06-add-order-tenant-id-and-rls
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(64) NOT NULL DEFAULT 'default';
 CREATE INDEX IF NOT EXISTS idx_orders_tenant_id ON orders (tenant_id);
 
