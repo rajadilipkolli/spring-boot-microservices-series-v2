@@ -54,6 +54,22 @@ patches:
         value:
           name: JDK_JAVA_OPTIONS
           value: "-Djava.net.preferIPv4Stack=true"
+  - target:
+      kind: Deployment
+      name: catalog-service
+    # Catalog and order ship the same packaged Liquibase changeset identity.
+    # Give catalog its own migration bookkeeping in the fresh CI database.
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SPRING_LIQUIBASE_DATABASECHANGELOGTABLE
+          value: catalog_databasechangelog
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SPRING_LIQUIBASE_DATABASECHANGELOGLOCKTABLE
+          value: catalog_databasechangeloglock
 
 images:
   - name: dockertmt/mmv2-config-server
