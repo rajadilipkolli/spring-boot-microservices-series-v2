@@ -11,7 +11,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.common.AbstractIntegrationTest;
+import com.example.retailstore.webapp.common.ContainerConfig;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -23,6 +26,7 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
@@ -30,11 +34,13 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
 
 class RegistrationControllerIT extends AbstractIntegrationTest {
 
     // The realm name should match the one configured in KeycloakContainer and used by the application
     private static final String REALM_NAME = "retailstore";
+    private static final String CLIENT_ID = "retailstore-webapp";
     private static final String TEST_USERNAME = "testuser";
     private static final String TEST_EMAIL = "testEmail@email.com";
     private static final String TEST_FIRST_NAME = "firstName";
@@ -57,7 +63,7 @@ class RegistrationControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that registration creates a Keycloak user and forwards customer details to payment. */
     @Test
-    void testRegister() throws JacksonException {
+    void testRegister() throws JacksonException, IOException {
 
         RegistrationRequest registrationRequest = new RegistrationRequest(
                 TEST_USERNAME,
@@ -134,8 +140,17 @@ class RegistrationControllerIT extends AbstractIntegrationTest {
 
         // Verify Keycloak issues a JWT containing the tenant_id claim for the newly registered user
         MultiValueMap<String, String> tokenForm = new LinkedMultiValueMap<>();
-        tokenForm.add("client_id", "retailstore-webapp");
-        tokenForm.add("client_secret", "xDEJkPgmnj4BqeXS9vvlOGPu8BgPCiYk");
+        tokenForm.add("client_id", CLIENT_ID);
+        try (InputStream realmImport = new ClassPathResource(ContainerConfig.REALM_IMPORT_FILE).getInputStream()) {
+            JsonNode clients = jsonMapper.readTree(realmImport).path("clients");
+            for (JsonNode client : clients) {
+                if (CLIENT_ID.equals(client.path("clientId").asString())) {
+                    tokenForm.add("client_secret", client.path("secret").asString());
+                    break;
+                }
+            }
+        }
+        assertThat(tokenForm.getFirst("client_secret")).isNotBlank();
         tokenForm.add("grant_type", "password");
         tokenForm.add("username", TEST_USERNAME);
         tokenForm.add("password", "Test@1234");
