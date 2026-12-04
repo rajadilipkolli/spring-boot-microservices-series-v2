@@ -13,7 +13,7 @@ import org.testcontainers.utility.DockerImageName;
 public class ContainerConfig {
 
     private static final String KEYCLOAK_IMAGE = "quay.io/keycloak/keycloak:26.8.2";
-    private static final String REALM_IMPORT_FILE = "/docker/realm-config/retailstore-realm.json";
+    public static final String REALM_IMPORT_FILE = "/docker/realm-config/retailstore-realm.json";
     private static final String REALM_NAME = "retailstore";
 
     /**

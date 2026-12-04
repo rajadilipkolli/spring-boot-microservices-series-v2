@@ -6,6 +6,10 @@ import static org.hamcrest.Matchers.notNullValue;
 
 import com.example.e2e.auth.KeycloakAuthClient;
 import com.example.e2e.config.E2EConfig;
+import io.restassured.path.json.JsonPath;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -25,6 +29,20 @@ class KeycloakSecurityE2ETest {
     void shouldAcquireKeycloakAccessToken() {
         String token = KeycloakAuthClient.getAccessToken();
         assertThat(token).as("Keycloak OAuth2 token should not be null").isNotBlank();
+
+        String[] parts = token.split("\\.");
+        assertThat(parts).as("Access token should be a 3-part JWT").hasSize(3);
+
+        String payloadJson =
+                new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+        JsonPath claims = JsonPath.from(payloadJson);
+
+        assertThat(claims.getString("preferred_username")).isEqualTo("retail");
+        assertThat(claims.getString("tenant_id"))
+                .as("Keycloak access token must include non-blank tenant_id claim")
+                .isEqualTo("retail");
+        List<String> clientRoles = claims.getList("resource_access.retailstore-webapp.roles");
+        assertThat(clientRoles).contains("ADMIN");
     }
 
     @Test

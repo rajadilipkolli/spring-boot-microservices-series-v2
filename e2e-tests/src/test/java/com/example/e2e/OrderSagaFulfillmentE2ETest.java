@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 
+import com.example.e2e.auth.KeycloakAuthClient;
 import com.example.e2e.config.E2EConfig;
 import com.example.e2e.models.Address;
 import com.example.e2e.models.CustomerRequest;
@@ -14,6 +15,7 @@ import com.example.e2e.models.OrderRequest;
 import com.example.e2e.models.ProductRequest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.util.List;
@@ -37,7 +39,15 @@ class OrderSagaFulfillmentE2ETest {
 
     private static final String TEST_PRODUCT_CODE =
             "E2E-PROD-" + UUID.randomUUID().toString().substring(0, 8);
+    // Order reads allow two calls per ten seconds in the deployed order service.
+    private static final Duration ORDER_POLL_INTERVAL = Duration.ofSeconds(5);
     private static Long customerId;
+
+    private static RequestSpecification sagaRequestSpec() {
+        // The deployed saga's background processing uses the default tenant.
+        return E2EConfig.authenticatedRequestSpec(
+                KeycloakAuthClient.getAccessToken("raja", E2EConfig.getKeycloakRajaPassword()));
+    }
 
     @BeforeAll
     static void setup() {
@@ -53,7 +63,7 @@ class OrderSagaFulfillmentE2ETest {
                         new BigDecimal("25.00"));
 
         log.info("Creating product in catalog: {}", TEST_PRODUCT_CODE);
-        given().spec(E2EConfig.authenticatedRequestSpec())
+        given().spec(sagaRequestSpec())
                 .body(product)
                 .when()
                 .post("/catalog-service/api/catalog")
@@ -67,7 +77,7 @@ class OrderSagaFulfillmentE2ETest {
                 .pollDelay(Duration.ofSeconds(1))
                 .pollInterval(Duration.ofSeconds(1))
                 .untilAsserted(() ->
-                        given().spec(E2EConfig.authenticatedRequestSpec())
+                        given().spec(sagaRequestSpec())
                                 .when()
                                 .get(
                                         "/inventory-service/api/inventory/{productCode}",
@@ -77,7 +87,7 @@ class OrderSagaFulfillmentE2ETest {
 
         InventoryRequest inventory = new InventoryRequest(TEST_PRODUCT_CODE, 100);
         log.info("Provisioning inventory for product: {}", TEST_PRODUCT_CODE);
-        given().spec(E2EConfig.authenticatedRequestSpec())
+        given().spec(sagaRequestSpec())
                 .body(inventory)
                 .when()
                 .put("/inventory-service/api/inventory/product/{productCode}", TEST_PRODUCT_CODE)
@@ -100,7 +110,7 @@ class OrderSagaFulfillmentE2ETest {
 
         log.info("Creating customer in payment service");
         Response customerResponse =
-                given().spec(E2EConfig.authenticatedRequestSpec())
+                given().spec(sagaRequestSpec())
                         .body(customer)
                         .when()
                         .post("/payment-service/api/customers")
@@ -125,7 +135,7 @@ class OrderSagaFulfillmentE2ETest {
 
         // Submit order
         Response createOrderResponse =
-                given().spec(E2EConfig.authenticatedRequestSpec())
+                given().spec(sagaRequestSpec())
                         .body(orderRequest)
                         .when()
                         .post("/order-service/api/orders")
@@ -141,11 +151,11 @@ class OrderSagaFulfillmentE2ETest {
         // Await asynchronous Saga confirmation
         await("Order " + orderId + " should transition to CONFIRMED")
                 .atMost(Duration.ofSeconds(60))
-                .pollDelay(Duration.ofSeconds(2))
-                .pollInterval(Duration.ofSeconds(1))
+                .pollDelay(ORDER_POLL_INTERVAL)
+                .pollInterval(ORDER_POLL_INTERVAL)
                 .untilAsserted(() -> {
                     Response orderCheck =
-                            given().spec(E2EConfig.authenticatedRequestSpec())
+                            given().spec(sagaRequestSpec())
                                     .when()
                                     .accept(ContentType.JSON)
                                     .get("/order-service/api/orders/{id}", orderId)
@@ -160,7 +170,7 @@ class OrderSagaFulfillmentE2ETest {
                 });
 
         // Verify customer balance was deducted in payment-service (1000.00 - 50.00 = 950.00)
-        given().spec(E2EConfig.authenticatedRequestSpec())
+        given().spec(sagaRequestSpec())
                 .when()
                 .get("/payment-service/api/customers/" + customerId)
                 .then()
@@ -180,7 +190,7 @@ class OrderSagaFulfillmentE2ETest {
         OrderRequest orderRequest = new OrderRequest(customerId, List.of(item), address);
 
         Response createOrderResponse =
-                given().spec(E2EConfig.authenticatedRequestSpec())
+                given().spec(sagaRequestSpec())
                         .body(orderRequest)
                         .when()
                         .post("/order-service/api/orders")
@@ -195,11 +205,11 @@ class OrderSagaFulfillmentE2ETest {
         // Await Saga rollback
         await("Order " + orderId + " should transition to ROLLBACK or REJECTED")
                 .atMost(Duration.ofSeconds(60))
-                .pollDelay(Duration.ofSeconds(2))
-                .pollInterval(Duration.ofSeconds(1))
+                .pollDelay(ORDER_POLL_INTERVAL)
+                .pollInterval(ORDER_POLL_INTERVAL)
                 .untilAsserted(() -> {
                     Response orderCheck =
-                            given().spec(E2EConfig.authenticatedRequestSpec())
+                            given().spec(sagaRequestSpec())
                                     .accept(ContentType.JSON)
                                     .when()
                                     .get("/order-service/api/orders/{id}", orderId)
@@ -233,7 +243,7 @@ class OrderSagaFulfillmentE2ETest {
                         new BigDecimal("10.00"));
 
         Response customerResponse =
-                given().spec(E2EConfig.authenticatedRequestSpec())
+                given().spec(sagaRequestSpec())
                         .body(lowBalanceCustomer)
                         .when()
                         .post("/payment-service/api/customers")
@@ -251,7 +261,7 @@ class OrderSagaFulfillmentE2ETest {
         OrderRequest orderRequest = new OrderRequest(poorCustomerId, List.of(item), address);
 
         Response createOrderResponse =
-                given().spec(E2EConfig.authenticatedRequestSpec())
+                given().spec(sagaRequestSpec())
                         .body(orderRequest)
                         .when()
                         .post("/order-service/api/orders")
@@ -265,11 +275,11 @@ class OrderSagaFulfillmentE2ETest {
 
         await("Order " + orderId + " should transition to ROLLBACK or REJECTED")
                 .atMost(Duration.ofSeconds(60))
-                .pollDelay(Duration.ofSeconds(2))
-                .pollInterval(Duration.ofSeconds(1))
+                .pollDelay(ORDER_POLL_INTERVAL)
+                .pollInterval(ORDER_POLL_INTERVAL)
                 .untilAsserted(() -> {
                     Response orderCheck =
-                            given().spec(E2EConfig.authenticatedRequestSpec())
+                            given().spec(sagaRequestSpec())
                                     .accept(ContentType.JSON)
                                     .when()
                                     .get("/order-service/api/orders/{id}", orderId)

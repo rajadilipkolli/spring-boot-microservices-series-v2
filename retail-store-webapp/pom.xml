@@ -254,6 +254,8 @@
                         <shortenFullyQualifiedTypes/>
                         <importOrder />
                         <removeUnusedImports />
+                        <expandWildcardImports/>
+                        <forbidWildcardImports/>
                         <palantirJavaFormat>
                             <version>2.103.0</version>
                         </palantirJavaFormat>

@@ -173,14 +173,22 @@ jobs:
             exit 1
           fi
 
-          # OAuth2 Keycloak Test (best-effort smoke check; does not fail the job)
-          if curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
+          # OAuth2 Keycloak Test (fatal if access_token lacks required tenant_id claim)
+          token_response=$(curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
             -d "client_id=retailstore-webapp" \
             -d "client_secret=demo-throwaway-oauth-secret" \
             -d "grant_type=password" \
             -d "username=retail" \
-            --data-urlencode "password=${KEYCLOAK_RETAIL_PASSWORD}" | grep -q access_token; then
+            --data-urlencode "password=${KEYCLOAK_RETAIL_PASSWORD}" || true)
+          access_token=$(printf '%s' "$token_response" | jq -r '.access_token // empty')
+          if [[ -n "$access_token" ]]; then
             echo "Keycloak token endpoint returned access_token."
+            tenant_claim=$(python3 -c 'import base64,json,sys; p=sys.argv[1].split(".")[1]; p+="="*(4-len(p)%4 if len(p)%4 else 0); print(json.loads(base64.urlsafe_b64decode(p)).get("tenant_id",""))' "$access_token")
+            if [[ -z "$tenant_claim" ]]; then
+              echo "Fatal: Keycloak access_token is missing the required 'tenant_id' claim." >&2
+              exit 1
+            fi
+            echo "Verified Keycloak JWT tenant_id claim: $tenant_claim"
           else
             echo "::warning::Keycloak smoke check failed to obtain access_token (non-fatal)."
           fi

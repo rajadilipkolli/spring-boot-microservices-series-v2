@@ -41,3 +41,138 @@ resource "keycloak_realm" "retailstore" {
   remember_me  = false
   verify_email = false
 }
+
+# ---------------------------------------------------------------------------
+# Declarative User Profile (Keycloak 24+ / 26+)
+#
+# Keycloak 26 drops unmanaged custom user attributes unless they are declared
+# in the realm's User Profile or unmanaged_attribute_policy is enabled.
+# Defining the built-in attributes alongside `tenant_id` preserves standard
+# registration/profile behavior while allowing `tenant_id` to be persisted on
+# users and emitted in JWT claims by the `tenant_id` protocol mapper.
+# ---------------------------------------------------------------------------
+resource "keycloak_realm_user_profile" "retailstore" {
+  realm_id                   = keycloak_realm.retailstore.id
+  unmanaged_attribute_policy = "ADMIN_EDIT"
+
+  attribute {
+    name         = "username"
+    display_name = "$${username}"
+
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+
+    validator {
+      name = "length"
+      config = {
+        min = 3
+        max = 255
+      }
+    }
+
+    validator {
+      name = "username-prohibited-characters"
+    }
+
+    validator {
+      name = "up-username-not-idn-homograph"
+    }
+  }
+
+  attribute {
+    name         = "email"
+    display_name = "$${email}"
+
+    required_for_roles = ["user"]
+
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+
+    validator {
+      name = "email"
+    }
+
+    validator {
+      name = "length"
+      config = {
+        max = 255
+      }
+    }
+  }
+
+  attribute {
+    name         = "firstName"
+    display_name = "$${firstName}"
+
+    required_for_roles = ["user"]
+
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+
+    validator {
+      name = "length"
+      config = {
+        max = 255
+      }
+    }
+
+    validator {
+      name = "person-name-prohibited-characters"
+    }
+  }
+
+  attribute {
+    name         = "lastName"
+    display_name = "$${lastName}"
+
+    required_for_roles = ["user"]
+
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin", "user"]
+    }
+
+    validator {
+      name = "length"
+      config = {
+        max = 255
+      }
+    }
+
+    validator {
+      name = "person-name-prohibited-characters"
+    }
+  }
+
+  attribute {
+    name         = "tenant_id"
+    display_name = "Tenant ID"
+    multi_valued = false
+
+    permissions {
+      view = ["admin", "user"]
+      edit = ["admin"]
+    }
+
+    validator {
+      name = "length"
+      config = {
+        min = 1
+        max = 64
+      }
+    }
+
+    validator {
+      name = "pattern"
+      config = {
+        pattern = "^[a-zA-Z0-9_-]{1,64}$"
+      }
+    }
+  }
+}

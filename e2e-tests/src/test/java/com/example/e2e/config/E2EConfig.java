@@ -82,6 +82,11 @@ public final class E2EConfig {
                 "keycloak.password", "KEYCLOAK_RETAIL_PASSWORD", "demo-throwaway-retail-pass");
     }
 
+    public static String getKeycloakRajaPassword() {
+        return getCredential(
+                "keycloak.raja.password", "KEYCLOAK_RAJA_PASSWORD", "demo-throwaway-raja-pass");
+    }
+
     private static String getCredential(
             String property, String environmentVariable, String fallback) {
         String sysProp = System.getProperty(property);
@@ -150,7 +155,10 @@ public final class E2EConfig {
      * current bearer token attached as an {@code Authorization: Bearer} header for this request.
      */
     public static RequestSpecification authenticatedRequestSpec() {
-        String bearerToken = KeycloakAuthClient.getAccessToken();
+        return authenticatedRequestSpec(KeycloakAuthClient.getAccessToken());
+    }
+
+    public static RequestSpecification authenticatedRequestSpec(String bearerToken) {
         if (bearerToken == null || bearerToken.isBlank()) {
             throw new IllegalStateException("Could not acquire a Keycloak access token");
         }
