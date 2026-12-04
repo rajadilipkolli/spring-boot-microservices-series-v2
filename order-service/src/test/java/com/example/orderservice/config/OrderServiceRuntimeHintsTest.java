@@ -190,7 +190,7 @@ class OrderServiceRuntimeHintsTest {
                                         + "KafkaEventExternalizerConfiguration$KafkaOutboxConfiguration$JobRunrOutboxAutoConfiguration"));
 
         assertThat(
-                        RuntimeHintsPredicates.serialization()
+                        RuntimeHintsPredicates.reflection()
                                 .onType(TypeReference.of("java.lang.invoke.SerializedLambda")))
                 .accepts(hints);
 
