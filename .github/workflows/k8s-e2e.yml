@@ -53,14 +53,14 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 #v6
+        uses: actions/setup-java@v6
         with:
           java-version: 25
           distribution: 'temurin'
           cache: 'maven'
 
       - name: Create k8s Kind Cluster
-        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 #v1.15.2
+        uses: helm/kind-action@v1.15.2
         with:
           cluster_name: kind
           config: deployment/k8s/kind-config.yaml
@@ -173,14 +173,22 @@ jobs:
             exit 1
           fi
 
-          # OAuth2 Keycloak Test (best-effort smoke check; does not fail the job)
-          if curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
+          # OAuth2 Keycloak Test (fatal if access_token lacks required tenant_id claim)
+          token_response=$(curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
             -d "client_id=retailstore-webapp" \
             -d "client_secret=demo-throwaway-oauth-secret" \
             -d "grant_type=password" \
             -d "username=retail" \
-            --data-urlencode "password=${KEYCLOAK_RETAIL_PASSWORD}" | grep -q access_token; then
+            --data-urlencode "password=${KEYCLOAK_RETAIL_PASSWORD}" || true)
+          access_token=$(printf '%s' "$token_response" | jq -r '.access_token // empty')
+          if [[ -n "$access_token" ]]; then
             echo "Keycloak token endpoint returned access_token."
+            tenant_claim=$(python3 -c 'import base64,json,sys; p=sys.argv[1].split(".")[1]; p+="="*(4-len(p)%4 if len(p)%4 else 0); print(json.loads(base64.urlsafe_b64decode(p)).get("tenant_id",""))' "$access_token")
+            if [[ -z "$tenant_claim" ]]; then
+              echo "Fatal: Keycloak access_token is missing the required 'tenant_id' claim." >&2
+              exit 1
+            fi
+            echo "Verified Keycloak JWT tenant_id claim: $tenant_claim"
           else
             echo "::warning::Keycloak smoke check failed to obtain access_token (non-fatal)."
           fi
@@ -223,7 +231,7 @@ jobs:
 
       - name: Publish E2E Test Reports
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 #v7
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-test-reports
           path: e2e-tests/target/surefire-reports/

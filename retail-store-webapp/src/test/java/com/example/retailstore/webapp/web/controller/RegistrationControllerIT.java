@@ -1,6 +1,10 @@
 package com.example.retailstore.webapp.web.controller;
 
-import static com.github.tomakehurst.wiremock.client.WireMock.*;
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
@@ -9,15 +13,23 @@ import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.common.AbstractIntegrationTest;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestClient;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
 
 class RegistrationControllerIT extends AbstractIntegrationTest {
 
@@ -118,6 +130,28 @@ class RegistrationControllerIT extends AbstractIntegrationTest {
         assertThat(user.getLastName()).isEqualTo(TEST_LAST_NAME);
         assertThat(user.isEnabled()).isTrue();
         assertThat(user.isEmailVerified()).isFalse(); // Typically email is not verified immediately
+        assertThat(user.getAttributes()).containsEntry("tenant_id", List.of("default"));
+
+        // Verify Keycloak issues a JWT containing the tenant_id claim for the newly registered user
+        MultiValueMap<String, String> tokenForm = new LinkedMultiValueMap<>();
+        tokenForm.add("client_id", "retailstore-webapp");
+        tokenForm.add("client_secret", "xDEJkPgmnj4BqeXS9vvlOGPu8BgPCiYk");
+        tokenForm.add("grant_type", "password");
+        tokenForm.add("username", TEST_USERNAME);
+        tokenForm.add("password", "Test@1234");
+        Map<String, Object> tokenResponse = RestClient.create()
+                .post()
+                .uri(keycloakContainer.getAuthServerUrl() + "/realms/" + REALM_NAME + "/protocol/openid-connect/token")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(tokenForm)
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
+        assertThat(tokenResponse).containsKey("access_token");
+        String accessToken = (String) tokenResponse.get("access_token");
+        String payloadJson =
+                new String(Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]), StandardCharsets.UTF_8);
+        Map<String, Object> claims = jsonMapper.readValue(payloadJson, new TypeReference<>() {});
+        assertThat(claims).containsEntry("tenant_id", "default");
 
         // User search results do not include role mappings; query the assigned realm roles directly.
         assertThat(keycloakAdminClient
