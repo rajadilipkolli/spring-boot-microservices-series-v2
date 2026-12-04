@@ -18,16 +18,23 @@ jobs:
             sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
             echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
             echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+      - run:
+          name: Generate Maven cache key
+          command: |
+            set -o pipefail
+            git ls-files -z -- 'pom.xml' ':(glob)**/pom.xml' |
+              LC_ALL=C sort -z |
+              xargs -0 -r sha256sum > /tmp/pom-checksums
       - restore_cache:
           keys:
-            - m2-{{ checksum "pom.xml" }}
+            - m2-v2-{{ checksum "/tmp/pom-checksums" }}
       - run:
           name: Build and Test
           command: |
             java -version && mvn -v
             mvn -B verify
       - save_cache:
-          key: m2-{{ checksum "pom.xml" }}
+          key: m2-v2-{{ checksum "/tmp/pom-checksums" }}
           paths:
             - ~/.m2
 
