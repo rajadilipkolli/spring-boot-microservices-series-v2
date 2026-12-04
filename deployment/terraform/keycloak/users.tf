@@ -21,6 +21,8 @@ resource "keycloak_user" "raja" {
   attributes = {
     tenant_id = "default"
   }
+
+  depends_on = [keycloak_realm_user_profile.retailstore]
 }
 
 # Assign default realm role. `default-roles-retailstore` is a Keycloak built-in
@@ -56,6 +58,8 @@ resource "keycloak_user" "retail" {
   attributes = {
     tenant_id = "retail"
   }
+
+  depends_on = [keycloak_realm_user_profile.retailstore]
 }
 
 resource "keycloak_user_roles" "retail_roles" {
