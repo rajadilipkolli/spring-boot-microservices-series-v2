@@ -1,7 +1,8 @@
 -- liquibase formatted sql
--- changeset rajakolli:06-add-tenant-id-and-rls
+-- changeset rajakolli:06-add-product-tenant-id-and-rls
 ALTER TABLE products ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(64) NOT NULL DEFAULT 'default';
 ALTER TABLE products DROP CONSTRAINT IF EXISTS uc_product_code;
+ALTER TABLE products DROP CONSTRAINT IF EXISTS uc_tenant_product_code;
 ALTER TABLE products ADD CONSTRAINT uc_tenant_product_code UNIQUE (tenant_id, product_code);
 CREATE INDEX IF NOT EXISTS idx_products_tenant_id ON products (tenant_id);
 

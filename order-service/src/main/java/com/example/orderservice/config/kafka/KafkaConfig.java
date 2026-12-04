@@ -6,7 +6,10 @@
 
 package com.example.orderservice.config.kafka;
 
-import static com.example.orderservice.utils.AppConstants.*;
+import static com.example.orderservice.utils.AppConstants.ORDERS_TOPIC;
+import static com.example.orderservice.utils.AppConstants.PAYMENT_ORDERS_TOPIC;
+import static com.example.orderservice.utils.AppConstants.RECOVER_DLQ_TOPIC;
+import static com.example.orderservice.utils.AppConstants.STOCK_ORDERS_TOPIC;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
