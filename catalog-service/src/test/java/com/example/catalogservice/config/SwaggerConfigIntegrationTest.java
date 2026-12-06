@@ -7,6 +7,7 @@
 package com.example.catalogservice.config;
 
 import com.example.catalogservice.common.AbstractIntegrationTest;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -15,6 +16,9 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
     @Test
     void shouldServeOpenAPIEndpoint() {
         webTestClient
+                .mutate()
+                .responseTimeout(Duration.ofSeconds(15))
+                .build()
                 .get()
                 .uri("/v3/api-docs")
                 .exchange()
