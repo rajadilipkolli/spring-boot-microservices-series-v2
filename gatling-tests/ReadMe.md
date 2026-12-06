@@ -25,6 +25,14 @@ The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, 
 2. **API Gateway**: Must be accessible at `http://localhost:8765` (default).
 3. **Java 25**: Required for Gatling and the microservices stack.
 4. **Maven Wrapper**: Use `./mvnw` (Linux/macOS) or `mvnw.cmd` (Windows).
+5. **Keycloak**: Load simulations sign in as the seeded `raja` user in the `retailstore`
+   realm through the `retailstore-webapp` client. This user belongs to the default tenant. For local Compose, provision the realm with
+   `docker compose -f deployment/docker-compose.yml up terraform` from the project root.
+   The Bash runner provisions it automatically in GitHub Actions when `KEYCLOAK_URL` is unset.
+   Set `KEYCLOAK_URL` to use a realm already provisioned at a different URL (default:
+   `http://localhost:9191`). Set `OAUTH2_CLIENT_SECRET` if the client uses a secret other
+   than the Compose demo default. Set `RAJA_PASSWORD` if the seed user password differs from
+   the Compose demo default. The health check simulation does not require a token.
 
 ---
 
