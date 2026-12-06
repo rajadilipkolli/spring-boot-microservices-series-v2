@@ -63,6 +63,17 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# CI starts the application services separately. Provision the same auth fixture as local Compose.
+if [[ "${GITHUB_ACTIONS:-}" == "true" && -z "${KEYCLOAK_URL:-}" ]]; then
+    compose_file="$(dirname "${BASH_SOURCE[0]}")/../deployment/docker-compose.yml"
+    echo "Starting Keycloak and provisioning the retailstore realm..."
+    if ! docker compose -f "$compose_file" up -d --wait --wait-timeout 300 keycloak ||
+        ! docker compose -f "$compose_file" run --rm --no-deps terraform; then
+        echo "ERROR: Could not provision the Keycloak test realm." >&2
+        exit 1
+    fi
+fi
+
 # Function to check service health
 check_health() {
     local service_url=$1
