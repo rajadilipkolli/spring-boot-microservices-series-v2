@@ -1,6 +1,6 @@
 package simulation;
 
-import static config.Configuration.*;
+import static config.Configuration.HTTP_PROTOCOL;
 import static io.gatling.javaapi.core.CoreDsl.atOnceUsers;
 import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.scenario;

@@ -1,7 +1,14 @@
 package simulation;
 
-import static config.Configuration.*;
-import static data.Feeders.*;
+import static config.Configuration.CONSTANT_USERS;
+import static config.Configuration.RAMP_DURATION_SECONDS;
+import static config.Configuration.SLA_MAX_ERROR_PERCENT;
+import static config.Configuration.SLA_MIN_SUCCESS_PERCENT;
+import static config.Configuration.SLA_STRESS_MEAN_MS;
+import static config.Configuration.SLA_STRESS_P95_MS;
+import static config.Configuration.SLA_STRESS_P99_MS;
+import static config.Configuration.TEST_DURATION_SECONDS;
+import static data.Feeders.enhancedProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.details;
 import static io.gatling.javaapi.core.CoreDsl.global;

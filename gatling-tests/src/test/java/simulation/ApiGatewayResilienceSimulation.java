@@ -1,6 +1,9 @@
 package simulation;
 
-import static config.Configuration.*;
+import static config.Configuration.BURST_USERS_PER_SEC;
+import static config.Configuration.RAMP_DURATION_SECONDS;
+import static config.Configuration.SLA_GATEWAY_P99_MS;
+import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.enhancedProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.details;

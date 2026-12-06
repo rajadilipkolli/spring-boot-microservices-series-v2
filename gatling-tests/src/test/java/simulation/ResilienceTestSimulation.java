@@ -1,7 +1,10 @@
 package simulation;
 
-import static config.Configuration.*;
-import static data.Feeders.*;
+import static config.Configuration.CONSTANT_USERS;
+import static config.Configuration.RAMP_DURATION_SECONDS;
+import static config.Configuration.SLA_RESILIENCE_P95_MS;
+import static config.Configuration.TEST_DURATION_SECONDS;
+import static data.Feeders.validProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.details;
