@@ -114,38 +114,7 @@ class PipelineServiceRemovedArtifactTest {
         props.setHeadSha(headSha);
         props.setSemanticLinkingEnabled(false);
 
-        JsonMapper jsonMapper = JsonMapper.builder().build();
-        JavaCodeExtractor codeExtractor = new JavaCodeExtractor();
-        ConfigSchemaExtractor configExtractor = new ConfigSchemaExtractor();
-        MarkdownParser markdownParser = new MarkdownParser();
-        LinkingEngine linkingEngine =
-                new LinkingEngine(new ExactLinker(), mock(SemanticLinker.class));
-        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
-        @SuppressWarnings("unchecked")
-        ObjectProvider<ChatClient.Builder> emptyChatProvider = mock(ObjectProvider.class);
-
-        PipelineService pipeline =
-                new PipelineService(
-                        props,
-                        codeExtractor,
-                        configExtractor,
-                        markdownParser,
-                        linkingEngine,
-                        new MappingStore(jsonMapper),
-                        new GitDiffService(props, jsonMapper),
-                        new ChangeDetectionService(codeExtractor, configExtractor),
-                        new CandidateBuilder(props, markdownParser),
-                        new StalenessVerifier(emptyChatProvider, validator),
-                        new RepairRouter(
-                                props,
-                                new CorrectionGenerator(emptyChatProvider, validator),
-                                new SectionPatcher(props),
-                                new StructuralValidator(),
-                                new CorrectionValidator(emptyChatProvider, validator)),
-                        mock(GitHubPublisher.class),
-                        new SummaryWriter(props));
-
-        var result = pipeline.runFullPipeline(false);
+        var result = pipeline(props).runFullPipeline(false);
 
         assertThat(result.changes())
                 .anyMatch(c ->
@@ -162,5 +131,74 @@ class PipelineServiceRemovedArtifactTest {
                 .anySatisfy(cand ->
                         assertThat(cand.hardEvidence())
                                 .anyMatch(m -> m.type() == MismatchType.ENDPOINT_DRIFT));
+    }
+
+    @Test
+    void shouldScanUnlinkedProductionConfigurationWithTestLikeName(@TempDir Path repoDir)
+            throws Exception {
+        Path config = repoDir.resolve("src/main/java/com/example/LoadTest.java");
+        Files.createDirectories(config.getParent());
+        Files.writeString(
+                config,
+                """
+                package com.example;
+                import org.springframework.boot.context.properties.ConfigurationProperties;
+                @ConfigurationProperties("load")
+                public class LoadTest {
+                    private int workers = 3;
+                }
+                """);
+        try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("add production configuration").call();
+        }
+
+        SelfHealingProperties props = new SelfHealingProperties();
+        props.setRepoRoot(repoDir.toString());
+        props.setMode(ScanMode.FULL);
+        props.setSemanticLinkingEnabled(false);
+
+        var result = pipeline(props).runFullPipeline(false);
+
+        assertThat(result.ranking().selected()).isEmpty();
+        assertThat(result.changes())
+                .singleElement()
+                .satisfies(change -> {
+                    assertThat(change.changeKind()).isEqualTo(ChangeKind.UNCHANGED);
+                    assertThat(change.headConfig().rawKey()).isEqualTo("load.workers");
+                    assertThat(change.headConfig().resolvedDefault()).isEqualTo("3");
+                });
+    }
+
+    private static PipelineService pipeline(SelfHealingProperties props) {
+        JsonMapper jsonMapper = JsonMapper.builder().build();
+        JavaCodeExtractor codeExtractor = new JavaCodeExtractor();
+        ConfigSchemaExtractor configExtractor = new ConfigSchemaExtractor();
+        MarkdownParser markdownParser = new MarkdownParser();
+        LinkingEngine linkingEngine =
+                new LinkingEngine(new ExactLinker(), mock(SemanticLinker.class));
+        Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ChatClient.Builder> emptyChatProvider = mock(ObjectProvider.class);
+
+        return new PipelineService(
+                props,
+                codeExtractor,
+                configExtractor,
+                markdownParser,
+                linkingEngine,
+                new MappingStore(jsonMapper),
+                new GitDiffService(props, jsonMapper),
+                new ChangeDetectionService(codeExtractor, configExtractor),
+                new CandidateBuilder(props, markdownParser),
+                new StalenessVerifier(emptyChatProvider, validator),
+                new RepairRouter(
+                        props,
+                        new CorrectionGenerator(emptyChatProvider, validator),
+                        new SectionPatcher(props),
+                        new StructuralValidator(),
+                        new CorrectionValidator(emptyChatProvider, validator)),
+                mock(GitHubPublisher.class),
+                new SummaryWriter(props));
     }
 }

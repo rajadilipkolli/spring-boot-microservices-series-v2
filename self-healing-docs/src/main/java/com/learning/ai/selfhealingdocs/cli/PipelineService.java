@@ -189,8 +189,8 @@ public class PipelineService {
                     mapping, List.of(), emptyRanking, List.of(), List.of(), skipped, reportPath);
         }
 
-        Set<String> linkedPaths = collectLinkedPaths(mapping);
-        GitDiffSnapshot diffSnapshot = gitDiffService.captureDiff(repoRoot, linkedPaths);
+        Set<String> fullScanPaths = collectFullScanPaths(mapping);
+        GitDiffSnapshot diffSnapshot = gitDiffService.captureDiff(repoRoot, fullScanPaths);
         List<ArtifactChange> changes = changeDetectionService.detectChanges(diffSnapshot);
         MappingDocument enrichedMapping =
                 enrichWithBaseLinks(repoRoot, mapping, diffSnapshot, changes);
@@ -354,7 +354,7 @@ public class PipelineService {
         return contents;
     }
 
-    private static Set<String> collectLinkedPaths(MappingDocument mapping) {
+    private static Set<String> collectFullScanPaths(MappingDocument mapping) {
         Set<String> linkedArtifactIds =
                 mapping.links().stream().map(DocumentLink::artifactId).collect(Collectors.toSet());
         Set<String> linkedSectionIds =
@@ -365,19 +365,6 @@ public class PipelineService {
                         .collect(
                                 Collectors.toMap(
                                         CodeArtifact::id, CodeArtifact::filePath, (a, b) -> a));
-        Map<String, List<String>> configPaths =
-                mapping.configProperties().stream()
-                        .collect(
-                                Collectors.toMap(
-                                        ConfigPropertyEntry::id,
-                                        c ->
-                                                c.sources().stream()
-                                                        .map(
-                                                                ConfigPropertyEntry
-                                                                                .ConfigValueSource
-                                                                        ::filePath)
-                                                        .toList(),
-                                        (a, b) -> a));
         Map<String, String> sectionPaths =
                 mapping.sections().stream()
                         .collect(
@@ -391,9 +378,9 @@ public class PipelineService {
             if (artifactPaths.containsKey(id)) {
                 paths.add(artifactPaths.get(id));
             }
-            if (configPaths.containsKey(id)) {
-                paths.addAll(configPaths.get(id));
-            }
+        }
+        for (ConfigPropertyEntry config : mapping.configProperties()) {
+            config.sources().forEach(source -> paths.add(source.filePath()));
         }
         for (String id : linkedSectionIds) {
             if (sectionPaths.containsKey(id)) {

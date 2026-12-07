@@ -88,6 +88,10 @@ public class RepoScanner {
     }
 
     public static boolean isConfigSourcePath(String path) {
+        path = toUnixPath(path);
+        if (hasSourceDir(path, "src/test/")) {
+            return false;
+        }
         for (String part : path.split("/")) {
             if (IGNORED_DIRS.contains(part)) {
                 return false;

@@ -55,19 +55,18 @@ public class CandidateBuilder {
                     .add(link);
         }
 
-        List<VerificationCandidate> allCandidates = new ArrayList<>();
+        Map<String, VerificationCandidate> candidatesById = new LinkedHashMap<>();
         for (ArtifactChange change : changes) {
             List<DocumentLink> resolvedLinks = new ArrayList<>();
             List<DocumentLink> direct = linksByArtifactId.get(change.artifactId());
             if (direct != null) {
                 resolvedLinks.addAll(direct);
             }
-            boolean viaRename = false;
-            if (change.renamedFromId() != null) {
+            if (change.renamedFromId() != null
+                    && !change.renamedFromId().equals(change.artifactId())) {
                 List<DocumentLink> renamedLinks = linksByArtifactId.get(change.renamedFromId());
                 if (renamedLinks != null) {
                     resolvedLinks.addAll(renamedLinks);
-                    viaRename = true;
                 }
             }
 
@@ -78,13 +77,15 @@ public class CandidateBuilder {
                 }
                 List<DeterministicMismatch> hardEvidence =
                         collectDeterministicMismatches(change, section);
+                boolean viaRename = !change.artifactId().equals(link.artifactId());
                 boolean inferredLink = link.inferred() || change.inferred() || viaRename;
                 double rankScore =
                         scoreCandidate(
                                 change, hardEvidence.size(), link.confidence(), inferredLink);
                 String candidateId = change.artifactId() + "->" + section.id();
 
-                allCandidates.add(
+                candidatesById.merge(
+                        candidateId,
                         new VerificationCandidate(
                                 candidateId,
                                 section.id(),
@@ -99,10 +100,13 @@ public class CandidateBuilder {
                                 inferredLink,
                                 link.evidence(),
                                 hardEvidence,
-                                rankScore));
+                                rankScore),
+                        // Prefer the stronger candidate. Direct links are visited first on ties.
+                        (first, next) -> first.rankScore() >= next.rankScore() ? first : next);
             }
         }
 
+        List<VerificationCandidate> allCandidates = new ArrayList<>(candidatesById.values());
         allCandidates.sort(
                 Comparator.comparingDouble(VerificationCandidate::rankScore)
                         .reversed()

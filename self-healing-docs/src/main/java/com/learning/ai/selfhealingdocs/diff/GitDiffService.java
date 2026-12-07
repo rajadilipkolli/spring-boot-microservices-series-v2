@@ -421,7 +421,6 @@ public class GitDiffService {
                 if (!touchedPaths.contains(path)
                         && touchedModules.contains(RepoScanner.inferModule(path))
                         && RepoScanner.isConfigSourcePath(path)
-                        && !ChangeDetectionService.isIgnoredTestOrNonSource(path)
                         && (FileMode.REGULAR_FILE.equals(mode)
                                 || FileMode.EXECUTABLE_FILE.equals(mode))) {
                     blobs.put(

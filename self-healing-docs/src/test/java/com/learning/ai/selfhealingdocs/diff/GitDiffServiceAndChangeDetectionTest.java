@@ -598,7 +598,7 @@ class GitDiffServiceAndChangeDetectionTest {
     void shouldResolveConfigDefaultsAcrossAllModuleSourcesWhileRetainingChangedExcerpt(
             @TempDir Path tempDir) throws Exception {
         Path repoDir = tempDir.resolve("repo-config-merge");
-        String propsJavaRel = "demo-service/src/main/java/com/example/DemoProperties.java";
+        String propsJavaRel = "demo-service/src/main/java/com/example/LoadTest.java";
         String appYmlRel = "demo-service/src/main/resources/application.yml";
         Files.createDirectories(repoDir.resolve(propsJavaRel).getParent());
         Files.createDirectories(repoDir.resolve(appYmlRel).getParent());
@@ -610,7 +610,7 @@ class GitDiffServiceAndChangeDetectionTest {
                     package com.example;
                     import org.springframework.boot.context.properties.ConfigurationProperties;
                     @ConfigurationProperties("demo")
-                    public class DemoProperties {
+                    public class LoadTest {
                         private int retryAttempts = 3;
                     }
                     """);
@@ -630,7 +630,7 @@ class GitDiffServiceAndChangeDetectionTest {
                     package com.example;
                     import org.springframework.boot.context.properties.ConfigurationProperties;
                     @ConfigurationProperties("demo")
-                    public class DemoProperties {
+                    public class LoadTest {
                         private int retryAttempts = 10;
                     }
                     """);

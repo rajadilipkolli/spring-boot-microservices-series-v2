@@ -217,8 +217,9 @@ public class ChangeDetectionService {
 
     static boolean isAnalyzableConfigPath(String path) {
         return path != null
-                && !isIgnoredTestOrNonSource(path)
-                && (path.endsWith(".java") || isConfigResource(path));
+                && (RepoScanner.isConfigSourcePath(path)
+                        || (!isIgnoredTestOrNonSource(path)
+                                && (path.endsWith(".java") || isConfigResource(path))));
     }
 
     private List<ConfigPropertyEntry> extractFileConfigProps(String path, String content) {
@@ -385,7 +386,7 @@ public class ChangeDetectionService {
         return ChangeType.FEATURE;
     }
 
-    static boolean isIgnoredTestOrNonSource(String path) {
+    private static boolean isIgnoredTestOrNonSource(String path) {
         String normalized = path.replace('\\', '/');
         if (normalized.contains("/src/test/") || normalized.startsWith("src/test/")) {
             return true;

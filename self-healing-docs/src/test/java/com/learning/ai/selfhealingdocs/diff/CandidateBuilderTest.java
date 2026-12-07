@@ -193,6 +193,88 @@ class CandidateBuilderTest {
     }
 
     @Test
+    void shouldRetainOnlyTheStrongestLinkAndItsInferenceFlag() {
+        List<MarkdownSection> sections =
+                markdownParser.parse("README.md", "# Direct win\n\n## Rename win\n");
+        String directWins = sections.get(0).id();
+        String renameWins = sections.get(1).id();
+        MappingDocument mapping =
+                new MappingDocument(
+                        "1.0.0",
+                        "now",
+                        "base",
+                        "head",
+                        List.of(),
+                        List.of(),
+                        sections,
+                        List.of(
+                                new DocumentLink(
+                                        "current",
+                                        directWins,
+                                        LinkMatchType.EXACT,
+                                        1.0,
+                                        false,
+                                        List.of("current reference")),
+                                new DocumentLink(
+                                        "old",
+                                        directWins,
+                                        LinkMatchType.EXACT,
+                                        1.0,
+                                        false,
+                                        List.of("old reference")),
+                                new DocumentLink(
+                                        "current",
+                                        renameWins,
+                                        LinkMatchType.SEMANTIC,
+                                        0.6,
+                                        true,
+                                        List.of("semantic reference")),
+                                new DocumentLink(
+                                        "old",
+                                        renameWins,
+                                        LinkMatchType.EXACT,
+                                        1.0,
+                                        false,
+                                        List.of("old reference"))),
+                        List.of());
+        ArtifactChange change =
+                new ArtifactChange(
+                        "current",
+                        "old",
+                        ChangeType.FEATURE,
+                        ChangeKind.RENAMED,
+                        "root",
+                        "Old.java",
+                        "Current.java",
+                        "",
+                        "",
+                        false,
+                        null,
+                        null,
+                        null,
+                        null);
+        GitDiffSnapshot snapshot = new GitDiffSnapshot(null, List.of(), Map.of(), Map.of());
+
+        var result =
+                new CandidateBuilder(new SelfHealingProperties(), markdownParser)
+                        .buildCandidates(mapping, snapshot, List.of(change));
+
+        assertThat(result.selected())
+                .satisfiesExactly(
+                        direct -> {
+                            assertThat(direct.candidateId()).isEqualTo("current->" + directWins);
+                            assertThat(direct.linkEvidence()).containsExactly("current reference");
+                            assertThat(direct.inferredLink()).isFalse();
+                        },
+                        renamed -> {
+                            assertThat(renamed.candidateId()).isEqualTo("current->" + renameWins);
+                            assertThat(renamed.linkEvidence()).containsExactly("old reference");
+                            assertThat(renamed.inferredLink()).isTrue();
+                        });
+        assertThat(result.skipped()).isEmpty();
+    }
+
+    @Test
     void shouldScopeDefaultDriftToKeyAssociatedLineAndIgnoreUnrelatedOccurrences() {
         SelfHealingProperties props = new SelfHealingProperties();
         CandidateBuilder builder = new CandidateBuilder(props, markdownParser);
