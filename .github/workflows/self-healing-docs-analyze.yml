@@ -31,7 +31,7 @@ jobs:
 
     services:
       pgvector:
-        image: pgvector/pgvector:pg17
+        image: pgvector/pgvector:pg19
         env:
           POSTGRES_DB: self_healing_docs
           POSTGRES_USER: postgres
@@ -43,6 +43,12 @@ jobs:
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - '11434:11434'
+        volumes:
+          - ~/.ollama:/root/.ollama
 
     steps:
       - name: Checkout Full Repository History
