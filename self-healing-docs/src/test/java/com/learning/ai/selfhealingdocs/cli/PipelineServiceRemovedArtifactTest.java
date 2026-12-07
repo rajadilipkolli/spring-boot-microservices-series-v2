@@ -148,14 +148,17 @@ class PipelineServiceRemovedArtifactTest {
                     private int workers = 3;
                 }
                 """);
+        String commitSha;
         try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
             git.add().addFilepattern(".").call();
-            git.commit().setMessage("add production configuration").call();
+            commitSha = git.commit().setMessage("add production configuration").call().getName();
         }
 
         SelfHealingProperties props = new SelfHealingProperties();
         props.setRepoRoot(repoDir.toString());
         props.setMode(ScanMode.FULL);
+        props.setBaseSha(commitSha);
+        props.setHeadSha(commitSha);
         props.setSemanticLinkingEnabled(false);
 
         var result = pipeline(props).runFullPipeline(false);
