@@ -1,0 +1,191 @@
+/***
+    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
+***/
+package com.learning.ai.selfhealingdocs.diff;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
+import com.learning.ai.selfhealingdocs.markdown.MarkdownParser;
+import com.learning.ai.selfhealingdocs.model.ArtifactChange;
+import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
+import com.learning.ai.selfhealingdocs.model.CodeArtifact;
+import com.learning.ai.selfhealingdocs.model.CodeArtifact.ArtifactKind;
+import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
+import com.learning.ai.selfhealingdocs.model.DeterministicMismatch.MismatchType;
+import com.learning.ai.selfhealingdocs.model.DocumentLink;
+import com.learning.ai.selfhealingdocs.model.DocumentLink.LinkMatchType;
+import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
+import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangeKind;
+import com.learning.ai.selfhealingdocs.model.GitEventContext;
+import com.learning.ai.selfhealingdocs.model.LineSpan;
+import com.learning.ai.selfhealingdocs.model.MappingDocument;
+import com.learning.ai.selfhealingdocs.model.MarkdownSection;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+class CandidateBuilderTest {
+
+    private final MarkdownParser markdownParser = new MarkdownParser();
+
+    @Test
+    void shouldCollectHardEvidenceUseHeadDocsRankAndCapAtMaxSections() {
+        SelfHealingProperties props = new SelfHealingProperties();
+        props.setMaxSections(1);
+        CandidateBuilder builder = new CandidateBuilder(props, markdownParser);
+
+        String baseMd =
+                """
+                # Service
+
+                ## Endpoints
+
+                Call `/catalog-service/api/catalog`.
+
+                ## Config
+
+                Default `catalog.page-size` is `20`.
+                """;
+        List<MarkdownSection> baseSections =
+                markdownParser.parse("catalog-service/README.md", baseMd);
+        MarkdownSection endpointsSec = baseSections.get(1);
+        MarkdownSection configSec = baseSections.get(2);
+
+        CodeArtifact baseEndpoint =
+                new CodeArtifact(
+                        "api:endpoint:catalog-service:GET:/api/catalog",
+                        ArtifactKind.ENDPOINT,
+                        "catalog-service",
+                        "CatalogController.java",
+                        "getAll",
+                        "getAll()",
+                        "",
+                        List.of("GET"),
+                        List.of("/api/catalog"),
+                        List.of(),
+                        List.of(),
+                        false,
+                        "fp1",
+                        new LineSpan(10, 14),
+                        Map.of());
+        CodeArtifact headEndpoint =
+                new CodeArtifact(
+                        "api:endpoint:catalog-service:GET:/api/v2/catalog",
+                        ArtifactKind.ENDPOINT,
+                        "catalog-service",
+                        "CatalogController.java",
+                        "getAll",
+                        "getAll()",
+                        "",
+                        List.of("GET"),
+                        List.of("/api/v2/catalog"),
+                        List.of(),
+                        List.of(),
+                        false,
+                        "fp2",
+                        new LineSpan(10, 14),
+                        Map.of());
+
+        ConfigPropertyEntry baseCfg =
+                new ConfigPropertyEntry(
+                        "config:key:catalog-service:catalog.pagesize",
+                        "catalog-service",
+                        "catalog.pagesize",
+                        "catalog.page-size",
+                        "int",
+                        "20",
+                        List.of(),
+                        List.of(),
+                        new LineSpan(2, 2));
+        ConfigPropertyEntry headCfg =
+                new ConfigPropertyEntry(
+                        "config:key:catalog-service:catalog.pagesize",
+                        "catalog-service",
+                        "catalog.pagesize",
+                        "catalog.page-size",
+                        "int",
+                        "50",
+                        List.of(),
+                        List.of(),
+                        new LineSpan(2, 2));
+
+        MappingDocument mapping =
+                new MappingDocument(
+                        "1.0.0",
+                        "now",
+                        "base",
+                        "head",
+                        List.of(baseEndpoint),
+                        List.of(baseCfg),
+                        baseSections,
+                        List.of(
+                                new DocumentLink(
+                                        baseEndpoint.id(),
+                                        endpointsSec.id(),
+                                        LinkMatchType.EXACT,
+                                        1.0,
+                                        false,
+                                        List.of("endpoint")),
+                                new DocumentLink(
+                                        baseCfg.id(),
+                                        configSec.id(),
+                                        LinkMatchType.EXACT,
+                                        1.0,
+                                        false,
+                                        List.of("config"))),
+                        List.of());
+
+        ArtifactChange endpointChange =
+                new ArtifactChange(
+                        headEndpoint.id(),
+                        baseEndpoint.id(),
+                        ChangeType.API,
+                        ChangeKind.MODIFIED,
+                        "catalog-service",
+                        "CatalogController.java",
+                        "CatalogController.java",
+                        "@GetMapping(\"/api/catalog\")",
+                        "@GetMapping(\"/api/v2/catalog\")",
+                        true,
+                        baseEndpoint,
+                        headEndpoint,
+                        null,
+                        null);
+        ArtifactChange configChange =
+                new ArtifactChange(
+                        headCfg.id(),
+                        null,
+                        ChangeType.CONFIGURATION,
+                        ChangeKind.MODIFIED,
+                        "catalog-service",
+                        "application.yml",
+                        "application.yml",
+                        "page-size: 20",
+                        "page-size: 50",
+                        false,
+                        null,
+                        null,
+                        baseCfg,
+                        headCfg);
+
+        GitDiffSnapshot snapshot =
+                new GitDiffSnapshot(
+                        new GitEventContext(
+                                "base", "head", 1, false, false, "dev", "feat", "main", "o/r",
+                                "o/r"),
+                        List.of(),
+                        Map.of(),
+                        Map.of());
+
+        var result =
+                builder.buildCandidates(mapping, snapshot, List.of(configChange, endpointChange));
+
+        assertThat(result.selected()).hasSize(1);
+        assertThat(result.skipped()).hasSize(1);
+        var top = result.selected().getFirst();
+        assertThat(top.sectionId()).isEqualTo(endpointsSec.id());
+        assertThat(top.hardEvidence()).anyMatch(m -> m.type() == MismatchType.ENDPOINT_DRIFT);
+        assertThat(top.numberedDocLines()).contains("   5: Call `/catalog-service/api/catalog`.");
+    }
+}

@@ -1,0 +1,367 @@
+/***
+    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
+***/
+package com.learning.ai.selfhealingdocs.diff;
+
+import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
+import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.ScanMode;
+import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
+import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangeKind;
+import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangedFile;
+import com.learning.ai.selfhealingdocs.model.GitEventContext;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.UserPrincipal;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.errors.CanceledException;
+import org.eclipse.jgit.diff.DiffEntry;
+import org.eclipse.jgit.diff.DiffFormatter;
+import org.eclipse.jgit.diff.RenameDetector;
+import org.eclipse.jgit.errors.ConfigInvalidException;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectReader;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.lib.StoredConfig;
+import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.treewalk.AbstractTreeIterator;
+import org.eclipse.jgit.treewalk.CanonicalTreeParser;
+import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.util.SystemReader;
+import org.eclipse.jgit.util.io.DisabledOutputStream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Opens the workspace via JGit, resolves PR/workflow_dispatch context from {@code
+ * GITHUB_EVENT_PATH} with explicit SHA overrides, detects renames, and reads full git blobs.
+ */
+@Service
+public class GitDiffService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(GitDiffService.class);
+    private static final Path GITHUB_WORKSPACE = Path.of("/github/workspace");
+
+    private final SelfHealingProperties properties;
+    private final JsonMapper jsonMapper;
+    private final UnaryOperator<String> envLookup;
+
+    @Autowired
+    public GitDiffService(SelfHealingProperties properties, JsonMapper jsonMapper) {
+        this(properties, jsonMapper, System::getenv);
+    }
+
+    GitDiffService(
+            SelfHealingProperties properties,
+            JsonMapper jsonMapper,
+            UnaryOperator<String> envLookup) {
+        this.properties = properties;
+        this.jsonMapper = jsonMapper;
+        this.envLookup = envLookup;
+    }
+
+    public GitDiffSnapshot captureDiff(Path repoRoot, Set<String> fullScanPaths)
+            throws IOException {
+        Path normalizedRoot = repoRoot.toAbsolutePath().normalize();
+        verifyContainerWorkspaceAccess(normalizedRoot);
+
+        try (Git git = openWithSafeDirectory(normalizedRoot)) {
+            Repository repository = git.getRepository();
+            GitEventContext context = resolveEventContext(repository);
+
+            if (context.fullScan()) {
+                return captureFullScan(repository, context, fullScanPaths);
+            }
+            return captureTreeDiff(repository, context);
+        }
+    }
+
+    GitEventContext resolveEventContext(Repository repository) throws IOException {
+        String eventName = envLookup.apply("GITHUB_EVENT_NAME");
+        String eventPath = envLookup.apply("GITHUB_EVENT_PATH");
+        String actor = envLookup.apply("GITHUB_ACTOR");
+
+        String baseSha = null;
+        String headSha = null;
+        Integer prNumber = null;
+        String headRef = null;
+        String baseRef = null;
+        String headRepo = null;
+        String baseRepo = null;
+
+        if (eventPath != null && !eventPath.isBlank()) {
+            Path path = Path.of(eventPath);
+            if (Files.isReadable(path)) {
+                JsonNode root = jsonMapper.readTree(path.toFile());
+                JsonNode pr = root.path("pull_request");
+                if (!pr.isMissingNode() && !pr.isNull()) {
+                    baseSha = nonBlankText(pr.path("base").path("sha"));
+                    headSha = nonBlankText(pr.path("head").path("sha"));
+                    if (pr.path("number").isInt()) {
+                        prNumber = pr.path("number").asInt();
+                    }
+                    headRef = nonBlankText(pr.path("head").path("ref"));
+                    baseRef = nonBlankText(pr.path("base").path("ref"));
+                    headRepo = nonBlankText(pr.path("head").path("repo").path("full_name"));
+                    baseRepo = nonBlankText(pr.path("base").path("repo").path("full_name"));
+                }
+                if (actor == null || actor.isBlank()) {
+                    actor = nonBlankText(root.path("sender").path("login"));
+                }
+            }
+        }
+
+        if (properties.getBaseSha() != null && !properties.getBaseSha().isBlank()) {
+            baseSha = properties.getBaseSha().trim();
+        }
+        if (properties.getHeadSha() != null && !properties.getHeadSha().isBlank()) {
+            headSha = properties.getHeadSha().trim();
+        }
+        if (properties.getPrNumber() != null) {
+            prNumber = properties.getPrNumber();
+        }
+
+        boolean explicitDiffShas = baseSha != null && headSha != null && !baseSha.equals(headSha);
+        boolean fullScan =
+                properties.getMode() == ScanMode.FULL
+                        || ("workflow_dispatch".equalsIgnoreCase(eventName) && !explicitDiffShas);
+
+        if (headSha == null || headSha.isBlank()) {
+            ObjectId resolvedHead = repository.resolve("HEAD");
+            headSha = resolvedHead != null ? resolvedHead.getName() : "HEAD";
+        }
+        if (baseSha == null || baseSha.isBlank()) {
+            if (fullScan) {
+                baseSha = headSha;
+            } else {
+                ObjectId resolvedParent = repository.resolve(headSha + "^");
+                baseSha = resolvedParent != null ? resolvedParent.getName() : headSha;
+            }
+        }
+
+        boolean forkPr =
+                headRepo != null && baseRepo != null && !headRepo.equalsIgnoreCase(baseRepo);
+
+        return new GitEventContext(
+                baseSha, headSha, prNumber, fullScan, forkPr, actor, headRef, baseRef, headRepo,
+                baseRepo);
+    }
+
+    private GitDiffSnapshot captureFullScan(
+            Repository repository, GitEventContext context, Set<String> fullScanPaths)
+            throws IOException {
+        ObjectId headId = repository.resolve(context.headSha());
+        if (headId == null) {
+            throw new IOException("Unable to resolve head SHA: " + context.headSha());
+        }
+
+        List<ChangedFile> changedFiles = new ArrayList<>();
+        Map<String, String> headMarkdownBlobs = new LinkedHashMap<>();
+
+        try (RevWalk revWalk = new RevWalk(repository);
+                ObjectReader reader = repository.newObjectReader()) {
+            RevCommit headCommit = revWalk.parseCommit(headId);
+            Set<String> targetPaths = new LinkedHashSet<>(fullScanPaths);
+
+            for (String path : targetPaths) {
+                String content = readBlob(repository, reader, headCommit, path);
+                if (content == null) {
+                    continue;
+                }
+                if (path.endsWith(".md")) {
+                    headMarkdownBlobs.put(path, content);
+                } else {
+                    changedFiles.add(
+                            new ChangedFile(
+                                    path, path, ChangeKind.UNCHANGED, false, content, content));
+                }
+            }
+        }
+        return new GitDiffSnapshot(context, changedFiles, Map.of(), headMarkdownBlobs);
+    }
+
+    private GitDiffSnapshot captureTreeDiff(Repository repository, GitEventContext context)
+            throws IOException {
+        ObjectId baseId = repository.resolve(context.baseSha());
+        ObjectId headId = repository.resolve(context.headSha());
+        if (baseId == null || headId == null) {
+            throw new IOException(
+                    "Unable to resolve SHAs base="
+                            + context.baseSha()
+                            + " head="
+                            + context.headSha());
+        }
+
+        List<ChangedFile> changedFiles = new ArrayList<>();
+        Map<String, String> renameMap = new LinkedHashMap<>();
+        Map<String, String> headMarkdownBlobs = new LinkedHashMap<>();
+
+        try (RevWalk revWalk = new RevWalk(repository);
+                ObjectReader reader = repository.newObjectReader();
+                DiffFormatter diffFormatter = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
+            RevCommit baseCommit = revWalk.parseCommit(baseId);
+            RevCommit headCommit = revWalk.parseCommit(headId);
+
+            AbstractTreeIterator baseTree = prepareTreeParser(reader, baseCommit);
+            AbstractTreeIterator headTree = prepareTreeParser(reader, headCommit);
+
+            diffFormatter.setRepository(repository);
+            List<DiffEntry> rawEntries = diffFormatter.scan(baseTree, headTree);
+
+            RenameDetector renameDetector = new RenameDetector(repository);
+            renameDetector.setRenameScore(60);
+            renameDetector.addAll(rawEntries);
+            List<DiffEntry> entries;
+            try {
+                entries = renameDetector.compute(reader, null);
+            } catch (CanceledException e) {
+                throw new IOException("Rename detection canceled", e);
+            }
+
+            for (DiffEntry entry : entries) {
+                String oldPath =
+                        DiffEntry.DEV_NULL.equals(entry.getOldPath()) ? null : entry.getOldPath();
+                String newPath =
+                        DiffEntry.DEV_NULL.equals(entry.getNewPath()) ? null : entry.getNewPath();
+
+                String baseContent =
+                        oldPath != null ? readBlob(repository, reader, baseCommit, oldPath) : null;
+                String headContent =
+                        newPath != null ? readBlob(repository, reader, headCommit, newPath) : null;
+
+                boolean renamed =
+                        entry.getChangeType() == DiffEntry.ChangeType.RENAME
+                                || entry.getChangeType() == DiffEntry.ChangeType.COPY;
+                if (renamed && oldPath != null && newPath != null) {
+                    renameMap.put(oldPath, newPath);
+                }
+
+                ChangeKind kind = mapChangeKind(entry.getChangeType());
+                changedFiles.add(
+                        new ChangedFile(oldPath, newPath, kind, renamed, baseContent, headContent));
+
+                if (newPath != null && newPath.endsWith(".md") && headContent != null) {
+                    headMarkdownBlobs.put(newPath, headContent);
+                }
+            }
+        }
+        return new GitDiffSnapshot(context, changedFiles, renameMap, headMarkdownBlobs);
+    }
+
+    private Git openWithSafeDirectory(Path repoRoot) throws IOException {
+        try {
+            return Git.open(repoRoot.toFile());
+        } catch (IOException firstError) {
+            if (isOwnershipRejection(firstError) || Files.exists(GITHUB_WORKSPACE)) {
+                configureSafeDirectory(repoRoot);
+                return Git.open(repoRoot.toFile());
+            }
+            throw firstError;
+        }
+    }
+
+    private void verifyContainerWorkspaceAccess(Path repoRoot) {
+        Path checkTarget = Files.exists(GITHUB_WORKSPACE) ? GITHUB_WORKSPACE : repoRoot;
+        if (!Files.exists(checkTarget)) {
+            return;
+        }
+        if (!Files.isReadable(checkTarget)) {
+            LOGGER.warn("Workspace path is not readable: {}", checkTarget);
+        }
+        try {
+            UserPrincipal owner = Files.getOwner(checkTarget);
+            String currentUser = System.getProperty("user.name", "");
+            if ("root".equals(currentUser) && owner != null && !owner.getName().contains("root")) {
+                configureSafeDirectory(checkTarget);
+            }
+        } catch (IOException | UnsupportedOperationException e) {
+            LOGGER.debug("Skipping owner check for {}: {}", checkTarget, e.getMessage());
+        }
+    }
+
+    void configureSafeDirectory(Path directory) {
+        try {
+            StoredConfig userConfig = SystemReader.getInstance().getUserConfig();
+            userConfig.load();
+            List<String> existing =
+                    new ArrayList<>(
+                            Arrays.asList(userConfig.getStringList("safe", null, "directory")));
+            String target = directory.toAbsolutePath().normalize().toString().replace('\\', '/');
+            boolean changed = false;
+            if (!existing.contains(target)) {
+                existing.add(target);
+                changed = true;
+            }
+            if (!existing.contains("*")) {
+                existing.add("*");
+                changed = true;
+            }
+            if (changed) {
+                userConfig.setStringList("safe", null, "directory", existing);
+                userConfig.save();
+                LOGGER.info("Configured JGit safe.directory for {}", target);
+            }
+        } catch (IOException | ConfigInvalidException e) {
+            LOGGER.warn("Failed to update JGit safe.directory config: {}", e.getMessage());
+        }
+    }
+
+    private static boolean isOwnershipRejection(Throwable error) {
+        String msg = error.getMessage();
+        return msg != null
+                && (msg.contains("dubious ownership")
+                        || msg.contains("safe.directory")
+                        || msg.contains("owner"));
+    }
+
+    private static AbstractTreeIterator prepareTreeParser(ObjectReader reader, RevCommit commit)
+            throws IOException {
+        CanonicalTreeParser parser = new CanonicalTreeParser();
+        parser.reset(reader, commit.getTree().getId());
+        return parser;
+    }
+
+    private static String readBlob(
+            Repository repository, ObjectReader reader, RevCommit commit, String path)
+            throws IOException {
+        try (var tw = TreeWalk.forPath(repository, path, commit.getTree())) {
+            if (tw == null) {
+                return null;
+            }
+            ObjectId blobId = tw.getObjectId(0);
+            byte[] bytes = reader.open(blobId).getBytes();
+            return new String(bytes, StandardCharsets.UTF_8);
+        }
+    }
+
+    private static ChangeKind mapChangeKind(DiffEntry.ChangeType type) {
+        return switch (type) {
+            case ADD, COPY -> ChangeKind.ADDED;
+            case MODIFY -> ChangeKind.MODIFIED;
+            case DELETE -> ChangeKind.REMOVED;
+            case RENAME -> ChangeKind.RENAMED;
+        };
+    }
+
+    private static String nonBlankText(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        String text = node.asString();
+        return text == null || text.isBlank() ? null : text.trim();
+    }
+}

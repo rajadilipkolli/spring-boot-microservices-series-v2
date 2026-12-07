@@ -1,0 +1,393 @@
+/***
+    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
+***/
+package com.learning.ai.selfhealingdocs.github;
+
+import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
+import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.MergeMethod;
+import com.learning.ai.selfhealingdocs.model.GitEventContext;
+import com.learning.ai.selfhealingdocs.model.RepairDecision;
+import com.learning.ai.selfhealingdocs.model.RepairDecision.DecisionOutcome;
+import com.learning.ai.selfhealingdocs.patch.SectionPatcher;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.UnaryOperator;
+import org.kohsuke.github.GHCommit;
+import org.kohsuke.github.GHIssueComment;
+import org.kohsuke.github.GHPullRequest;
+import org.kohsuke.github.GHRef;
+import org.kohsuke.github.GHRepository;
+import org.kohsuke.github.GHTree;
+import org.kohsuke.github.GHTreeBuilder;
+import org.kohsuke.github.GitHub;
+import org.kohsuke.github.GitHubBuilder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * Publishes guarded auto-fix PRs (one tree-builder commit targeting the original PR head branch),
+ * optional auto-merge, and a single upsertable {@code SELF_HEALING_DOCS_MARKER} review comment.
+ */
+@Service
+public class GitHubPublisher {
+
+    public static final String SELF_HEALING_DOCS_MARKER = "<!-- SELF_HEALING_DOCS_MARKER -->";
+    public static final String CORRECTION_BRANCH_PREFIX = "self-healing-docs/";
+    public static final String CORRECTION_PR_TITLE_PREFIX = "docs(self-healing):";
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(GitHubPublisher.class);
+
+    @FunctionalInterface
+    public interface GitHubClientFactory {
+        GitHub connect(String token) throws IOException;
+    }
+
+    @FunctionalInterface
+    public interface AutoMergeClient {
+        void enableAutoMerge(String token, String pullRequestNodeId, MergeMethod mergeMethod)
+                throws IOException;
+    }
+
+    public record PublishResult(
+            boolean skippedByGuard,
+            boolean forkSummaryOnly,
+            String correctionPrUrl,
+            boolean commentUpdated,
+            String guardReason) {}
+
+    private final SelfHealingProperties properties;
+    private final JsonMapper jsonMapper;
+    private final GitHubClientFactory clientFactory;
+    private final AutoMergeClient autoMergeClient;
+    private final UnaryOperator<String> envLookup;
+
+    @Autowired
+    public GitHubPublisher(SelfHealingProperties properties, JsonMapper jsonMapper) {
+        this(
+                properties,
+                jsonMapper,
+                token -> new GitHubBuilder().withOAuthToken(token).build(),
+                new GraphQlAutoMergeClient(jsonMapper),
+                System::getenv);
+    }
+
+    GitHubPublisher(
+            SelfHealingProperties properties,
+            JsonMapper jsonMapper,
+            GitHubClientFactory clientFactory,
+            AutoMergeClient autoMergeClient,
+            UnaryOperator<String> envLookup) {
+        this.properties = properties;
+        this.jsonMapper = jsonMapper;
+        this.clientFactory = clientFactory;
+        this.autoMergeClient = autoMergeClient;
+        this.envLookup = envLookup;
+    }
+
+    public PublishResult publish(
+            GitEventContext context, List<RepairDecision> decisions, String summaryCommentBody)
+            throws IOException {
+        if (context == null) {
+            return new PublishResult(true, false, "", false, "No GitEventContext available");
+        }
+        if (isBotActor(context.actor())) {
+            return new PublishResult(
+                    true, false, "", false, "Loop guard: bot actor " + context.actor());
+        }
+        if (context.headRef() != null && context.headRef().startsWith(CORRECTION_BRANCH_PREFIX)) {
+            return new PublishResult(
+                    true, false, "", false, "Loop guard: correction branch " + context.headRef());
+        }
+        String prTitle = readPrTitleFromEvent();
+        if (prTitle != null && prTitle.startsWith(CORRECTION_PR_TITLE_PREFIX)) {
+            return new PublishResult(
+                    true, false, "", false, "Loop guard: correction PR title prefix");
+        }
+        if (context.forkPr()) {
+            LOGGER.info("Fork PR detected; publishing step summary only");
+            return new PublishResult(true, true, "", false, "Fork PR: step summary only");
+        }
+
+        String token = envLookup.apply("GITHUB_TOKEN");
+        String repoName = resolveRepositoryName(context);
+        if (token == null || token.isBlank() || repoName == null || context.prNumber() == null) {
+            return new PublishResult(
+                    true, false, "", false, "Missing GITHUB_TOKEN, repository name, or PR number");
+        }
+
+        GitHub github = clientFactory.connect(token);
+        GHRepository repo = github.getRepository(repoName);
+        GHPullRequest originalPr = repo.getPullRequest(context.prNumber());
+
+        if (originalPr.getTitle() != null
+                && originalPr.getTitle().startsWith(CORRECTION_PR_TITLE_PREFIX)) {
+            return new PublishResult(
+                    true, false, "", false, "Loop guard: correction PR title prefix");
+        }
+
+        List<RepairDecision> autoFixes =
+                decisions.stream().filter(d -> d.outcome() == DecisionOutcome.AUTO_FIX).toList();
+        List<RepairDecision> humanReviews =
+                decisions.stream()
+                        .filter(d -> d.outcome() == DecisionOutcome.HUMAN_REVIEW)
+                        .toList();
+
+        String correctionPrUrl = "";
+        if (!autoFixes.isEmpty() && context.headRef() != null && !context.headRef().isBlank()) {
+            correctionPrUrl = openCorrectionPr(token, repo, context, autoFixes);
+        }
+
+        boolean commentUpdated = false;
+        if (!humanReviews.isEmpty() || !correctionPrUrl.isBlank()) {
+            String commentBody =
+                    buildMarkerComment(summaryCommentBody, humanReviews, correctionPrUrl);
+            upsertMarkerComment(originalPr, commentBody);
+            commentUpdated = true;
+        }
+
+        return new PublishResult(false, false, correctionPrUrl, commentUpdated, null);
+    }
+
+    private String openCorrectionPr(
+            String token,
+            GHRepository repo,
+            GitEventContext context,
+            List<RepairDecision> autoFixes)
+            throws IOException {
+        Map<String, String> filesToCommit = new LinkedHashMap<>();
+        for (RepairDecision decision : autoFixes) {
+            filesToCommit.put(decision.filePath(), decision.patchedFileContent());
+        }
+
+        String shortSha =
+                context.headSha().length() > 7
+                        ? context.headSha().substring(0, 7)
+                        : context.headSha();
+        String branchName =
+                CORRECTION_BRANCH_PREFIX + "fix-pr-" + context.prNumber() + "-" + shortSha;
+
+        GHCommit headCommit = repo.getCommit(context.headSha());
+        GHTreeBuilder treeBuilder = repo.createTree().baseTree(headCommit.getTree().getSha());
+        for (Map.Entry<String, String> entry : filesToCommit.entrySet()) {
+            treeBuilder.textEntry(entry.getKey(), entry.getValue(), false);
+        }
+        GHTree tree = treeBuilder.create();
+
+        GHCommit commit =
+                repo.createCommit()
+                        .message(
+                                CORRECTION_PR_TITLE_PREFIX
+                                        + " apply "
+                                        + autoFixes.size()
+                                        + " verified doc fix(es) for PR #"
+                                        + context.prNumber())
+                        .tree(tree.getSha())
+                        .parent(context.headSha())
+                        .create();
+
+        String fullRef = "refs/heads/" + branchName;
+        GHRef existingRef = findRef(repo, "heads/" + branchName);
+        if (existingRef != null) {
+            existingRef.updateTo(commit.getSHA1(), true);
+        } else {
+            repo.createRef(fullRef, commit.getSHA1());
+        }
+
+        String prTitle =
+                CORRECTION_PR_TITLE_PREFIX
+                        + " update stale documentation for PR #"
+                        + context.prNumber();
+        String prBody = buildCorrectionPrBody(context, autoFixes);
+        GHPullRequest correctionPr =
+                repo.createPullRequest(prTitle, branchName, context.headRef(), prBody);
+
+        if (properties.isAutoMerge()) {
+            try {
+                autoMergeClient.enableAutoMerge(
+                        token, correctionPr.getNodeId(), properties.getMergeMethod());
+            } catch (IOException | RuntimeException e) {
+                LOGGER.warn(
+                        "Repository policy prevented auto-merge for {}: {}",
+                        correctionPr.getHtmlUrl(),
+                        e.getMessage());
+            }
+        }
+        return correctionPr.getHtmlUrl() != null ? correctionPr.getHtmlUrl().toString() : "";
+    }
+
+    private static GHRef findRef(GHRepository repo, String refSuffix) {
+        try {
+            return repo.getRef(refSuffix);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static void upsertMarkerComment(GHPullRequest pr, String body) throws IOException {
+        for (GHIssueComment comment : pr.listComments()) {
+            String existing = comment.getBody();
+            if (existing != null && existing.contains(SELF_HEALING_DOCS_MARKER)) {
+                comment.update(body);
+                return;
+            }
+        }
+        pr.comment(body);
+    }
+
+    private static String buildCorrectionPrBody(
+            GitEventContext context, List<RepairDecision> autoFixes) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("## Self-Healing Documentation Fixes\n\n");
+        sb.append("Targeted at PR #")
+                .append(context.prNumber())
+                .append(" branch `")
+                .append(context.headRef())
+                .append("`.\n\n");
+        for (RepairDecision decision : autoFixes) {
+            sb.append("- **Section:** `")
+                    .append(decision.sectionId())
+                    .append("` (`")
+                    .append(decision.filePath())
+                    .append("`)\n");
+            sb.append("  - **Explanation:** ").append(decision.explanation()).append('\n');
+            sb.append(
+                    String.format(
+                            Locale.ROOT,
+                            "  - **Confidence:** %.2f (structuralValid=%s, validator=approved)\n",
+                            decision.finalConfidence(),
+                            decision.structuralValid()));
+        }
+        return sb.toString();
+    }
+
+    private static String buildMarkerComment(
+            String summaryMarkdown, List<RepairDecision> humanReviews, String correctionPrUrl) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(SELF_HEALING_DOCS_MARKER).append('\n');
+        if (correctionPrUrl != null && !correctionPrUrl.isBlank()) {
+            sb.append("### Auto-Fix Correction PR\n");
+            sb.append("Opened correction PR: ").append(correctionPrUrl).append("\n\n");
+        }
+        if (!humanReviews.isEmpty()) {
+            sb.append("### Human Review Required (`TODO` Drafts)\n\n");
+            for (RepairDecision review : humanReviews) {
+                sb.append("#### `").append(review.sectionId()).append("`\n");
+                sb.append("- Reasons: `").append(review.complexityReasons()).append("`\n");
+                sb.append(
+                        String.format(
+                                Locale.ROOT, "- Confidence: `%.2f`\n\n", review.finalConfidence()));
+                sb.append("```markdown\n").append(review.todoCommentBlock()).append("\n```\n\n");
+            }
+        }
+        if (summaryMarkdown != null && !summaryMarkdown.isBlank()) {
+            sb.append(summaryMarkdown);
+        }
+        return sb.toString();
+    }
+
+    private String resolveRepositoryName(GitEventContext context) {
+        String repo = envLookup.apply("GITHUB_REPOSITORY");
+        if (repo != null && !repo.isBlank()) {
+            return repo.trim();
+        }
+        return context.baseRepoFullName();
+    }
+
+    private String readPrTitleFromEvent() {
+        String eventPath = envLookup.apply("GITHUB_EVENT_PATH");
+        if (eventPath == null || eventPath.isBlank()) {
+            return null;
+        }
+        Path path = Path.of(eventPath);
+        if (!Files.isReadable(path)) {
+            return null;
+        }
+        try {
+            JsonNode root = jsonMapper.readTree(path.toFile());
+            JsonNode title = root.path("pull_request").path("title");
+            return title.isMissingNode() || title.isNull() ? null : title.asString();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    static boolean isBotActor(String actor) {
+        if (actor == null || actor.isBlank()) {
+            return false;
+        }
+        String normalized = actor.trim().toLowerCase(Locale.ROOT);
+        return normalized.endsWith("[bot]") || normalized.equals("github-actions");
+    }
+
+    static final class GraphQlAutoMergeClient implements AutoMergeClient {
+
+        private static final URI GRAPHQL_URI = URI.create("https://api.github.com/graphql");
+        private final HttpClient httpClient =
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        private final JsonMapper jsonMapper;
+
+        GraphQlAutoMergeClient(JsonMapper jsonMapper) {
+            this.jsonMapper = jsonMapper;
+        }
+
+        @Override
+        public void enableAutoMerge(String token, String pullRequestNodeId, MergeMethod mergeMethod)
+                throws IOException {
+            if (pullRequestNodeId == null || pullRequestNodeId.isBlank()) {
+                throw new IOException("Pull request nodeId is missing");
+            }
+            String query =
+                    "mutation($prId: ID!, $method: PullRequestMergeMethod!) { "
+                            + "enablePullRequestAutoMerge(input: {pullRequestId: $prId, mergeMethod: $method}) { "
+                            + "pullRequest { number } } }";
+            Map<String, Object> payload =
+                    Map.of(
+                            "query",
+                            query,
+                            "variables",
+                            Map.of("prId", pullRequestNodeId, "method", mergeMethod.name()));
+            String body = jsonMapper.writeValueAsString(payload);
+            HttpRequest request =
+                    HttpRequest.newBuilder(GRAPHQL_URI)
+                            .timeout(Duration.ofSeconds(15))
+                            .header("Authorization", "Bearer " + token)
+                            .header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString(body))
+                            .build();
+            try {
+                HttpResponse<String> response =
+                        httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() >= 400) {
+                    throw new IOException(
+                            "GraphQL HTTP " + response.statusCode() + ": " + response.body());
+                }
+                JsonNode root = jsonMapper.readTree(response.body());
+                if (root.has("errors") && !root.get("errors").isEmpty()) {
+                    throw new IOException("GraphQL errors: " + root.get("errors"));
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Auto-merge GraphQL call interrupted", e);
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static Class<?> keepPatcherRef() {
+        return SectionPatcher.class;
+    }
+}

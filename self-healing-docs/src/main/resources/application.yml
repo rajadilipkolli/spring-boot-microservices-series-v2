@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: self-healing-docs
+  main:
+    web-application-type: none
+  datasource:
+    url: ${PGVECTOR_JDBC_URL:jdbc:postgresql://localhost:5432/self_healing_docs}
+    username: ${PGVECTOR_USER:postgres}
+    password: ${PGVECTOR_PASSWORD:postgres}
+  ai:
+    model:
+      chat: ollama
+      embedding: ollama
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      chat:
+        model: ${SELF_HEALING_CHAT_MODEL:llama3.2}
+        temperature: 0.0
+      embedding:
+        model: ${SELF_HEALING_EMBEDDING_MODEL:nomic-embed-text}
+    vectorstore:
+      pgvector:
+        initialize-schema: ${PGVECTOR_INITIALIZE_SCHEMA:true}
+        schema-validation: ${PGVECTOR_SCHEMA_VALIDATION:true}
+        table-name: ${PGVECTOR_TABLE_NAME:self_healing_docs_vectors}
+        dimensions: ${PGVECTOR_DIMENSIONS:768}
+        id-type: TEXT
+        index-type: HNSW
+
+self-healing:
+  mode: ${SELF_HEALING_MODE:index}
+  chat-provider: ollama
+  chat-model: ${SELF_HEALING_CHAT_MODEL:llama3.2}
+  embedding-model: ${SELF_HEALING_EMBEDDING_MODEL:nomic-embed-text}
+  confidence-threshold: ${SELF_HEALING_CONFIDENCE_THRESHOLD:0.80}
+  min-link-similarity: ${SELF_HEALING_MIN_LINK_SIMILARITY:0.72}
+  max-sections: ${SELF_HEALING_MAX_SECTIONS:10}
+  changed-line-ratio-threshold: ${SELF_HEALING_CHANGED_LINE_RATIO_THRESHOLD:0.35}
+  semantic-linking-enabled: ${SELF_HEALING_SEMANTIC_LINKING_ENABLED:true}
+  auto-merge: ${SELF_HEALING_AUTO_MERGE:false}
+  merge-method: ${SELF_HEALING_MERGE_METHOD:SQUASH}
+  repo-root: ${SELF_HEALING_REPO_ROOT:.}
+  output-dir: ${SELF_HEALING_OUTPUT_DIR:.self-healing-docs}
+  base-sha: ${SELF_HEALING_BASE_SHA:}
+  head-sha: ${SELF_HEALING_HEAD_SHA:}
+  pr-number: ${SELF_HEALING_PR_NUMBER:}
