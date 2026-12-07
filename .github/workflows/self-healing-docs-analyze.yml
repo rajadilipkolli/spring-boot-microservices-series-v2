@@ -47,8 +47,6 @@ jobs:
         image: ollama/ollama:latest
         ports:
           - '11434:11434'
-        volumes:
-          - ~/.ollama:/root/.ollama
 
     steps:
       - name: Checkout Full Repository History
@@ -60,6 +58,62 @@ jobs:
         run: |
           getent hosts pgvector || echo "Checking localhost fallback"
           pg_isready -h pgvector -p 5432 -U postgres || pg_isready -h localhost -p 5432 -U postgres
+          
+
+      - name: Wait for Ollama Service
+        run: |
+          echo "Waiting for Ollama to become ready..."
+
+          for i in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              echo "Ollama is ready!"
+              exit 0
+            fi
+
+            echo "Waiting for Ollama... ($i/30)"
+            sleep 5
+          done
+
+          echo "Ollama failed to start within the expected time."
+          exit 1
+
+      - name: Pull Ollama Models
+        env:
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
+          EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
+        run: |
+          set -euo pipefail
+
+          OLLAMA_CONTAINER=$(docker ps \
+            --filter "name=ollama" \
+            --format "{{.ID}}" | head -n 1)
+
+          if [ -z "$OLLAMA_CONTAINER" ]; then
+            echo "Ollama container not found!"
+            exit 1
+          fi
+
+          echo "Pulling chat model: $CHAT_MODEL"
+          docker exec "$OLLAMA_CONTAINER" ollama pull "$CHAT_MODEL"
+
+          echo "Pulling embedding model: $EMBEDDING_MODEL"
+          docker exec "$OLLAMA_CONTAINER" ollama pull "$EMBEDDING_MODEL"
+
+          echo "Available Ollama models:"
+          docker exec "$OLLAMA_CONTAINER" ollama list
+
+      - name: Verify Ollama Models
+        env:
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
+          EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
+        run: |
+          set -euo pipefail
+
+          docker exec "$(
+            docker ps --filter "name=ollama" --format "{{.ID}}" | head -n 1
+          )" ollama list
+
+          echo "Ollama models are ready."
 
       - name: Run Self-Healing Docs Action
         id: self_healing
