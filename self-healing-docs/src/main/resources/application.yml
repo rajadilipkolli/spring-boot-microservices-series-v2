@@ -18,6 +18,9 @@ spring:
         temperature: 0.0
       embedding:
         model: ${SELF_HEALING_EMBEDDING_MODEL:nomic-embed-text}
+      init:
+        decision:
+          include: false
     vectorstore:
       pgvector:
         initialize-schema: ${PGVECTOR_INITIALIZE_SCHEMA:true}
