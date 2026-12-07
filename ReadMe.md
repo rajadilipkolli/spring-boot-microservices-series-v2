@@ -212,6 +212,7 @@ This project implements a **microservices pattern** where different functionalit
 | 🛍️ **Order Service**     | 18282 | Order processing & orchestration             | PostgreSQL + Liquibase (XML)  |
 | 💳 **Payment Service**   | 18085 | Payment processing                           | PostgreSQL + Liquibase (XML)  |
 | 🛒 **Retail Store Web**  | 8080  | Customer-facing web application              | Thymeleaf + Alpine.js         |
+| 🤖 **Documentation Tooling** | CLI | [Self-Healing Docs](self-healing-docs/README.md) ([Accuracy](docs/ACCURACY.md), [Demo](docs/DEMO.md)) | Spring AI (Ollama + pgvector) |
 
 </div>
 

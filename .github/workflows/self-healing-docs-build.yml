@@ -1,0 +1,41 @@
+name: Self-Healing Docs Build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'self-healing-docs/**'
+      - 'action.yml'
+      - '.github/workflows/self-healing-docs-build.yml'
+      - '.github/workflows/self-healing-docs-analyze.yml'
+  pull_request:
+    paths:
+      - 'self-healing-docs/**'
+      - 'action.yml'
+      - '.github/workflows/self-healing-docs-build.yml'
+      - '.github/workflows/self-healing-docs-analyze.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and Verify self-healing-docs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Temurin Java 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: temurin
+          cache: maven
+
+      - name: Verify Spotless and Run Tests
+        run: ./mvnw -B -pl self-healing-docs clean verify
