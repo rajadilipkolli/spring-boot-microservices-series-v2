@@ -5,6 +5,7 @@ package com.learning.ai.selfhealingdocs.linking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.learning.ai.selfhealingdocs.common.AbstractIntegrationTest;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact.ArtifactKind;
 import com.learning.ai.selfhealingdocs.model.DocumentLink;
@@ -12,52 +13,24 @@ import com.learning.ai.selfhealingdocs.model.DocumentLink.LinkMatchType;
 import com.learning.ai.selfhealingdocs.model.ExtractionDiagnostic;
 import com.learning.ai.selfhealingdocs.model.LineSpan;
 import com.learning.ai.selfhealingdocs.model.MarkdownSection;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.BindMode;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.ollama.OllamaContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.utility.DockerImageName;
+import org.springframework.test.context.TestPropertySource;
 
 /**
- * Live pgvector + Ollama {@code nomic-embed-text} semantic linking integration test, gated on
- * {@code OLLAMA_API_KEY} (or {@code RUN_LIVE_AI_TESTS}).
+ * Live pgvector + Ollama {@code nomic-embed-text} semantic linking integration test using
+ * Testcontainers (skipped automatically when Docker is unavailable).
  */
-@Testcontainers
-@EnabledIfEnvironmentVariable(named = "OLLAMA_API_KEY", matches = ".+")
-@SpringBootTest(
+@TestPropertySource(
         properties = {
-            "self-healing.semantic-linking-enabled=true",
             "self-healing.min-link-similarity=0.50",
-            "spring.ai.ollama.init.pull-model-strategy=WHEN_MISSING",
-            "spring.ai.ollama.embedding.options.model=nomic-embed-text",
-            "spring.ai.vectorstore.pgvector.initialize-schema=true"
+            "spring.ai.ollama.init.chat.include=false"
         })
-class PgVectorLinkingIntTest {
-
-    @Container @ServiceConnection
-    static final PostgreSQLContainer POSTGRES =
-            new PostgreSQLContainer(DockerImageName.parse("pgvector/pgvector:pg17"))
-                    .withDatabaseName("self_healing_docs")
-                    .withStartupTimeout(Duration.ofMinutes(2));
-
-    @Container @ServiceConnection
-    static final OllamaContainer OLLAMA =
-            new OllamaContainer(DockerImageName.parse("ollama/ollama"))
-                    .withFileSystemBind(
-                            System.getProperty("user.home") + "/.ollama",
-                            "/root/.ollama",
-                            BindMode.READ_WRITE);
+class PgVectorLinkingIntTest extends AbstractIntegrationTest {
 
     @Autowired private SemanticLinker semanticLinker;
 

@@ -25,6 +25,7 @@ import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
 import com.learning.ai.selfhealingdocs.model.MappingDocument;
 import com.learning.ai.selfhealingdocs.model.MarkdownSection;
 import com.learning.ai.selfhealingdocs.model.VerificationCandidate.CandidateRankingResult;
+import com.learning.ai.selfhealingdocs.model.VerificationResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -158,5 +159,59 @@ class GoldenDatasetAndMetricsTest {
         assertThat(Files.readString(reportPath))
                 .contains("Aggregate Metrics")
                 .contains("expected-fn-docker-compose-port");
+
+        // Verify target-section filtering ignores stale verdicts on non-target sections
+        GoldenCase targetCase = cases.getFirst();
+        MarkdownSection matchingSec =
+                markdownParser
+                        .parse(
+                                targetCase.targetDocPath(),
+                                targetCase.headFiles().get(targetCase.targetDocPath()))
+                        .stream()
+                        .filter(s -> targetCase.expectedSectionHeading().equals(s.headingText()))
+                        .findFirst()
+                        .orElseThrow();
+        MarkdownSection unrelatedSec =
+                new MarkdownSection(
+                        "doc:section:other/README.md#other",
+                        "other/README.md",
+                        2,
+                        "Other",
+                        "Root > Other",
+                        "other",
+                        matchingSec.ownSpan(),
+                        matchingSec.descendantSpan(),
+                        "other",
+                        List.of());
+        var sectionsById =
+                Map.of(
+                        matchingSec.id(), matchingSec,
+                        unrelatedSec.id(), unrelatedSec);
+        var filtered =
+                AccuracyMetricsCalculator.filterMatchingVerifications(
+                        List.of(
+                                new VerificationResult(
+                                        "c-unrelated",
+                                        unrelatedSec.id(),
+                                        true,
+                                        0.95,
+                                        0.95,
+                                        List.of(),
+                                        "other",
+                                        false,
+                                        false),
+                                new VerificationResult(
+                                        "c-target",
+                                        matchingSec.id(),
+                                        false,
+                                        0.90,
+                                        0.90,
+                                        List.of(),
+                                        "fresh",
+                                        false,
+                                        false)),
+                        sectionsById,
+                        targetCase);
+        assertThat(filtered).hasSize(1).noneMatch(VerificationResult::stale);
     }
 }

@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -28,12 +29,15 @@ import org.eclipse.jgit.diff.DiffEntry;
 import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.diff.RenameDetector;
 import org.eclipse.jgit.errors.ConfigInvalidException;
+import org.eclipse.jgit.lib.Constants;
+import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.revwalk.RevWalk;
+import org.eclipse.jgit.revwalk.filter.RevFilter;
 import org.eclipse.jgit.treewalk.AbstractTreeIterator;
 import org.eclipse.jgit.treewalk.CanonicalTreeParser;
 import org.eclipse.jgit.treewalk.TreeWalk;
@@ -178,11 +182,14 @@ public class GitDiffService {
             Set<String> targetPaths = new LinkedHashSet<>(fullScanPaths);
 
             for (String path : targetPaths) {
+                if (!isSupportedHeadPath(path)) {
+                    continue;
+                }
                 String content = readBlob(repository, reader, headCommit, path);
                 if (content == null) {
                     continue;
                 }
-                if (path.endsWith(".md")) {
+                if (isMarkdownPath(path)) {
                     headMarkdownBlobs.put(path, content);
                 } else {
                     changedFiles.add(
@@ -215,8 +222,12 @@ public class GitDiffService {
                 DiffFormatter diffFormatter = new DiffFormatter(DisabledOutputStream.INSTANCE)) {
             RevCommit baseCommit = revWalk.parseCommit(baseId);
             RevCommit headCommit = revWalk.parseCommit(headId);
+            RevCommit diffBaseCommit =
+                    hasExplicitComparisonShas()
+                            ? baseCommit
+                            : resolveMergeBase(repository, revWalk, baseCommit, headCommit);
 
-            AbstractTreeIterator baseTree = prepareTreeParser(reader, baseCommit);
+            AbstractTreeIterator baseTree = prepareTreeParser(reader, diffBaseCommit);
             AbstractTreeIterator headTree = prepareTreeParser(reader, headCommit);
 
             diffFormatter.setRepository(repository);
@@ -233,15 +244,22 @@ public class GitDiffService {
             }
 
             for (DiffEntry entry : entries) {
+                if (isGitLinkEntry(entry)) {
+                    continue;
+                }
                 String oldPath =
                         DiffEntry.DEV_NULL.equals(entry.getOldPath()) ? null : entry.getOldPath();
                 String newPath =
                         DiffEntry.DEV_NULL.equals(entry.getNewPath()) ? null : entry.getNewPath();
 
                 String baseContent =
-                        oldPath != null ? readBlob(repository, reader, baseCommit, oldPath) : null;
+                        oldPath != null && isSupportedBasePath(oldPath)
+                                ? readBlob(repository, reader, diffBaseCommit, oldPath)
+                                : null;
                 String headContent =
-                        newPath != null ? readBlob(repository, reader, headCommit, newPath) : null;
+                        newPath != null && isSupportedHeadPath(newPath)
+                                ? readBlob(repository, reader, headCommit, newPath)
+                                : null;
 
                 boolean renamed =
                         entry.getChangeType() == DiffEntry.ChangeType.RENAME
@@ -254,7 +272,7 @@ public class GitDiffService {
                 changedFiles.add(
                         new ChangedFile(oldPath, newPath, kind, renamed, baseContent, headContent));
 
-                if (newPath != null && newPath.endsWith(".md") && headContent != null) {
+                if (newPath != null && isMarkdownPath(newPath) && headContent != null) {
                     headMarkdownBlobs.put(newPath, headContent);
                 }
             }
@@ -301,16 +319,8 @@ public class GitDiffService {
                     new ArrayList<>(
                             Arrays.asList(userConfig.getStringList("safe", null, "directory")));
             String target = directory.toAbsolutePath().normalize().toString().replace('\\', '/');
-            boolean changed = false;
             if (!existing.contains(target)) {
                 existing.add(target);
-                changed = true;
-            }
-            if (!existing.contains("*")) {
-                existing.add("*");
-                changed = true;
-            }
-            if (changed) {
                 userConfig.setStringList("safe", null, "directory", existing);
                 userConfig.save();
                 LOGGER.info("Configured JGit safe.directory for {}", target);
@@ -342,10 +352,80 @@ public class GitDiffService {
             if (tw == null) {
                 return null;
             }
+            FileMode mode = tw.getFileMode(0);
+            if (FileMode.GITLINK.equals(mode) || mode.getObjectType() != Constants.OBJ_BLOB) {
+                return null;
+            }
             ObjectId blobId = tw.getObjectId(0);
             byte[] bytes = reader.open(blobId).getBytes();
             return new String(bytes, StandardCharsets.UTF_8);
         }
+    }
+
+    private static boolean isGitLinkEntry(DiffEntry entry) {
+        boolean oldGitLinkOrMissing =
+                FileMode.GITLINK.equals(entry.getOldMode())
+                        || FileMode.MISSING.equals(entry.getOldMode());
+        boolean newGitLinkOrMissing =
+                FileMode.GITLINK.equals(entry.getNewMode())
+                        || FileMode.MISSING.equals(entry.getNewMode());
+        return oldGitLinkOrMissing
+                && newGitLinkOrMissing
+                && (FileMode.GITLINK.equals(entry.getOldMode())
+                        || FileMode.GITLINK.equals(entry.getNewMode()));
+    }
+
+    private boolean hasExplicitComparisonShas() {
+        return properties.getBaseSha() != null
+                && !properties.getBaseSha().isBlank()
+                && properties.getHeadSha() != null
+                && !properties.getHeadSha().isBlank();
+    }
+
+    private static RevCommit resolveMergeBase(
+            Repository repository, RevWalk revWalk, RevCommit baseCommit, RevCommit headCommit)
+            throws IOException {
+        if (baseCommit.getId().equals(headCommit.getId())) {
+            return baseCommit;
+        }
+        try (RevWalk mergeWalk = new RevWalk(repository)) {
+            mergeWalk.setRevFilter(RevFilter.MERGE_BASE);
+            mergeWalk.markStart(mergeWalk.parseCommit(baseCommit.getId()));
+            mergeWalk.markStart(mergeWalk.parseCommit(headCommit.getId()));
+            RevCommit mergeBase = mergeWalk.next();
+            if (mergeBase == null) {
+                LOGGER.warn(
+                        "No merge base found between {} and {}; falling back to direct base",
+                        baseCommit.getName(),
+                        headCommit.getName());
+                return baseCommit;
+            }
+            return revWalk.parseCommit(mergeBase.getId());
+        }
+    }
+
+    private static boolean isSupportedBasePath(String path) {
+        return isSupportedCodeOrConfigPath(path);
+    }
+
+    private static boolean isSupportedHeadPath(String path) {
+        return isSupportedCodeOrConfigPath(path) || isMarkdownPath(path);
+    }
+
+    private static boolean isSupportedCodeOrConfigPath(String path) {
+        String normalized = path.replace('\\', '/');
+        if (normalized.endsWith(".java")) {
+            return true;
+        }
+        String fileName = normalized.substring(normalized.lastIndexOf('/') + 1);
+        return fileName.startsWith("application")
+                && (fileName.endsWith(".properties")
+                        || fileName.endsWith(".yml")
+                        || fileName.endsWith(".yaml"));
+    }
+
+    private static boolean isMarkdownPath(String path) {
+        return path.toLowerCase(Locale.ROOT).endsWith(".md");
     }
 
     private static ChangeKind mapChangeKind(DiffEntry.ChangeType type) {

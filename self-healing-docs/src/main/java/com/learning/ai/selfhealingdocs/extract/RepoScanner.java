@@ -48,7 +48,7 @@ public class RepoScanner {
             for (Path file : files) {
                 String rel = toUnixPath(normalizedRoot.relativize(file));
                 String module = inferModule(rel);
-                if (rel.endsWith(".java") && rel.contains("/src/main/java/")) {
+                if (rel.endsWith(".java") && hasSourceDir(rel, "src/main/java/")) {
                     javaFiles.add(new SourceFile(module, rel, file));
                 } else if (isConfigFile(rel)) {
                     configFiles.add(new SourceFile(module, rel, file));
@@ -67,7 +67,10 @@ public class RepoScanner {
             return "root";
         }
         String top = unix.substring(0, slash);
-        if ("docs".equals(top) || "deployment".equals(top) || ".github".equals(top)) {
+        if ("docs".equals(top)
+                || "deployment".equals(top)
+                || ".github".equals(top)
+                || "src".equals(top)) {
             return "root";
         }
         return top;
@@ -81,11 +84,11 @@ public class RepoScanner {
             }
         }
         String unix = toUnixPath(rel);
-        return unix.contains("/src/test/");
+        return hasSourceDir(unix, "src/test/");
     }
 
     private static boolean isConfigFile(String rel) {
-        if (!rel.contains("/src/main/resources/")) {
+        if (!hasSourceDir(rel, "src/main/resources/")) {
             return false;
         }
         String fileName = rel.substring(rel.lastIndexOf('/') + 1);
@@ -101,6 +104,10 @@ public class RepoScanner {
             return false;
         }
         return !lower.startsWith(".ai/") && !lower.startsWith(".agents/");
+    }
+
+    private static boolean hasSourceDir(String unixPath, String sourceDir) {
+        return unixPath.startsWith(sourceDir) || unixPath.contains("/" + sourceDir);
     }
 
     private static String toUnixPath(Path path) {

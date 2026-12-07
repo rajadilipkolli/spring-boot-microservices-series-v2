@@ -162,6 +162,35 @@ class StalenessVerifierTest {
                         .options(any(ChatOptions.Builder.class))
                         .call()
                         .content())
+                .thenReturn(
+                        "{\"stale\":true,\"confidence\":0.8,\"locatedMismatches\":[null],\"explanation\":\"stale\"}");
+        VerificationResult nullMismatchEntry = verifier.verify(sampleCandidate(false));
+        assertThat(nullMismatchEntry.error()).isTrue();
+        assertThat(nullMismatchEntry.routeToHumanReview()).isTrue();
+        assertThat(nullMismatchEntry.explanation()).contains("Verifier output failed validation");
+
+        when(chatClient
+                        .prompt()
+                        .system(anyString())
+                        .user(anyString())
+                        .options(any(ChatOptions.Builder.class))
+                        .call()
+                        .content())
+                .thenReturn(
+                        "{\"stale\":true,\"confidence\":0.8,\"locatedMismatches\":[{\"location\":\"\",\"issue\":\"drift\"}],\"explanation\":\"stale\"}");
+        VerificationResult blankMismatchLocation = verifier.verify(sampleCandidate(false));
+        assertThat(blankMismatchLocation.error()).isTrue();
+        assertThat(blankMismatchLocation.routeToHumanReview()).isTrue();
+        assertThat(blankMismatchLocation.explanation())
+                .contains("Verifier output failed validation");
+
+        when(chatClient
+                        .prompt()
+                        .system(anyString())
+                        .user(anyString())
+                        .options(any(ChatOptions.Builder.class))
+                        .call()
+                        .content())
                 .thenThrow(new RuntimeException("connection refused"));
         VerificationResult failed = verifier.verify(sampleCandidate(false));
         assertThat(failed.error()).isTrue();

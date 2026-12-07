@@ -301,6 +301,58 @@ class CorrectionAndRoutingTest {
         assertThat(decision.complexityReasons()).contains(ComplexityReason.STRUCTURAL_FAILURE);
     }
 
+    @Test
+    void shouldRouteToHumanReviewWhenEditsContainNullOrInvalidTextEdit() {
+        when(genClient
+                        .prompt()
+                        .system(anyString())
+                        .user(anyString())
+                        .options(any(ChatOptions.Builder.class))
+                        .call()
+                        .content())
+                .thenReturn(
+                        """
+                        {"edits":[null],"summary":"Null edit","removalWithoutReplacement":false,"semanticOrUnitsMismatch":false}
+                        """);
+
+        RepairDecision nullEditDecision =
+                router.routeSingle(
+                        sampleCandidate("cand-null-edit", "sec-1"),
+                        staleVerification("cand-null-edit", "sec-1", 0.95, false),
+                        SAMPLE_MD,
+                        false);
+
+        assertThat(nullEditDecision.outcome()).isEqualTo(DecisionOutcome.HUMAN_REVIEW);
+        assertThat(nullEditDecision.complexityReasons())
+                .contains(ComplexityReason.VERIFIER_OR_VALIDATOR_ERROR);
+        assertThat(nullEditDecision.explanation()).contains("Generator output failed validation");
+
+        when(genClient
+                        .prompt()
+                        .system(anyString())
+                        .user(anyString())
+                        .options(any(ChatOptions.Builder.class))
+                        .call()
+                        .content())
+                .thenReturn(
+                        """
+                        {"edits":[{"originalText":"","replacementText":"10s","reason":"Update"}],"summary":"Invalid edit","removalWithoutReplacement":false,"semanticOrUnitsMismatch":false}
+                        """);
+
+        RepairDecision invalidEditDecision =
+                router.routeSingle(
+                        sampleCandidate("cand-invalid-edit", "sec-1"),
+                        staleVerification("cand-invalid-edit", "sec-1", 0.95, false),
+                        SAMPLE_MD,
+                        false);
+
+        assertThat(invalidEditDecision.outcome()).isEqualTo(DecisionOutcome.HUMAN_REVIEW);
+        assertThat(invalidEditDecision.complexityReasons())
+                .contains(ComplexityReason.VERIFIER_OR_VALIDATOR_ERROR);
+        assertThat(invalidEditDecision.explanation())
+                .contains("Generator output failed validation");
+    }
+
     private static VerificationCandidate sampleCandidate(String candId, String sectionId) {
         ArtifactChange change =
                 new ArtifactChange(

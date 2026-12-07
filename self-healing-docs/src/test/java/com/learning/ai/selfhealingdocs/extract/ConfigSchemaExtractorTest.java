@@ -9,6 +9,7 @@ import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -92,5 +93,56 @@ class ConfigSchemaExtractorTest {
                         .findFirst()
                         .orElseThrow();
         assertThat(clientName.resolvedDefault()).isEqualTo("default-client");
+    }
+
+    @Test
+    void shouldSubstitutePlaceholderDefaultsIntoCompletePropertyValue(@TempDir Path tempDir)
+            throws IOException {
+        Path resDir = tempDir.resolve("demo-service/src/main/resources");
+        Files.createDirectories(resDir);
+
+        Files.writeString(
+                resDir.resolve("application.yml"),
+                """
+                server:
+                  port: ${PORT:8080}
+                demo:
+                  service-url: http://${HOST:localhost}:${PORT:8080}/api
+                  partial-url: http://${HOST}:${PORT:9090}/api
+                  token: ${TOKEN:p@ss$1}
+                """);
+
+        var result = extractor.extract(tempDir);
+
+        assertThat(result.diagnostics()).isEmpty();
+        assertThat(findByCanonicalKey(result.properties(), "server.port").resolvedDefault())
+                .isEqualTo("8080");
+        assertThat(findByCanonicalKey(result.properties(), "demo.serviceurl").resolvedDefault())
+                .isEqualTo("http://localhost:8080/api");
+        assertThat(findByCanonicalKey(result.properties(), "demo.partialurl").resolvedDefault())
+                .isEqualTo("http://${HOST}:9090/api");
+        assertThat(findByCanonicalKey(result.properties(), "demo.token").resolvedDefault())
+                .isEqualTo("p@ss$1");
+
+        Files.writeString(
+                resDir.resolve("application.yml"),
+                """
+                server:
+                  port: ${PORT:8080}
+                demo:
+                  service-url: http://${HOST:localhost}:${PORT:9090}/api
+                """);
+
+        var updated = extractor.extract(tempDir);
+        assertThat(findByCanonicalKey(updated.properties(), "demo.serviceurl").resolvedDefault())
+                .isEqualTo("http://localhost:9090/api");
+    }
+
+    private static ConfigPropertyEntry findByCanonicalKey(
+            List<ConfigPropertyEntry> properties, String canonicalKey) {
+        return properties.stream()
+                .filter(p -> canonicalKey.equals(p.canonicalKey()))
+                .findFirst()
+                .orElseThrow();
     }
 }

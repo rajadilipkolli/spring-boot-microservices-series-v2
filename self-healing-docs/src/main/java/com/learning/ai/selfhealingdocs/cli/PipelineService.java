@@ -12,6 +12,7 @@ import com.learning.ai.selfhealingdocs.extract.CodeExtractor;
 import com.learning.ai.selfhealingdocs.extract.ConfigSchemaExtractor;
 import com.learning.ai.selfhealingdocs.extract.RepoScanner;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher;
+import com.learning.ai.selfhealingdocs.github.GitHubPublisher.GitHubPublishException;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher.PublishResult;
 import com.learning.ai.selfhealingdocs.linking.LinkingEngine;
 import com.learning.ai.selfhealingdocs.linking.MappingStore;
@@ -190,9 +191,12 @@ public class PipelineService {
 
         Set<String> linkedPaths = collectLinkedPaths(mapping);
         GitDiffSnapshot diffSnapshot = gitDiffService.captureDiff(repoRoot, linkedPaths);
-        List<ArtifactChange> changes = changeDetectionService.detectChanges(diffSnapshot);
+        List<ArtifactChange> changes =
+                changeDetectionService.detectChanges(diffSnapshot, mapping.configProperties());
+        MappingDocument enrichedMapping =
+                enrichWithBaseLinks(repoRoot, mapping, diffSnapshot, changes);
         CandidateRankingResult ranking =
-                candidateBuilder.buildCandidates(mapping, diffSnapshot, changes);
+                candidateBuilder.buildCandidates(enrichedMapping, diffSnapshot, changes);
 
         List<VerificationResult> verifications = new ArrayList<>();
         for (VerificationCandidate candidate : ranking.selected()) {
@@ -211,7 +215,7 @@ public class PipelineService {
                 decisions.stream().filter(d -> d.outcome() == DecisionOutcome.HUMAN_REVIEW).count();
         String summaryBody =
                 summaryWriter.buildMarkdownReport(
-                        mapping,
+                        enrichedMapping,
                         changes,
                         ranking,
                         verifications,
@@ -221,16 +225,38 @@ public class PipelineService {
                         autoFixCount,
                         reviewCount);
 
-        PublishResult publishResult =
-                publishToGitHub
-                        ? gitHubPublisher.publish(
-                                diffSnapshot.eventContext(), decisions, summaryBody)
-                        : new PublishResult(true, false, "", false, "Publishing disabled");
+        PublishResult publishResult;
+        try {
+            publishResult =
+                    publishToGitHub
+                            ? gitHubPublisher.publish(
+                                    diffSnapshot.eventContext(), decisions, summaryBody)
+                            : new PublishResult(true, false, "", false, "Publishing disabled");
+        } catch (IOException | RuntimeException publishEx) {
+            String partialPrUrl =
+                    publishEx instanceof GitHubPublishException gpe ? gpe.correctionPrUrl() : "";
+            PublishResult failedPublish =
+                    new PublishResult(
+                            false,
+                            false,
+                            partialPrUrl,
+                            false,
+                            "Publishing failed: " + publishEx.getMessage());
+            summaryWriter.write(
+                    repoRoot,
+                    enrichedMapping,
+                    changes,
+                    ranking,
+                    verifications,
+                    decisions,
+                    failedPublish);
+            throw publishEx;
+        }
 
         Path reportPath =
                 summaryWriter.write(
                         repoRoot,
-                        mapping,
+                        enrichedMapping,
                         changes,
                         ranking,
                         verifications,
@@ -238,7 +264,79 @@ public class PipelineService {
                         publishResult);
 
         return new AnalysisRunResult(
-                mapping, changes, ranking, verifications, decisions, publishResult, reportPath);
+                enrichedMapping,
+                changes,
+                ranking,
+                verifications,
+                decisions,
+                publishResult,
+                reportPath);
+    }
+
+    private MappingDocument enrichWithBaseLinks(
+            Path repoRoot,
+            MappingDocument headMapping,
+            GitDiffSnapshot diffSnapshot,
+            List<ArtifactChange> changes)
+            throws IOException {
+        Set<String> knownArtifactIds =
+                headMapping.artifacts().stream().map(CodeArtifact::id).collect(Collectors.toSet());
+        Set<String> knownConfigIds =
+                headMapping.configProperties().stream()
+                        .map(ConfigPropertyEntry::id)
+                        .collect(Collectors.toSet());
+
+        List<CodeArtifact> missingBaseArtifacts = new ArrayList<>();
+        List<ConfigPropertyEntry> missingBaseConfigs = new ArrayList<>();
+        for (ArtifactChange change : changes) {
+            if (change.baseArtifact() != null && knownArtifactIds.add(change.baseArtifact().id())) {
+                missingBaseArtifacts.add(change.baseArtifact());
+            }
+            if (change.baseConfig() != null && knownConfigIds.add(change.baseConfig().id())) {
+                missingBaseConfigs.add(change.baseConfig());
+            }
+        }
+
+        if (missingBaseArtifacts.isEmpty() && missingBaseConfigs.isEmpty()) {
+            return headMapping;
+        }
+
+        List<ExtractionDiagnostic> diagnostics = new ArrayList<>(headMapping.diagnostics());
+        List<DocumentLink> baseLinks =
+                linkingEngine.link(
+                        missingBaseArtifacts,
+                        missingBaseConfigs,
+                        headMapping.sections(),
+                        diagnostics);
+
+        List<CodeArtifact> mergedArtifacts = new ArrayList<>(headMapping.artifacts());
+        mergedArtifacts.addAll(missingBaseArtifacts);
+        List<ConfigPropertyEntry> mergedConfigs = new ArrayList<>(headMapping.configProperties());
+        mergedConfigs.addAll(missingBaseConfigs);
+
+        Map<String, DocumentLink> mergedLinks = new LinkedHashMap<>();
+        for (DocumentLink link : headMapping.links()) {
+            mergedLinks.put(link.artifactId() + "||" + link.sectionId(), link);
+        }
+        for (DocumentLink link : baseLinks) {
+            mergedLinks.putIfAbsent(link.artifactId() + "||" + link.sectionId(), link);
+        }
+
+        String baseSha = diffSnapshot.eventContext().baseSha();
+        MappingDocument enriched =
+                new MappingDocument(
+                        headMapping.schemaVersion(),
+                        headMapping.generatedAt(),
+                        baseSha != null && !baseSha.isBlank() ? baseSha : headMapping.baseSha(),
+                        headMapping.headSha(),
+                        mergedArtifacts,
+                        mergedConfigs,
+                        headMapping.sections(),
+                        new ArrayList<>(mergedLinks.values()),
+                        diagnostics);
+        Path outputDir = repoRoot.resolve(properties.getOutputDir());
+        mappingStore.save(outputDir.resolve("mapping.json"), enriched);
+        return enriched;
     }
 
     private static Map<String, String> loadMarkdownContents(

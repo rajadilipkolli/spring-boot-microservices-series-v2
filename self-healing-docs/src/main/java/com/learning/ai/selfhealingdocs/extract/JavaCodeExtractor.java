@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.stereotype.Component;
 
 /**
@@ -64,6 +65,9 @@ public class JavaCodeExtractor implements CodeExtractor {
 
     private static final Set<String> REQUEST_PARAM_ANNOTATIONS =
             Set.of("RequestParam", "PathVariable", "RequestBody", "RequestHeader", "RequestPart");
+
+    private static final List<String> MAPPING_CONDITION_KEYS =
+            List.of("params", "headers", "consumes", "produces");
 
     private final RepoScanner repoScanner = new RepoScanner();
 
@@ -171,6 +175,7 @@ public class JavaCodeExtractor implements CodeExtractor {
                         : enclosingFqcnPrefix + "." + type.getNameAsString();
 
         List<String> classBasePaths = extractMappingPaths(type);
+        Map<String, Set<String>> classMappingConditions = extractMappingConditions(type);
         List<String> typeSecurity = extractSecurityAnnotations(type);
         boolean implementsCliRunner = implementsCliRunner(type);
         String typeJavadoc = extractJavadoc(type);
@@ -211,6 +216,7 @@ public class JavaCodeExtractor implements CodeExtractor {
                     isInterface,
                     implementsCliRunner,
                     classBasePaths,
+                    classMappingConditions,
                     typeSecurity,
                     method,
                     artifacts);
@@ -230,6 +236,7 @@ public class JavaCodeExtractor implements CodeExtractor {
             boolean ownerIsInterface,
             boolean ownerIsCliRunner,
             List<String> classBasePaths,
+            Map<String, Set<String>> classMappingConditions,
             List<String> typeSecurity,
             MethodDeclaration method,
             List<CodeArtifact> artifacts) {
@@ -256,7 +263,10 @@ public class JavaCodeExtractor implements CodeExtractor {
             kind = ArtifactKind.ENDPOINT;
             String primaryMethod = httpMethods.isEmpty() ? "ANY" : httpMethods.getFirst();
             String primaryPath = composedPaths.isEmpty() ? "/" : composedPaths.getFirst();
-            id = StableIdFactory.endpointId(module, primaryMethod, primaryPath);
+            List<String> mappingConditions =
+                    combineMappingConditions(
+                            classMappingConditions, extractMappingConditions(method));
+            id = StableIdFactory.endpointId(module, primaryMethod, primaryPath, mappingConditions);
         } else if (isCliEntry) {
             kind = ArtifactKind.CLI_ENTRYPOINT;
             id = StableIdFactory.cliEntryPointId(module, ownerFqcn, method.getNameAsString());
@@ -365,6 +375,62 @@ public class JavaCodeExtractor implements CodeExtractor {
             }
         }
         return paths;
+    }
+
+    private static Map<String, Set<String>> extractMappingConditions(NodeWithAnnotations<?> node) {
+        Map<String, Set<String>> conditions = new LinkedHashMap<>();
+        for (AnnotationExpr ann : node.getAnnotations()) {
+            String simpleName = simpleAnnotationName(ann);
+            if (!"RequestMapping".equals(simpleName)
+                    && !MAPPING_HTTP_METHODS.containsKey(simpleName)) {
+                continue;
+            }
+            if (ann instanceof NormalAnnotationExpr normal) {
+                for (MemberValuePair pair : normal.getPairs()) {
+                    String key = pair.getNameAsString();
+                    if (MAPPING_CONDITION_KEYS.contains(key)) {
+                        Set<String> values =
+                                conditions.computeIfAbsent(key, ignored -> new TreeSet<>());
+                        collectConditionValues(pair.getValue(), values);
+                    }
+                }
+            }
+        }
+        return conditions;
+    }
+
+    private static List<String> combineMappingConditions(
+            Map<String, Set<String>> classConditions, Map<String, Set<String>> methodConditions) {
+        if (classConditions.isEmpty() && methodConditions.isEmpty()) {
+            return List.of();
+        }
+        List<String> combined = new ArrayList<>();
+        for (String key : MAPPING_CONDITION_KEYS) {
+            Set<String> merged = new TreeSet<>(classConditions.getOrDefault(key, Set.of()));
+            merged.addAll(methodConditions.getOrDefault(key, Set.of()));
+            if (!merged.isEmpty()) {
+                combined.add(key + "=" + String.join(",", merged));
+            }
+        }
+        return List.copyOf(combined);
+    }
+
+    private static void collectConditionValues(Expression expr, Set<String> out) {
+        if (expr instanceof StringLiteralExpr literal) {
+            String trimmed = literal.asString().trim();
+            if (!trimmed.isEmpty()) {
+                out.add(trimmed);
+            }
+        } else if (expr instanceof ArrayInitializerExpr array) {
+            for (Expression element : array.getValues()) {
+                collectConditionValues(element, out);
+            }
+        } else {
+            String raw = expr.toString().replaceAll("\\s+", " ").trim();
+            if (!raw.isEmpty()) {
+                out.add(raw);
+            }
+        }
     }
 
     private static List<String> composePaths(

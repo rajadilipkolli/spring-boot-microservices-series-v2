@@ -188,4 +188,88 @@ class CandidateBuilderTest {
         assertThat(top.hardEvidence()).anyMatch(m -> m.type() == MismatchType.ENDPOINT_DRIFT);
         assertThat(top.numberedDocLines()).contains("   5: Call `/catalog-service/api/catalog`.");
     }
+
+    @Test
+    void shouldScopeDefaultDriftToKeyAssociatedLineAndIgnoreUnrelatedOccurrences() {
+        SelfHealingProperties props = new SelfHealingProperties();
+        CandidateBuilder builder = new CandidateBuilder(props, markdownParser);
+
+        String mdWithoutValueForKey =
+                """
+                # Service
+
+                ## Config
+
+                Configure `catalog.page-size` for pagination.
+                Supports up to 20 concurrent requests in gateway.
+                """;
+        MarkdownSection sectionNoVal =
+                markdownParser.parse("catalog-service/README.md", mdWithoutValueForKey).get(1);
+
+        String mdWithKeyValueAndUnrelatedNewVal =
+                """
+                # Service
+
+                ## Config
+
+                | Property | Default |
+                | :--- | :--- |
+                | `catalog.page-size` | `20` |
+                Max batch limit is 50 items.
+                """;
+        MarkdownSection sectionWithVal =
+                markdownParser
+                        .parse("catalog-service/README.md", mdWithKeyValueAndUnrelatedNewVal)
+                        .get(1);
+
+        ConfigPropertyEntry baseCfg =
+                new ConfigPropertyEntry(
+                        "config:key:catalog-service:catalog.pagesize",
+                        "catalog-service",
+                        "catalog.pagesize",
+                        "catalog.page-size",
+                        "int",
+                        "20",
+                        List.of(),
+                        List.of(),
+                        new LineSpan(2, 2));
+        ConfigPropertyEntry headCfg =
+                new ConfigPropertyEntry(
+                        "config:key:catalog-service:catalog.pagesize",
+                        "catalog-service",
+                        "catalog.pagesize",
+                        "catalog.page-size",
+                        "int",
+                        "50",
+                        List.of(),
+                        List.of(),
+                        new LineSpan(2, 2));
+        ArtifactChange configChange =
+                new ArtifactChange(
+                        headCfg.id(),
+                        null,
+                        ChangeType.CONFIGURATION,
+                        ChangeKind.MODIFIED,
+                        "catalog-service",
+                        "application.yml",
+                        "application.yml",
+                        "page-size: 20",
+                        "page-size: 50",
+                        false,
+                        null,
+                        null,
+                        baseCfg,
+                        headCfg);
+
+        assertThat(builder.collectDeterministicMismatches(configChange, sectionNoVal)).isEmpty();
+
+        var mismatches = builder.collectDeterministicMismatches(configChange, sectionWithVal);
+        assertThat(mismatches)
+                .hasSize(1)
+                .first()
+                .satisfies(m -> {
+                    assertThat(m.type()).isEqualTo(MismatchType.DEFAULT_DRIFT);
+                    assertThat(m.docLine()).isEqualTo(7);
+                });
+    }
 }

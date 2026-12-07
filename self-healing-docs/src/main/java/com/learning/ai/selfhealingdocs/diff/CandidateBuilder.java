@@ -8,6 +8,7 @@ import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.markdown.MarkdownParser;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact;
+import com.learning.ai.selfhealingdocs.model.CodeArtifact.ArtifactKind;
 import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
 import com.learning.ai.selfhealingdocs.model.DeterministicMismatch;
 import com.learning.ai.selfhealingdocs.model.DeterministicMismatch.MismatchType;
@@ -26,6 +27,8 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 /**
@@ -151,7 +154,6 @@ public class CandidateBuilder {
     List<DeterministicMismatch> collectDeterministicMismatches(
             ArtifactChange change, MarkdownSection section) {
         List<DeterministicMismatch> mismatches = new ArrayList<>();
-        String content = section.rawContent() == null ? "" : section.rawContent();
 
         if (change.baseArtifact() != null) {
             CodeArtifact base = change.baseArtifact();
@@ -162,7 +164,9 @@ public class CandidateBuilder {
                 for (MarkdownReference ref : section.references()) {
                     if (ref.type() == ReferenceType.CODE_SYMBOL
                             && (ref.target().equals(base.name())
-                                    || ref.target().equals(base.signature()))) {
+                                    || ref.target().equals(base.signature())
+                                    || (base.kind() == ArtifactKind.METHOD
+                                            && ref.target().endsWith("#" + base.name())))) {
                         mismatches.add(
                                 new DeterministicMismatch(
                                         MismatchType.REMOVED_SYMBOL,
@@ -222,30 +226,68 @@ public class CandidateBuilder {
             ConfigPropertyEntry headCfg = change.headConfig();
             String oldDefault = baseCfg.resolvedDefault();
             String newDefault = headCfg.resolvedDefault();
-            if (oldDefault != null
-                    && newDefault != null
-                    && !oldDefault.equals(newDefault)
-                    && content.contains(oldDefault)
-                    && !content.contains(newDefault)) {
-                int line = findLineContaining(section, oldDefault);
-                mismatches.add(
-                        new DeterministicMismatch(
-                                MismatchType.DEFAULT_DRIFT,
-                                change.artifactId(),
-                                section.id(),
-                                line,
-                                "Config default for '"
-                                        + headCfg.rawKey()
-                                        + "' changed from '"
-                                        + oldDefault
-                                        + "' to '"
-                                        + newDefault
-                                        + "'",
-                                newDefault,
-                                oldDefault));
+            if (oldDefault != null && newDefault != null && !oldDefault.equals(newDefault)) {
+                findKeyAssociatedDefaultDriftLine(section, headCfg, oldDefault, newDefault)
+                        .ifPresent(line ->
+                                mismatches.add(
+                                        new DeterministicMismatch(
+                                                MismatchType.DEFAULT_DRIFT,
+                                                change.artifactId(),
+                                                section.id(),
+                                                line,
+                                                "Config default for '"
+                                                        + headCfg.rawKey()
+                                                        + "' changed from '"
+                                                        + oldDefault
+                                                        + "' to '"
+                                                        + newDefault
+                                                        + "'",
+                                                newDefault,
+                                                oldDefault)));
             }
         }
         return mismatches;
+    }
+
+    private static Optional<Integer> findKeyAssociatedDefaultDriftLine(
+            MarkdownSection section,
+            ConfigPropertyEntry config,
+            String oldDefault,
+            String newDefault) {
+        String rawContent = section.rawContent();
+        if (rawContent == null || rawContent.isEmpty()) {
+            return Optional.empty();
+        }
+        String[] lines = rawContent.split("\\R", -1);
+        List<Integer> keyLines = new ArrayList<>();
+        for (MarkdownReference ref : section.references()) {
+            if (ref.type() == ReferenceType.CONFIG_KEY
+                    && StableIdFactory.canonicalizeConfigKey(ref.target())
+                            .equals(config.canonicalKey())) {
+                keyLines.add(ref.lineNumber());
+            }
+        }
+        if (keyLines.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Pattern oldValPattern = valueTokenPattern(oldDefault);
+        Pattern newValPattern = valueTokenPattern(newDefault);
+        for (int lineNumber : keyLines) {
+            int idx = lineNumber - section.ownSpan().startLine();
+            if (idx < 0 || idx >= lines.length) {
+                continue;
+            }
+            String lineText = lines[idx];
+            if (oldValPattern.matcher(lineText).find() && !newValPattern.matcher(lineText).find()) {
+                return Optional.of(lineNumber);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Pattern valueTokenPattern(String value) {
+        return Pattern.compile("(?<![A-Za-z0-9_.-])" + Pattern.quote(value) + "(?![A-Za-z0-9_.-])");
     }
 
     private static double scoreCandidate(
@@ -278,16 +320,6 @@ public class CandidateBuilder {
         }
         return !modulePrefix.isEmpty()
                 && StableIdFactory.normalizePath(modulePrefix + normArt).equals(normDoc);
-    }
-
-    private static int findLineContaining(MarkdownSection section, String needle) {
-        String[] lines = section.rawContent().split("\\R", -1);
-        for (int i = 0; i < lines.length; i++) {
-            if (lines[i].contains(needle)) {
-                return section.ownSpan().startLine() + i;
-            }
-        }
-        return section.ownSpan().startLine();
     }
 
     static String formatNumberedLines(String rawContent, int startLine) {

@@ -43,7 +43,7 @@ public class MarkdownParser {
             Pattern.compile("\\b([a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*){1,})\\b");
     private static final Pattern CODE_SYMBOL_PATTERN =
             Pattern.compile(
-                    "\\b(?:com|org|io)\\.[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+\\b|\\b[A-Z][A-Za-z0-9]+(?:Controller|Service|Properties|Configuration|Repository|Runner|Client|Handler|Filter)\\b");
+                    "\\b(?:com|org|io)\\.[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+\\b|\\b[A-Z][A-Za-z0-9_]+#[a-z][A-Za-z0-9_]*\\b|\\b[A-Z][A-Za-z0-9]+(?:Controller|Service|Properties|Configuration|Repository|Runner|Client|Handler|Filter)\\b");
     private static final Pattern FILE_PATH_PATTERN =
             Pattern.compile(
                     "(?<![A-Za-z0-9_])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\\.(?:java|yml|yaml|properties|xml|md|sh|ps1)|(?:[A-Za-z0-9_.-]+/)*(?:pom\\.xml|Dockerfile|action\\.yml))");

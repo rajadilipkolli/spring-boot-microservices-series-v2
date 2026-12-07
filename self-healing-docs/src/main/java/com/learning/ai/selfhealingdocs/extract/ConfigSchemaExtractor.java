@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -456,7 +457,7 @@ public class ConfigSchemaExtractor {
         if (rawValue != null) {
             Matcher matcher = VALUE_PLACEHOLDER_PATTERN.matcher(rawValue);
             if (matcher.find()) {
-                String placeholderDefault = matcher.group(2);
+                String placeholderDefault = substitutePlaceholderDefaults(rawValue, matcher);
                 recordSource(
                         entries,
                         module,
@@ -467,6 +468,23 @@ public class ConfigSchemaExtractor {
                                 SourceKind.ENV_PLACEHOLDER, filePath, placeholderDefault, 3, span));
             }
         }
+    }
+
+    private static String substitutePlaceholderDefaults(String rawValue, Matcher matcher) {
+        matcher.reset();
+        StringBuilder resolved = new StringBuilder();
+        boolean anyDefault = false;
+        while (matcher.find()) {
+            String defaultVal = matcher.group(2);
+            if (defaultVal != null) {
+                anyDefault = true;
+                matcher.appendReplacement(resolved, Matcher.quoteReplacement(defaultVal));
+            } else {
+                matcher.appendReplacement(resolved, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(resolved);
+        return anyDefault ? resolved.toString() : null;
     }
 
     private void recordSource(
@@ -500,6 +518,45 @@ public class ConfigSchemaExtractor {
         entry.sources.add(source);
     }
 
+    public static Map<String, ConfigPropertyEntry> mergeById(
+            Collection<ConfigPropertyEntry> entries) {
+        Map<String, MutableEntry> merged = new LinkedHashMap<>();
+        for (ConfigPropertyEntry entry : entries) {
+            if (entry == null || entry.sources().isEmpty()) {
+                continue;
+            }
+            String mapKey = entry.module() + "::" + entry.canonicalKey();
+            MutableEntry target =
+                    merged.computeIfAbsent(
+                            mapKey,
+                            ignored ->
+                                    new MutableEntry(
+                                            entry.module(), entry.canonicalKey(), entry.rawKey()));
+            if (entry.type() != null && !entry.type().isBlank() && "String".equals(target.type)) {
+                target.type = entry.type();
+            }
+            if (entry.consumers() != null) {
+                target.consumers.addAll(entry.consumers());
+            }
+            for (ConfigValueSource source : entry.sources()) {
+                if (source.kind() == SourceKind.CODE_INITIALIZER
+                        || source.kind() == SourceKind.VALUE_ANNOTATION) {
+                    target.primarySpan = source.span();
+                    target.rawKey = entry.rawKey();
+                } else if (target.sources.isEmpty()) {
+                    target.primarySpan = source.span();
+                }
+                target.sources.add(source);
+            }
+        }
+        Map<String, ConfigPropertyEntry> byId = new LinkedHashMap<>();
+        for (MutableEntry entry : merged.values()) {
+            ConfigPropertyEntry frozen = freezeEntry(entry);
+            byId.put(frozen.id(), frozen);
+        }
+        return byId;
+    }
+
     /**
      * Resolves defaults in strict precedence order: initializer/inline-default (1) -> application
      * override (2) -> environment-placeholder (3).
@@ -507,7 +564,11 @@ public class ConfigSchemaExtractor {
     private static ConfigPropertyEntry freezeEntry(MutableEntry entry) {
         List<ConfigValueSource> orderedSources =
                 entry.sources.stream()
-                        .sorted(Comparator.comparingInt(ConfigValueSource::precedence))
+                        .sorted(
+                                Comparator.comparingInt(ConfigValueSource::precedence)
+                                        .thenComparing(
+                                                ConfigValueSource::filePath,
+                                                Comparator.nullsFirst(String::compareTo)))
                         .toList();
 
         String resolved = null;

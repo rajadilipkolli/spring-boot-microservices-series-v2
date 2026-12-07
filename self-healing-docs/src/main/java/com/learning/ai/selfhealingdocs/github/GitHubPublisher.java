@@ -24,7 +24,9 @@ import java.util.Map;
 import java.util.function.UnaryOperator;
 import org.kohsuke.github.GHCommit;
 import org.kohsuke.github.GHIssueComment;
+import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GHPullRequest;
+import org.kohsuke.github.GHPullRequestQueryBuilder;
 import org.kohsuke.github.GHRef;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHTree;
@@ -62,6 +64,20 @@ public class GitHubPublisher {
                 throws IOException;
     }
 
+    public static final class GitHubPublishException extends IOException {
+
+        private final String correctionPrUrl;
+
+        public GitHubPublishException(String correctionPrUrl, Throwable cause) {
+            super(cause != null ? cause.getMessage() : "GitHub publishing failed", cause);
+            this.correctionPrUrl = correctionPrUrl == null ? "" : correctionPrUrl;
+        }
+
+        public String correctionPrUrl() {
+            return correctionPrUrl;
+        }
+    }
+
     public record PublishResult(
             boolean skippedByGuard,
             boolean forkSummaryOnly,
@@ -85,7 +101,7 @@ public class GitHubPublisher {
                 System::getenv);
     }
 
-    GitHubPublisher(
+    public GitHubPublisher(
             SelfHealingProperties properties,
             JsonMapper jsonMapper,
             GitHubClientFactory clientFactory,
@@ -153,10 +169,14 @@ public class GitHubPublisher {
 
         boolean commentUpdated = false;
         if (!humanReviews.isEmpty() || !correctionPrUrl.isBlank()) {
-            String commentBody =
-                    buildMarkerComment(summaryCommentBody, humanReviews, correctionPrUrl);
-            upsertMarkerComment(originalPr, commentBody);
-            commentUpdated = true;
+            try {
+                String commentBody =
+                        buildMarkerComment(summaryCommentBody, humanReviews, correctionPrUrl);
+                upsertMarkerComment(originalPr, commentBody);
+                commentUpdated = true;
+            } catch (IOException | RuntimeException e) {
+                throw new GitHubPublishException(correctionPrUrl, e);
+            }
         }
 
         return new PublishResult(false, false, correctionPrUrl, commentUpdated, null);
@@ -212,8 +232,11 @@ public class GitHubPublisher {
                         + " update stale documentation for PR #"
                         + context.prNumber();
         String prBody = buildCorrectionPrBody(context, autoFixes);
+        GHPullRequest existingPr = findOpenCorrectionPr(repo, branchName, context.headRef());
         GHPullRequest correctionPr =
-                repo.createPullRequest(prTitle, branchName, context.headRef(), prBody);
+                existingPr != null
+                        ? existingPr
+                        : repo.createPullRequest(prTitle, branchName, context.headRef(), prBody);
 
         if (properties.isAutoMerge()) {
             try {
@@ -227,6 +250,27 @@ public class GitHubPublisher {
             }
         }
         return correctionPr.getHtmlUrl() != null ? correctionPr.getHtmlUrl().toString() : "";
+    }
+
+    private static GHPullRequest findOpenCorrectionPr(
+            GHRepository repo, String branchName, String baseRef) throws IOException {
+        GHPullRequestQueryBuilder query = repo.queryPullRequests();
+        if (query == null) {
+            return null;
+        }
+        String owner = repo.getOwnerName();
+        String headFilter =
+                owner != null && !owner.isBlank() ? owner + ":" + branchName : branchName;
+        var results = query.state(GHIssueState.OPEN).head(headFilter).base(baseRef).list();
+        if (results == null) {
+            return null;
+        }
+        for (GHPullRequest pr : results) {
+            if (pr != null) {
+                return pr;
+            }
+        }
+        return null;
     }
 
     private static GHRef findRef(GHRepository repo, String refSuffix) {

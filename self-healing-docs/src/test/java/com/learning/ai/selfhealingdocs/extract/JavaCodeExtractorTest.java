@@ -141,4 +141,53 @@ class JavaCodeExtractorTest {
 
         assertThat(result.diagnostics()).isNotEmpty();
     }
+
+    @Test
+    void shouldAssignDistinctEndpointIdsForSameMethodAndPathWithDifferentMappingConditions() {
+        String source =
+                """
+                package com.example.demo;
+
+                import org.springframework.http.MediaType;
+                import org.springframework.web.bind.annotation.GetMapping;
+                import org.springframework.web.bind.annotation.PostMapping;
+                import org.springframework.web.bind.annotation.RequestMapping;
+                import org.springframework.web.bind.annotation.RestController;
+
+                @RestController
+                @RequestMapping("/api/items")
+                public class ItemController {
+                    @GetMapping
+                    public String listPlain() { return "plain"; }
+
+                    @GetMapping(params = "detailed=true")
+                    public String listDetailed() { return "detailed"; }
+
+                    @GetMapping(headers = "X-Api-Version=2")
+                    public String listV2Header() { return "v2"; }
+
+                    @GetMapping(produces = MediaType.APPLICATION_XML_VALUE)
+                    public String listXml() { return "<items/>"; }
+
+                    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = "application/json")
+                    public String createJson() { return "json"; }
+
+                    @PostMapping(consumes = "application/xml", produces = "application/xml")
+                    public String createXml() { return "xml"; }
+                }
+                """;
+
+        var result =
+                extractor.extractFile(
+                        "item-service",
+                        "item-service/src/main/java/com/example/demo/ItemController.java",
+                        source);
+
+        var endpoints =
+                result.artifacts().stream().filter(a -> a.kind() == ArtifactKind.ENDPOINT).toList();
+
+        assertThat(endpoints).hasSize(6);
+        assertThat(endpoints.stream().map(CodeArtifact::id).distinct()).hasSize(6);
+        assertThat(endpoints.getFirst().id()).isEqualTo("api:endpoint:item-service:GET:/api/items");
+    }
 }

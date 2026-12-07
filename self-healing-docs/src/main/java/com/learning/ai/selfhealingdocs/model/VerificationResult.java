@@ -27,6 +27,6 @@ public record VerificationResult(
     public record StalenessVerdict(
             @NotNull Boolean stale,
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double confidence,
-            List<@Valid LocatedMismatch> locatedMismatches,
+            List<@NotNull @Valid LocatedMismatch> locatedMismatches,
             @NotBlank String explanation) {}
 }

@@ -10,7 +10,7 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 public record CorrectionProposal(
-        @NotEmpty List<@Valid TextEdit> edits,
+        @NotEmpty List<@NotNull @Valid TextEdit> edits,
         @NotBlank String summary,
         boolean removalWithoutReplacement,
         boolean semanticOrUnitsMismatch) {

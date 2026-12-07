@@ -3,12 +3,15 @@
 ***/
 package com.learning.ai.selfhealingdocs.evaluation;
 
+import com.learning.ai.selfhealingdocs.model.MarkdownSection;
+import com.learning.ai.selfhealingdocs.model.VerificationResult;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Computes section-level and auto-fix quality metrics and writes {@code target/accuracy-report.md}.
@@ -158,5 +161,27 @@ public final class AccuracyMetricsCalculator {
                             o.notes()));
         }
         Files.writeString(reportPath, sb.toString(), StandardCharsets.UTF_8);
+    }
+
+    public static List<VerificationResult> filterMatchingVerifications(
+            List<VerificationResult> verifications,
+            Map<String, MarkdownSection> sectionsById,
+            GoldenCase gc) {
+        return verifications.stream()
+                .filter(v -> matchesTargetSection(sectionsById.get(v.sectionId()), gc))
+                .toList();
+    }
+
+    public static boolean matchesTargetSection(MarkdownSection section, GoldenCase gc) {
+        if (section == null || gc.targetDocPath() == null || gc.expectedSectionHeading() == null) {
+            return false;
+        }
+        String sectionPath = section.filePath().replace('\\', '/');
+        String expectedPath = gc.targetDocPath().replace('\\', '/');
+        if (!sectionPath.equals(expectedPath)) {
+            return false;
+        }
+        return gc.expectedSectionHeading().equals(section.headingText())
+                || gc.expectedSectionHeading().equals(section.headingPath());
     }
 }

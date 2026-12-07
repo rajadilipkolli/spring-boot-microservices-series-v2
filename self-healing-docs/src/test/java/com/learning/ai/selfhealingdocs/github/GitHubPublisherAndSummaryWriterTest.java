@@ -40,13 +40,17 @@ import org.junit.jupiter.api.io.TempDir;
 import org.kohsuke.github.GHCommit;
 import org.kohsuke.github.GHCommitBuilder;
 import org.kohsuke.github.GHIssueComment;
+import org.kohsuke.github.GHIssueState;
 import org.kohsuke.github.GHPullRequest;
+import org.kohsuke.github.GHPullRequestQueryBuilder;
+import org.kohsuke.github.GHRef;
 import org.kohsuke.github.GHRepository;
 import org.kohsuke.github.GHTree;
 import org.kohsuke.github.GHTreeBuilder;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.PagedIterable;
 import org.kohsuke.github.PagedIterator;
+import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitHubPublisherAndSummaryWriterTest {
@@ -190,6 +194,118 @@ class GitHubPublisherAndSummaryWriterTest {
         verify(autoMerge).enableAutoMerge("tok", "PR_node_123", MergeMethod.SQUASH);
         verify(existingComment).update(anyString());
         verify(originalPr, never()).comment(anyString());
+    }
+
+    @Test
+    void shouldReuseExistingOpenCorrectionPrAndRunAutoMergeWithoutCreatingDuplicate()
+            throws Exception {
+        SelfHealingProperties props = new SelfHealingProperties();
+        props.setAutoMerge(true);
+        props.setMergeMethod(MergeMethod.SQUASH);
+
+        GitHub github = mock(GitHub.class);
+        GHRepository repo = mock(GHRepository.class);
+        GHPullRequest originalPr = mock(GHPullRequest.class);
+        GHPullRequest existingCorrectionPr = mock(GHPullRequest.class);
+        GHCommit headCommit = mock(GHCommit.class);
+        GHTree baseTree = mock(GHTree.class);
+        GHTreeBuilder treeBuilder = mock(GHTreeBuilder.class);
+        GHTree newTree = mock(GHTree.class);
+        GHCommitBuilder commitBuilder = mock(GHCommitBuilder.class);
+        GHCommit createdCommit = mock(GHCommit.class);
+        GHRef existingRef = mock(GHRef.class);
+        GHPullRequestQueryBuilder queryBuilder = mock(GHPullRequestQueryBuilder.class);
+
+        when(github.getRepository("owner/repo")).thenReturn(repo);
+        when(repo.getOwnerName()).thenReturn("owner");
+        when(repo.getPullRequest(99)).thenReturn(originalPr);
+        when(originalPr.getTitle()).thenReturn("feat: update catalog API");
+        when(repo.getCommit("abcdef1234567")).thenReturn(headCommit);
+        when(headCommit.getTree()).thenReturn(baseTree);
+        when(baseTree.getSha()).thenReturn("base-tree-sha");
+        when(repo.createTree()).thenReturn(treeBuilder);
+        when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
+        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.create()).thenReturn(newTree);
+        when(newTree.getSha()).thenReturn("new-tree-sha");
+        when(repo.createCommit()).thenReturn(commitBuilder);
+        when(commitBuilder.message(anyString())).thenReturn(commitBuilder);
+        when(commitBuilder.tree("new-tree-sha")).thenReturn(commitBuilder);
+        when(commitBuilder.parent("abcdef1234567")).thenReturn(commitBuilder);
+        when(commitBuilder.create()).thenReturn(createdCommit);
+        when(createdCommit.getSHA1()).thenReturn("commit-sha-2");
+        when(repo.getRef("heads/self-healing-docs/fix-pr-99-abcdef1")).thenReturn(existingRef);
+
+        when(repo.queryPullRequests()).thenReturn(queryBuilder);
+        when(queryBuilder.state(GHIssueState.OPEN)).thenReturn(queryBuilder);
+        when(queryBuilder.head("owner:self-healing-docs/fix-pr-99-abcdef1"))
+                .thenReturn(queryBuilder);
+        when(queryBuilder.base("feat/catalog")).thenReturn(queryBuilder);
+        @SuppressWarnings("unchecked")
+        PagedIterable<GHPullRequest> prList = mock(PagedIterable.class);
+        @SuppressWarnings("unchecked")
+        PagedIterator<GHPullRequest> prIterator = mock(PagedIterator.class);
+        when(queryBuilder.list()).thenReturn(prList);
+        when(prList.iterator()).thenReturn(prIterator);
+        when(prIterator.hasNext()).thenReturn(true, false);
+        when(prIterator.next()).thenReturn(existingCorrectionPr);
+        when(existingCorrectionPr.getNodeId()).thenReturn("PR_existing_100");
+        when(existingCorrectionPr.getHtmlUrl())
+                .thenReturn(URI.create("https://github.com/owner/repo/pull/100").toURL());
+
+        @SuppressWarnings("unchecked")
+        PagedIterable<GHIssueComment> comments = mock(PagedIterable.class);
+        @SuppressWarnings("unchecked")
+        PagedIterator<GHIssueComment> commentIterator = mock(PagedIterator.class);
+        when(originalPr.listComments()).thenReturn(comments);
+        when(comments.iterator()).thenReturn(commentIterator);
+        when(commentIterator.hasNext()).thenReturn(false);
+
+        AutoMergeClient autoMerge = mock(AutoMergeClient.class);
+        Map<String, String> env =
+                Map.of(
+                        "GITHUB_TOKEN", "tok",
+                        "GITHUB_REPOSITORY", "owner/repo");
+        GitHubPublisher publisher =
+                new GitHubPublisher(props, jsonMapper, t -> github, autoMerge, env::get);
+
+        GitEventContext ctx =
+                new GitEventContext(
+                        "0000000",
+                        "abcdef1234567",
+                        99,
+                        false,
+                        false,
+                        "alice",
+                        "feat/catalog",
+                        "main",
+                        "owner/repo",
+                        "owner/repo");
+        List<RepairDecision> decisions =
+                List.of(
+                        new RepairDecision(
+                                "c1",
+                                "sec-1",
+                                "catalog-service/README.md",
+                                DecisionOutcome.AUTO_FIX,
+                                0.92,
+                                true,
+                                0.1,
+                                List.of(),
+                                "Updated endpoint path",
+                                "patched",
+                                "# updated readme",
+                                ""));
+
+        PublishResult result = publisher.publish(ctx, decisions, "Summary body");
+
+        assertThat(result.correctionPrUrl()).isEqualTo("https://github.com/owner/repo/pull/100");
+        assertThat(result.commentUpdated()).isTrue();
+        verify(existingRef).updateTo("commit-sha-2", true);
+        verify(repo, never()).createPullRequest(anyString(), anyString(), anyString(), anyString());
+        verify(autoMerge).enableAutoMerge("tok", "PR_existing_100", MergeMethod.SQUASH);
+        verify(originalPr)
+                .comment(ArgumentMatchers.contains("https://github.com/owner/repo/pull/100"));
     }
 
     @Test

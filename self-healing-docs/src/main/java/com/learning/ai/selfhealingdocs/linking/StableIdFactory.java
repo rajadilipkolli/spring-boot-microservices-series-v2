@@ -10,6 +10,7 @@ import java.text.Normalizer;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * Generates line-number-independent stable identifiers for code artifacts, configuration keys,
@@ -38,16 +39,34 @@ public final class StableIdFactory {
     }
 
     public static String endpointId(String module, String httpMethod, String normalizedPath) {
+        return endpointId(module, httpMethod, normalizedPath, List.of());
+    }
+
+    public static String endpointId(
+            String module,
+            String httpMethod,
+            String normalizedPath,
+            List<String> mappingConditions) {
         String method =
                 httpMethod == null || httpMethod.isBlank()
                         ? "ANY"
                         : httpMethod.trim().toUpperCase(Locale.ROOT);
-        return "api:endpoint:"
-                + normalizeModule(module)
-                + ":"
-                + method
-                + ":"
-                + normalizePath(normalizedPath);
+        String baseId =
+                "api:endpoint:"
+                        + normalizeModule(module)
+                        + ":"
+                        + method
+                        + ":"
+                        + normalizePath(normalizedPath);
+        if (mappingConditions == null || mappingConditions.isEmpty()) {
+            return baseId;
+        }
+        String conditionSuffix =
+                mappingConditions.stream()
+                        .filter(c -> c != null && !c.isBlank())
+                        .map(String::trim)
+                        .collect(Collectors.joining(";"));
+        return conditionSuffix.isEmpty() ? baseId : baseId + "[" + conditionSuffix + "]";
     }
 
     public static String cliEntryPointId(String module, String fqcn, String methodName) {
