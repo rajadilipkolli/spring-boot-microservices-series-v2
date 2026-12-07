@@ -191,8 +191,7 @@ public class PipelineService {
 
         Set<String> linkedPaths = collectLinkedPaths(mapping);
         GitDiffSnapshot diffSnapshot = gitDiffService.captureDiff(repoRoot, linkedPaths);
-        List<ArtifactChange> changes =
-                changeDetectionService.detectChanges(diffSnapshot, mapping.configProperties());
+        List<ArtifactChange> changes = changeDetectionService.detectChanges(diffSnapshot);
         MappingDocument enrichedMapping =
                 enrichWithBaseLinks(repoRoot, mapping, diffSnapshot, changes);
         CandidateRankingResult ranking =

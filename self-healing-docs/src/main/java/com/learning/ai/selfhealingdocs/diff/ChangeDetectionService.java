@@ -6,13 +6,11 @@ package com.learning.ai.selfhealingdocs.diff;
 import com.learning.ai.selfhealingdocs.extract.CodeExtractor;
 import com.learning.ai.selfhealingdocs.extract.ConfigSchemaExtractor;
 import com.learning.ai.selfhealingdocs.extract.RepoScanner;
-import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact.ArtifactKind;
 import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
-import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry.ConfigValueSource;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangeKind;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangedFile;
@@ -22,11 +20,10 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.stereotype.Service;
 
 /**
@@ -46,74 +43,156 @@ public class ChangeDetectionService {
     }
 
     public List<ArtifactChange> detectChanges(GitDiffSnapshot snapshot) {
-        return detectChanges(snapshot, List.of());
-    }
-
-    public List<ArtifactChange> detectChanges(
-            GitDiffSnapshot snapshot, List<ConfigPropertyEntry> headRepoProperties) {
         List<ArtifactChange> changes = new ArrayList<>();
-        List<ChangedFile> eligibleConfigFiles = new ArrayList<>();
-        List<List<ConfigPropertyEntry>> perFileBaseProps = new ArrayList<>();
-        List<List<ConfigPropertyEntry>> perFileHeadProps = new ArrayList<>();
-        Set<String> changedPaths = new LinkedHashSet<>();
+        Map<String, ConfigContributions> touched = new LinkedHashMap<>();
+        Map<String, List<ConfigPropertyEntry>> baseInputs = new TreeMap<>();
+        Map<String, List<ConfigPropertyEntry>> headInputs = new TreeMap<>();
 
         for (ChangedFile file : snapshot.changedFiles()) {
-            if (file.oldPath() != null) {
-                changedPaths.add(normalizePath(file.oldPath()));
-            }
-            if (file.newPath() != null) {
-                changedPaths.add(normalizePath(file.newPath()));
-            }
-            boolean baseJava = isAnalyzableJavaPath(file.oldPath());
-            boolean headJava = isAnalyzableJavaPath(file.newPath());
-            ChangedFile javaScoped = scopeChangedFile(file, baseJava, headJava);
+            ChangedFile javaScoped =
+                    scopeChangedFile(
+                            file,
+                            isAnalyzableJavaPath(file.oldPath()),
+                            isAnalyzableJavaPath(file.newPath()));
             if (javaScoped != null) {
                 detectJavaChanges(javaScoped, changes);
             }
 
-            boolean baseConfig = isAnalyzableConfigPath(file.oldPath());
-            boolean headConfig = isAnalyzableConfigPath(file.newPath());
-            ChangedFile configScoped = scopeChangedFile(file, baseConfig, headConfig);
-            if (configScoped != null) {
-                eligibleConfigFiles.add(configScoped);
-                perFileBaseProps.add(
-                        extractFileConfigProps(configScoped.oldPath(), configScoped.baseContent()));
-                perFileHeadProps.add(
-                        extractFileConfigProps(configScoped.newPath(), configScoped.headContent()));
+            ChangedFile configScoped =
+                    scopeChangedFile(
+                            file,
+                            isAnalyzableConfigPath(file.oldPath()),
+                            isAnalyzableConfigPath(file.newPath()));
+            if (configScoped == null) {
+                continue;
             }
+
+            boolean unchanged = configScoped.changeKind() == ChangeKind.UNCHANGED;
+            boolean renamedWithinModule =
+                    configScoped.renamed()
+                            && RepoScanner.inferModule(configScoped.oldPath())
+                                    .equals(RepoScanner.inferModule(configScoped.newPath()));
+            addConfigContributions(
+                    configScoped.oldPath(),
+                    configScoped.baseContent(),
+                    baseInputs,
+                    touched,
+                    true,
+                    unchanged,
+                    renamedWithinModule);
+            addConfigContributions(
+                    configScoped.newPath(),
+                    configScoped.headContent(),
+                    headInputs,
+                    touched,
+                    false,
+                    unchanged,
+                    renamedWithinModule);
         }
 
-        if (eligibleConfigFiles.isEmpty()) {
-            return changes;
-        }
-
-        List<ConfigPropertyEntry> unchangedRepoEntries =
-                filterUnchangedRepoEntries(headRepoProperties, changedPaths);
-
-        List<ConfigPropertyEntry> allBaseInputs = new ArrayList<>(unchangedRepoEntries);
-        for (List<ConfigPropertyEntry> baseProps : perFileBaseProps) {
-            allBaseInputs.addAll(baseProps);
-        }
-        List<ConfigPropertyEntry> allHeadInputs = new ArrayList<>(unchangedRepoEntries);
-        for (List<ConfigPropertyEntry> headProps : perFileHeadProps) {
-            allHeadInputs.addAll(headProps);
-        }
-
-        Map<String, ConfigPropertyEntry> mergedBaseById =
-                ConfigSchemaExtractor.mergeById(allBaseInputs);
-        Map<String, ConfigPropertyEntry> mergedHeadById =
-                ConfigSchemaExtractor.mergeById(allHeadInputs);
-
-        for (int i = 0; i < eligibleConfigFiles.size(); i++) {
-            detectConfigChanges(
-                    eligibleConfigFiles.get(i),
-                    perFileBaseProps.get(i),
-                    perFileHeadProps.get(i),
-                    mergedBaseById,
-                    mergedHeadById,
-                    changes);
+        if (!touched.isEmpty()) {
+            snapshot.unchangedConfigBlobs()
+                    .forEach((path, content) -> {
+                        List<ConfigPropertyEntry> entries = extractFileConfigProps(path, content);
+                        baseInputs.put(path, entries);
+                        headInputs.put(path, entries);
+                    });
+            Map<String, ConfigPropertyEntry> mergedBaseById = mergeConfigInputs(baseInputs);
+            Map<String, ConfigPropertyEntry> mergedHeadById = mergeConfigInputs(headInputs);
+            touched.forEach((id, contribution) -> {
+                ArtifactChange change =
+                        contribution.compare(mergedBaseById.get(id), mergedHeadById.get(id));
+                if (change != null) {
+                    changes.add(change);
+                }
+            });
         }
         return changes;
+    }
+
+    private void addConfigContributions(
+            String path,
+            String content,
+            Map<String, List<ConfigPropertyEntry>> inputs,
+            Map<String, ConfigContributions> touched,
+            boolean base,
+            boolean unchanged,
+            boolean renamedWithinModule) {
+        List<ConfigPropertyEntry> entries = extractFileConfigProps(path, content);
+        if (!entries.isEmpty()) {
+            inputs.put(path, entries);
+        }
+        for (ConfigPropertyEntry entry : entries) {
+            ConfigContributions contributions =
+                    touched.computeIfAbsent(entry.id(), ignored -> new ConfigContributions());
+            contributions.unchanged &= unchanged;
+            contributions.renamed |= renamedWithinModule;
+            Map<String, List<String>> excerpts = base ? contributions.base : contributions.head;
+            List<String> snippets = excerpts.computeIfAbsent(path, ignored -> new ArrayList<>());
+            entry.sources().stream()
+                    .map(source -> sliceCode(content, source.span()))
+                    .filter(snippet -> !snippet.isEmpty())
+                    .distinct()
+                    .forEach(snippets::add);
+        }
+    }
+
+    private static Map<String, ConfigPropertyEntry> mergeConfigInputs(
+            Map<String, List<ConfigPropertyEntry>> inputs) {
+        return ConfigSchemaExtractor.mergeById(
+                inputs.values().stream().flatMap(List::stream).toList());
+    }
+
+    private static final class ConfigContributions {
+        private final Map<String, List<String>> base = new LinkedHashMap<>();
+        private final Map<String, List<String>> head = new LinkedHashMap<>();
+        private boolean unchanged = true;
+        private boolean renamed;
+
+        ArtifactChange compare(ConfigPropertyEntry before, ConfigPropertyEntry after) {
+            ChangeKind kind;
+            if (unchanged) {
+                kind = ChangeKind.UNCHANGED;
+            } else if (before == null) {
+                kind = ChangeKind.ADDED;
+            } else if (after == null) {
+                kind = ChangeKind.REMOVED;
+            } else if (Objects.equals(before.resolvedDefault(), after.resolvedDefault())
+                    && Objects.equals(before.type(), after.type())) {
+                if (!renamed) {
+                    return null;
+                }
+                kind = ChangeKind.RENAMED;
+            } else {
+                kind = ChangeKind.MODIFIED;
+            }
+            ConfigPropertyEntry entry = after != null ? after : before;
+            return new ArtifactChange(
+                    entry.id(),
+                    null,
+                    ChangeType.CONFIGURATION,
+                    kind,
+                    entry.module(),
+                    base.keySet().stream().findFirst().orElse(null),
+                    head.keySet().stream().findFirst().orElse(null),
+                    joinExcerpts(base),
+                    joinExcerpts(head),
+                    renamed,
+                    null,
+                    null,
+                    before,
+                    after);
+        }
+
+        private static String joinExcerpts(Map<String, List<String>> excerpts) {
+            return String.join(
+                    "\n\n",
+                    excerpts.entrySet().stream()
+                            .map(entry ->
+                                    (excerpts.size() > 1 ? entry.getKey() + ":\n" : "")
+                                            + String.join("\n", entry.getValue()))
+                            .toList());
+        }
     }
 
     private static ChangedFile scopeChangedFile(
@@ -136,7 +215,7 @@ public class ChangeDetectionService {
         return path != null && !isIgnoredTestOrNonSource(path) && path.endsWith(".java");
     }
 
-    private static boolean isAnalyzableConfigPath(String path) {
+    static boolean isAnalyzableConfigPath(String path) {
         return path != null
                 && !isIgnoredTestOrNonSource(path)
                 && (path.endsWith(".java") || isConfigResource(path));
@@ -148,40 +227,6 @@ public class ChangeDetectionService {
         }
         String module = RepoScanner.inferModule(path);
         return configSchemaExtractor.extractSingleFile(module, path, content).properties();
-    }
-
-    private static List<ConfigPropertyEntry> filterUnchangedRepoEntries(
-            List<ConfigPropertyEntry> headRepoProperties, Set<String> changedPaths) {
-        if (headRepoProperties == null || headRepoProperties.isEmpty()) {
-            return List.of();
-        }
-        List<ConfigPropertyEntry> unchanged = new ArrayList<>();
-        for (ConfigPropertyEntry entry : headRepoProperties) {
-            List<ConfigValueSource> keptSources =
-                    entry.sources().stream()
-                            .filter(s ->
-                                    s.filePath() == null
-                                            || !changedPaths.contains(normalizePath(s.filePath())))
-                            .toList();
-            if (!keptSources.isEmpty()) {
-                unchanged.add(
-                        new ConfigPropertyEntry(
-                                entry.id(),
-                                entry.module(),
-                                entry.canonicalKey(),
-                                entry.rawKey(),
-                                entry.type(),
-                                entry.resolvedDefault(),
-                                keptSources,
-                                entry.consumers(),
-                                entry.span()));
-            }
-        }
-        return unchanged;
-    }
-
-    private static String normalizePath(String path) {
-        return path.replace('\\', '/');
     }
 
     private void detectJavaChanges(ChangedFile file, List<ArtifactChange> changes) {
@@ -233,15 +278,28 @@ public class ChangeDetectionService {
                     .addLast(head);
         }
 
+        // A surviving handler may change conditions while another handler takes its old ID.
+        Map<CodeArtifact, CodeArtifact> handlerMatches = new LinkedHashMap<>();
         for (CodeArtifact base : baseArtifacts) {
-            CodeArtifact matchedHead = pollMatchingHead(base, unmatchedHeadById);
-            boolean inferredRename = false;
+            if (base.kind() == ArtifactKind.ENDPOINT) {
+                CodeArtifact head =
+                        matchEndpointHandler(base, baseArtifacts, headArtifacts, unmatchedHeadById);
+                if (head != null) {
+                    handlerMatches.put(base, head);
+                }
+            }
+        }
 
+        for (CodeArtifact base : baseArtifacts) {
+            CodeArtifact matchedHead = handlerMatches.get(base);
+            boolean endpointIdChanged = matchedHead != null && !base.id().equals(matchedHead.id());
+            if (matchedHead == null) {
+                matchedHead = pollMatchingHead(base, unmatchedHeadById);
+            }
+            boolean inferredRename = false;
             if (matchedHead == null && file.renamed()) {
                 matchedHead = findRenamedMatch(base, unmatchedHeadById);
-                if (matchedHead != null) {
-                    inferredRename = true;
-                }
+                inferredRename = matchedHead != null;
             }
 
             if (matchedHead == null) {
@@ -264,7 +322,8 @@ public class ChangeDetectionService {
                 continue;
             }
 
-            boolean functionallyEqual = isFunctionallyEqual(base, matchedHead);
+            boolean functionallyEqual =
+                    !endpointIdChanged && isFunctionallyEqual(base, matchedHead);
             if (functionallyEqual && !inferredRename && !file.renamed()) {
                 continue;
             }
@@ -312,138 +371,6 @@ public class ChangeDetectionService {
                                 null,
                                 null));
             }
-        }
-    }
-
-    private void detectConfigChanges(
-            ChangedFile file,
-            List<ConfigPropertyEntry> fileBaseProps,
-            List<ConfigPropertyEntry> fileHeadProps,
-            Map<String, ConfigPropertyEntry> mergedBaseById,
-            Map<String, ConfigPropertyEntry> mergedHeadById,
-            List<ArtifactChange> changes) {
-        String oldPath = file.oldPath();
-        String newPath = file.newPath();
-        String oldModule = oldPath != null ? RepoScanner.inferModule(oldPath) : "root";
-        String newModule = newPath != null ? RepoScanner.inferModule(newPath) : oldModule;
-
-        if (file.changeKind() == ChangeKind.UNCHANGED) {
-            for (ConfigPropertyEntry fileProp : fileHeadProps) {
-                ConfigPropertyEntry resolvedProp =
-                        mergedHeadById.getOrDefault(fileProp.id(), fileProp);
-                String excerpt = sliceCode(file.headContent(), fileProp.span());
-                changes.add(
-                        new ArtifactChange(
-                                resolvedProp.id(),
-                                null,
-                                ChangeType.CONFIGURATION,
-                                ChangeKind.UNCHANGED,
-                                resolvedProp.module(),
-                                oldPath,
-                                newPath,
-                                excerpt,
-                                excerpt,
-                                false,
-                                null,
-                                null,
-                                resolvedProp,
-                                resolvedProp));
-            }
-            return;
-        }
-
-        Map<String, ConfigPropertyEntry> fileBaseByKey = new LinkedHashMap<>();
-        for (ConfigPropertyEntry base : fileBaseProps) {
-            fileBaseByKey.put(base.canonicalKey(), base);
-        }
-        Map<String, ConfigPropertyEntry> fileHeadByKey = new LinkedHashMap<>();
-        for (ConfigPropertyEntry head : fileHeadProps) {
-            fileHeadByKey.put(head.canonicalKey(), head);
-        }
-
-        Set<String> touchedKeys = new LinkedHashSet<>(fileBaseByKey.keySet());
-        touchedKeys.addAll(fileHeadByKey.keySet());
-
-        for (String canonicalKey : touchedKeys) {
-            ConfigPropertyEntry fileBase = fileBaseByKey.get(canonicalKey);
-            ConfigPropertyEntry fileHead = fileHeadByKey.get(canonicalKey);
-            String baseId = StableIdFactory.configKeyId(oldModule, canonicalKey);
-            String headId = StableIdFactory.configKeyId(newModule, canonicalKey);
-
-            ConfigPropertyEntry resolvedBase = mergedBaseById.getOrDefault(baseId, fileBase);
-            ConfigPropertyEntry resolvedHead = mergedHeadById.getOrDefault(headId, fileHead);
-
-            String baseExcerpt =
-                    fileBase != null ? sliceCode(file.baseContent(), fileBase.span()) : "";
-            String headExcerpt =
-                    fileHead != null ? sliceCode(file.headContent(), fileHead.span()) : "";
-
-            if (resolvedHead == null) {
-                if (resolvedBase != null) {
-                    changes.add(
-                            new ArtifactChange(
-                                    resolvedBase.id(),
-                                    null,
-                                    ChangeType.CONFIGURATION,
-                                    ChangeKind.REMOVED,
-                                    resolvedBase.module(),
-                                    oldPath,
-                                    newPath,
-                                    baseExcerpt,
-                                    "",
-                                    file.renamed(),
-                                    null,
-                                    null,
-                                    resolvedBase,
-                                    null));
-                }
-                continue;
-            }
-
-            if (resolvedBase == null) {
-                changes.add(
-                        new ArtifactChange(
-                                resolvedHead.id(),
-                                null,
-                                ChangeType.CONFIGURATION,
-                                ChangeKind.ADDED,
-                                resolvedHead.module(),
-                                oldPath,
-                                newPath,
-                                "",
-                                headExcerpt,
-                                false,
-                                null,
-                                null,
-                                null,
-                                resolvedHead));
-                continue;
-            }
-
-            boolean sameDefault =
-                    Objects.equals(resolvedBase.resolvedDefault(), resolvedHead.resolvedDefault());
-            boolean sameType = Objects.equals(resolvedBase.type(), resolvedHead.type());
-            if (sameDefault && sameType && !file.renamed()) {
-                continue;
-            }
-            changes.add(
-                    new ArtifactChange(
-                            resolvedHead.id(),
-                            !resolvedBase.id().equals(resolvedHead.id()) ? resolvedBase.id() : null,
-                            ChangeType.CONFIGURATION,
-                            file.renamed() && sameDefault
-                                    ? ChangeKind.RENAMED
-                                    : ChangeKind.MODIFIED,
-                            resolvedHead.module(),
-                            oldPath,
-                            newPath,
-                            baseExcerpt,
-                            headExcerpt,
-                            file.renamed(),
-                            null,
-                            null,
-                            resolvedBase,
-                            resolvedHead));
         }
     }
 
@@ -512,27 +439,65 @@ public class ChangeDetectionService {
         return chosen;
     }
 
+    private static CodeArtifact matchEndpointHandler(
+            CodeArtifact base,
+            List<CodeArtifact> baseArtifacts,
+            List<CodeArtifact> headArtifacts,
+            Map<String, Deque<CodeArtifact>> unmatchedHeadById) {
+        if (baseArtifacts.stream().filter(candidate -> sameEndpointHandler(base, candidate)).count()
+                != 1) {
+            return null;
+        }
+        List<CodeArtifact> candidates =
+                headArtifacts.stream()
+                        .filter(candidate -> sameEndpointHandler(base, candidate))
+                        .toList();
+        if (candidates.size() != 1) {
+            return null;
+        }
+        return removeMatch(candidates.getFirst(), unmatchedHeadById);
+    }
+
+    private static CodeArtifact removeMatch(
+            CodeArtifact candidate, Map<String, Deque<CodeArtifact>> unmatchedHeadById) {
+        Deque<CodeArtifact> unmatched = unmatchedHeadById.get(candidate.id());
+        if (unmatched == null || !unmatched.remove(candidate)) {
+            return null;
+        }
+        if (unmatched.isEmpty()) {
+            unmatchedHeadById.remove(candidate.id());
+        }
+        return candidate;
+    }
+
+    private static boolean sameEndpointHandler(CodeArtifact base, CodeArtifact candidate) {
+        return candidate.kind() == ArtifactKind.ENDPOINT
+                && base.module().equals(candidate.module())
+                && Objects.equals(
+                        base.metadata().get("ownerFqcn"), candidate.metadata().get("ownerFqcn"))
+                && base.signature().equals(candidate.signature())
+                && base.endpointPaths().equals(candidate.endpointPaths())
+                && base.httpMethods().equals(candidate.httpMethods());
+    }
+
     private static CodeArtifact findRenamedMatch(
             CodeArtifact base, Map<String, Deque<CodeArtifact>> unmatchedHeadById) {
-        Iterator<Map.Entry<String, Deque<CodeArtifact>>> mapIt =
-                unmatchedHeadById.entrySet().iterator();
-        while (mapIt.hasNext()) {
-            Deque<CodeArtifact> group = mapIt.next().getValue();
-            Iterator<CodeArtifact> it = group.iterator();
-            while (it.hasNext()) {
-                CodeArtifact candidate = it.next();
+        CodeArtifact match = null;
+        for (Deque<CodeArtifact> group : unmatchedHeadById.values()) {
+            for (CodeArtifact candidate : group) {
                 if (candidate.kind() == base.kind()
                         && Objects.equals(candidate.name(), base.name())
                         && Objects.equals(candidate.signature(), base.signature())) {
-                    it.remove();
-                    if (group.isEmpty()) {
-                        mapIt.remove();
+                    if (match != null && base.kind() == ArtifactKind.ENDPOINT) {
+                        return null;
                     }
-                    return candidate;
+                    if (match == null) {
+                        match = candidate;
+                    }
                 }
             }
         }
-        return null;
+        return match != null ? removeMatch(match, unmatchedHeadById) : null;
     }
 
     private static String sliceCode(String content, LineSpan span) {

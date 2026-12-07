@@ -4,11 +4,11 @@
 package com.learning.ai.selfhealingdocs.diff;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
+import com.learning.ai.selfhealingdocs.linking.ExactLinker;
 import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.markdown.MarkdownParser;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange;
 import com.learning.ai.selfhealingdocs.model.CodeArtifact;
-import com.learning.ai.selfhealingdocs.model.CodeArtifact.ArtifactKind;
 import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
 import com.learning.ai.selfhealingdocs.model.DeterministicMismatch;
 import com.learning.ai.selfhealingdocs.model.DeterministicMismatch.MismatchType;
@@ -28,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 /**
@@ -163,10 +162,8 @@ public class CandidateBuilder {
             if (change.changeKind() == ChangeKind.REMOVED) {
                 for (MarkdownReference ref : section.references()) {
                     if (ref.type() == ReferenceType.CODE_SYMBOL
-                            && (ref.target().equals(base.name())
-                                    || ref.target().equals(base.signature())
-                                    || (base.kind() == ArtifactKind.METHOD
-                                            && ref.target().endsWith("#" + base.name())))) {
+                            && (ExactLinker.matchesSymbol(base, ref.target())
+                                    || ref.target().equals(base.signature()))) {
                         mismatches.add(
                                 new DeterministicMismatch(
                                         MismatchType.REMOVED_SYMBOL,
@@ -227,7 +224,7 @@ public class CandidateBuilder {
             String oldDefault = baseCfg.resolvedDefault();
             String newDefault = headCfg.resolvedDefault();
             if (oldDefault != null && newDefault != null && !oldDefault.equals(newDefault)) {
-                findKeyAssociatedDefaultDriftLine(section, headCfg, oldDefault, newDefault)
+                findKeyAssociatedDefaultDriftLine(section, headCfg, oldDefault)
                         .ifPresent(line ->
                                 mismatches.add(
                                         new DeterministicMismatch(
@@ -249,45 +246,19 @@ public class CandidateBuilder {
         return mismatches;
     }
 
-    private static Optional<Integer> findKeyAssociatedDefaultDriftLine(
-            MarkdownSection section,
-            ConfigPropertyEntry config,
-            String oldDefault,
-            String newDefault) {
+    private Optional<Integer> findKeyAssociatedDefaultDriftLine(
+            MarkdownSection section, ConfigPropertyEntry config, String oldDefault) {
         String rawContent = section.rawContent();
         if (rawContent == null || rawContent.isEmpty()) {
             return Optional.empty();
         }
-        String[] lines = rawContent.split("\\R", -1);
-        List<Integer> keyLines = new ArrayList<>();
-        for (MarkdownReference ref : section.references()) {
-            if (ref.type() == ReferenceType.CONFIG_KEY
-                    && StableIdFactory.canonicalizeConfigKey(ref.target())
-                            .equals(config.canonicalKey())) {
-                keyLines.add(ref.lineNumber());
-            }
-        }
-        if (keyLines.isEmpty()) {
-            return Optional.empty();
-        }
-
-        Pattern oldValPattern = valueTokenPattern(oldDefault);
-        Pattern newValPattern = valueTokenPattern(newDefault);
-        for (int lineNumber : keyLines) {
-            int idx = lineNumber - section.ownSpan().startLine();
-            if (idx < 0 || idx >= lines.length) {
-                continue;
-            }
-            String lineText = lines[idx];
-            if (oldValPattern.matcher(lineText).find() && !newValPattern.matcher(lineText).find()) {
-                return Optional.of(lineNumber);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static Pattern valueTokenPattern(String value) {
-        return Pattern.compile("(?<![A-Za-z0-9_.-])" + Pattern.quote(value) + "(?![A-Za-z0-9_.-])");
+        return markdownParser
+                .documentedDefaults(rawContent, config.canonicalKey())
+                .entrySet()
+                .stream()
+                .filter(entry -> oldDefault.equals(entry.getValue()))
+                .map(entry -> section.ownSpan().startLine() + entry.getKey())
+                .min(Integer::compareTo);
     }
 
     private static double scoreCandidate(

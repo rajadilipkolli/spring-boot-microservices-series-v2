@@ -6,6 +6,8 @@ package com.learning.ai.selfhealingdocs.diff;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
+import com.learning.ai.selfhealingdocs.extract.JavaCodeExtractor;
+import com.learning.ai.selfhealingdocs.linking.ExactLinker;
 import com.learning.ai.selfhealingdocs.markdown.MarkdownParser;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
@@ -21,6 +23,7 @@ import com.learning.ai.selfhealingdocs.model.GitEventContext;
 import com.learning.ai.selfhealingdocs.model.LineSpan;
 import com.learning.ai.selfhealingdocs.model.MappingDocument;
 import com.learning.ai.selfhealingdocs.model.MarkdownSection;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -263,6 +266,26 @@ class CandidateBuilderTest {
 
         assertThat(builder.collectDeterministicMismatches(configChange, sectionNoVal)).isEmpty();
 
+        String examples =
+                """
+                ## Config
+
+                Set `catalog.page-size=20` for this example.
+
+                | Property | Default | Example |
+                | --- | --- | --- |
+                | `catalog.page-size` | 50 | 20 |
+                | catalog.page-size | 20% | 50 |
+                | catalog.other | 20 | catalog.page-size |
+
+                ```text
+                Default `catalog.page-size` is 20.
+                ```
+                """;
+        MarkdownSection exampleSection =
+                markdownParser.parse("catalog-service/README.md", examples).getFirst();
+        assertThat(builder.collectDeterministicMismatches(configChange, exampleSection)).isEmpty();
+
         var mismatches = builder.collectDeterministicMismatches(configChange, sectionWithVal);
         assertThat(mismatches)
                 .hasSize(1)
@@ -271,5 +294,75 @@ class CandidateBuilderTest {
                     assertThat(m.type()).isEqualTo(MismatchType.DEFAULT_DRIFT);
                     assertThat(m.docLine()).isEqualTo(7);
                 });
+    }
+
+    @Test
+    void shouldLinkQualifiedMethodsAndOnlyReportRemovalsForTheNamedOwner() {
+        JavaCodeExtractor extractor = new JavaCodeExtractor();
+        List<CodeArtifact> artifacts = new ArrayList<>();
+        for (String owner : List.of("OrderService", "PaymentService", "OrderController")) {
+            artifacts.addAll(
+                    extractor
+                            .extractFile(
+                                    "svc",
+                                    "svc/" + owner + ".java",
+                                    """
+                                    package example;
+                                    public class %s {
+                                        %s
+                                        public int find() { return 1; }
+                                    }
+                                    """
+                                            .formatted(
+                                                    owner,
+                                                    owner.endsWith("Controller")
+                                                            ? "@GetMapping(\"/orders\")"
+                                                            : ""))
+                            .artifacts());
+        }
+        MarkdownSection section =
+                markdownParser
+                        .parse(
+                                "svc/README.md",
+                                "# Usage\n\nCall `OrderService#find` or `OrderController#find`.")
+                        .getFirst();
+        CodeArtifact paymentFind =
+                artifacts.stream()
+                        .filter(a ->
+                                a.kind() == ArtifactKind.METHOD
+                                        && a.filePath().contains("PaymentService"))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(new ExactLinker().link(artifacts, List.of(), List.of(section)))
+                .extracting(DocumentLink::artifactId)
+                .containsExactlyInAnyOrderElementsOf(
+                        artifacts.stream()
+                                .filter(a -> !a.filePath().contains("PaymentService"))
+                                .map(CodeArtifact::id)
+                                .toList());
+
+        CandidateBuilder builder =
+                new CandidateBuilder(new SelfHealingProperties(), markdownParser);
+        for (CodeArtifact method :
+                artifacts.stream().filter(a -> "find".equals(a.name())).toList()) {
+            ArtifactChange removal =
+                    new ArtifactChange(
+                            method.id(),
+                            null,
+                            ChangeType.FEATURE,
+                            ChangeKind.REMOVED,
+                            method.module(),
+                            method.filePath(),
+                            null,
+                            "",
+                            "",
+                            false,
+                            method,
+                            null,
+                            null,
+                            null);
+            assertThat(builder.collectDeterministicMismatches(removal, section))
+                    .hasSize(method.equals(paymentFind) ? 0 : 1);
+        }
     }
 }

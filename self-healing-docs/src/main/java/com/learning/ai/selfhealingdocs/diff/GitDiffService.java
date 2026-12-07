@@ -5,6 +5,7 @@ package com.learning.ai.selfhealingdocs.diff;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.ScanMode;
+import com.learning.ai.selfhealingdocs.extract.RepoScanner;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangeKind;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangedFile;
@@ -85,16 +86,19 @@ public class GitDiffService {
 
         try (Git git = openWithSafeDirectory(normalizedRoot)) {
             Repository repository = git.getRepository();
-            GitEventContext context = resolveEventContext(repository);
+            Comparison comparison = resolveComparison(repository);
+            GitEventContext context = comparison.context();
 
             if (context.fullScan()) {
                 return captureFullScan(repository, context, fullScanPaths);
             }
-            return captureTreeDiff(repository, context);
+            return captureTreeDiff(repository, context, comparison.useMergeBase());
         }
     }
 
-    GitEventContext resolveEventContext(Repository repository) throws IOException {
+    private record Comparison(GitEventContext context, boolean useMergeBase) {}
+
+    private Comparison resolveComparison(Repository repository) throws IOException {
         String eventName = envLookup.apply("GITHUB_EVENT_NAME");
         String eventPath = envLookup.apply("GITHUB_EVENT_PATH");
         String actor = envLookup.apply("GITHUB_ACTOR");
@@ -129,10 +133,15 @@ public class GitDiffService {
             }
         }
 
-        if (properties.getBaseSha() != null && !properties.getBaseSha().isBlank()) {
+        boolean eventHead = headSha != null;
+        boolean configuredBase =
+                properties.getBaseSha() != null && !properties.getBaseSha().isBlank();
+        boolean configuredHead =
+                properties.getHeadSha() != null && !properties.getHeadSha().isBlank();
+        if (configuredBase) {
             baseSha = properties.getBaseSha().trim();
         }
-        if (properties.getHeadSha() != null && !properties.getHeadSha().isBlank()) {
+        if (configuredHead) {
             headSha = properties.getHeadSha().trim();
         }
         if (properties.getPrNumber() != null) {
@@ -160,9 +169,11 @@ public class GitDiffService {
         boolean forkPr =
                 headRepo != null && baseRepo != null && !headRepo.equalsIgnoreCase(baseRepo);
 
-        return new GitEventContext(
-                baseSha, headSha, prNumber, fullScan, forkPr, actor, headRef, baseRef, headRepo,
-                baseRepo);
+        return new Comparison(
+                new GitEventContext(
+                        baseSha, headSha, prNumber, fullScan, forkPr, actor, headRef, baseRef,
+                        headRepo, baseRepo),
+                eventHead && !(configuredBase && configuredHead));
     }
 
     private GitDiffSnapshot captureFullScan(
@@ -175,6 +186,7 @@ public class GitDiffService {
 
         List<ChangedFile> changedFiles = new ArrayList<>();
         Map<String, String> headMarkdownBlobs = new LinkedHashMap<>();
+        Map<String, String> unchangedConfigBlobs;
 
         try (RevWalk revWalk = new RevWalk(repository);
                 ObjectReader reader = repository.newObjectReader()) {
@@ -197,11 +209,15 @@ public class GitDiffService {
                                     path, path, ChangeKind.UNCHANGED, false, content, content));
                 }
             }
+            unchangedConfigBlobs =
+                    readUnchangedConfigBlobs(repository, reader, headCommit, changedFiles);
         }
-        return new GitDiffSnapshot(context, changedFiles, Map.of(), headMarkdownBlobs);
+        return new GitDiffSnapshot(
+                context, changedFiles, Map.of(), headMarkdownBlobs, unchangedConfigBlobs);
     }
 
-    private GitDiffSnapshot captureTreeDiff(Repository repository, GitEventContext context)
+    private GitDiffSnapshot captureTreeDiff(
+            Repository repository, GitEventContext context, boolean useMergeBase)
             throws IOException {
         ObjectId baseId = repository.resolve(context.baseSha());
         ObjectId headId = repository.resolve(context.headSha());
@@ -216,6 +232,7 @@ public class GitDiffService {
         List<ChangedFile> changedFiles = new ArrayList<>();
         Map<String, String> renameMap = new LinkedHashMap<>();
         Map<String, String> headMarkdownBlobs = new LinkedHashMap<>();
+        Map<String, String> unchangedConfigBlobs;
 
         try (RevWalk revWalk = new RevWalk(repository);
                 ObjectReader reader = repository.newObjectReader();
@@ -223,9 +240,9 @@ public class GitDiffService {
             RevCommit baseCommit = revWalk.parseCommit(baseId);
             RevCommit headCommit = revWalk.parseCommit(headId);
             RevCommit diffBaseCommit =
-                    hasExplicitComparisonShas()
-                            ? baseCommit
-                            : resolveMergeBase(repository, revWalk, baseCommit, headCommit);
+                    useMergeBase
+                            ? resolveMergeBase(repository, revWalk, baseCommit, headCommit)
+                            : baseCommit;
 
             AbstractTreeIterator baseTree = prepareTreeParser(reader, diffBaseCommit);
             AbstractTreeIterator headTree = prepareTreeParser(reader, headCommit);
@@ -276,8 +293,11 @@ public class GitDiffService {
                     headMarkdownBlobs.put(newPath, headContent);
                 }
             }
+            unchangedConfigBlobs =
+                    readUnchangedConfigBlobs(repository, reader, headCommit, changedFiles);
         }
-        return new GitDiffSnapshot(context, changedFiles, renameMap, headMarkdownBlobs);
+        return new GitDiffSnapshot(
+                context, changedFiles, renameMap, headMarkdownBlobs, unchangedConfigBlobs);
     }
 
     private Git openWithSafeDirectory(Path repoRoot) throws IOException {
@@ -375,11 +395,53 @@ public class GitDiffService {
                         || FileMode.GITLINK.equals(entry.getNewMode()));
     }
 
-    private boolean hasExplicitComparisonShas() {
-        return properties.getBaseSha() != null
-                && !properties.getBaseSha().isBlank()
-                && properties.getHeadSha() != null
-                && !properties.getHeadSha().isBlank();
+    private static Map<String, String> readUnchangedConfigBlobs(
+            Repository repository,
+            ObjectReader reader,
+            RevCommit headCommit,
+            List<ChangedFile> files)
+            throws IOException {
+        Set<String> touchedPaths = new LinkedHashSet<>();
+        Set<String> touchedModules = new LinkedHashSet<>();
+        for (ChangedFile file : files) {
+            addTouchedPath(file.oldPath(), touchedPaths, touchedModules);
+            addTouchedPath(file.newPath(), touchedPaths, touchedModules);
+        }
+        if (touchedModules.isEmpty()) {
+            return Map.of();
+        }
+
+        Map<String, String> blobs = new LinkedHashMap<>();
+        try (TreeWalk tree = new TreeWalk(repository)) {
+            tree.addTree(headCommit.getTree());
+            tree.setRecursive(true);
+            while (tree.next()) {
+                String path = tree.getPathString();
+                FileMode mode = tree.getFileMode(0);
+                if (!touchedPaths.contains(path)
+                        && touchedModules.contains(RepoScanner.inferModule(path))
+                        && RepoScanner.isConfigSourcePath(path)
+                        && !ChangeDetectionService.isIgnoredTestOrNonSource(path)
+                        && (FileMode.REGULAR_FILE.equals(mode)
+                                || FileMode.EXECUTABLE_FILE.equals(mode))) {
+                    blobs.put(
+                            path,
+                            new String(
+                                    reader.open(tree.getObjectId(0)).getBytes(),
+                                    StandardCharsets.UTF_8));
+                }
+            }
+        }
+        return blobs;
+    }
+
+    private static void addTouchedPath(String path, Set<String> paths, Set<String> modules) {
+        if (path != null) {
+            paths.add(path);
+            if (ChangeDetectionService.isAnalyzableConfigPath(path)) {
+                modules.add(RepoScanner.inferModule(path));
+            }
+        }
     }
 
     private static RevCommit resolveMergeBase(

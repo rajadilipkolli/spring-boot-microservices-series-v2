@@ -14,16 +14,20 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.commonmark.ext.gfm.tables.TableBlock;
 import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.Code;
+import org.commonmark.node.CustomBlock;
 import org.commonmark.node.FencedCodeBlock;
 import org.commonmark.node.Heading;
 import org.commonmark.node.Node;
+import org.commonmark.node.Paragraph;
 import org.commonmark.node.SourceSpan;
 import org.commonmark.node.Text;
 import org.commonmark.parser.IncludeSourceSpans;
@@ -43,7 +47,16 @@ public class MarkdownParser {
             Pattern.compile("\\b([a-z][a-z0-9-]*(?:\\.[a-z][a-z0-9-]*){1,})\\b");
     private static final Pattern CODE_SYMBOL_PATTERN =
             Pattern.compile(
-                    "\\b(?:com|org|io)\\.[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+\\b|\\b[A-Z][A-Za-z0-9_]+#[a-z][A-Za-z0-9_]*\\b|\\b[A-Z][A-Za-z0-9]+(?:Controller|Service|Properties|Configuration|Repository|Runner|Client|Handler|Filter)\\b");
+                    "\\b(?:[A-Za-z_$][\\w$]*\\.)*[A-Z][\\w$]*#[A-Za-z_$][\\w$]*\\b|\\b(?:com|org|io)\\.[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+\\b|\\b[A-Z][A-Za-z0-9]+(?:Controller|Service|Properties|Configuration|Repository|Runner|Client|Handler|Filter)\\b");
+    private static final String DEFAULT_KEY = "([`]?[A-Za-z][A-Za-z0-9_.-]*[`]?)";
+    private static final Pattern DEFAULT_STATEMENT =
+            Pattern.compile(
+                    "^\\s*(?:(?:the\\s+)?default\\s+(?:(?:value\\s+)?for\\s+)?"
+                            + DEFAULT_KEY
+                            + "(?:\\s+is\\s+|\\s*[:=]\\s*)|"
+                            + DEFAULT_KEY
+                            + "\\s+defaults\\s+to\\s+)(.+)$",
+                    Pattern.CASE_INSENSITIVE);
     private static final Pattern FILE_PATH_PATTERN =
             Pattern.compile(
                     "(?<![A-Za-z0-9_])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\\.(?:java|yml|yaml|properties|xml|md|sh|ps1)|(?:[A-Za-z0-9_.-]+/)*(?:pom\\.xml|Dockerfile|action\\.yml))");
@@ -250,6 +263,111 @@ public class MarkdownParser {
         return List.copyOf(refs);
     }
 
+    /** Returns explicit default claims by line offset within the supplied section Markdown. */
+    public Map<Integer, String> documentedDefaults(String markdown, String canonicalKey) {
+        String[] lines = markdown.split("\\R", -1);
+        Map<Integer, String> defaults = new HashMap<>();
+        parser.parse(markdown)
+                .accept(
+                        new AbstractVisitor() {
+                            @Override
+                            public void visit(Paragraph paragraph) {
+                                for (SourceSpan span : paragraph.getSourceSpans()) {
+                                    int line = span.getLineIndex();
+                                    Matcher statement =
+                                            DEFAULT_STATEMENT.matcher(
+                                                    lines[line].substring(span.getColumnIndex()));
+                                    if (statement.matches()) {
+                                        String key =
+                                                statement.group(1) != null
+                                                        ? statement.group(1)
+                                                        : statement.group(2);
+                                        if (matchesConfigKey(key, canonicalKey)) {
+                                            String value = statement.group(3).strip();
+                                            if (value.endsWith(".")) {
+                                                value = value.substring(0, value.length() - 1);
+                                            }
+                                            if (value.length() >= 2
+                                                    && value.startsWith("`")
+                                                    && value.endsWith("`")) {
+                                                value = value.substring(1, value.length() - 1);
+                                            }
+                                            defaults.put(line, value);
+                                        }
+                                    }
+                                }
+                            }
+
+                            @Override
+                            public void visit(CustomBlock block) {
+                                if (!(block instanceof TableBlock table)) {
+                                    visitChildren(block);
+                                    return;
+                                }
+                                collectTableDefaults(table, canonicalKey, defaults);
+                            }
+                        });
+        return defaults;
+    }
+
+    private static void collectTableDefaults(
+            TableBlock table, String canonicalKey, Map<Integer, String> defaults) {
+        Node header = table.getFirstChild();
+        if (header == null || header.getNext() == null) {
+            return;
+        }
+        List<String> columns = tableCells(header.getFirstChild());
+        int defaultColumn = -1;
+        int keyColumn = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            switch (columns.get(i).toLowerCase(Locale.ROOT)) {
+                case "default", "default value" -> {
+                    if (defaultColumn != -1) {
+                        return;
+                    }
+                    defaultColumn = i;
+                }
+                case "property",
+                        "key",
+                        "config key",
+                        "configuration key",
+                        "configuration property" -> {
+                    if (keyColumn != -1) {
+                        return;
+                    }
+                    keyColumn = i;
+                }
+                default -> {}
+            }
+        }
+        if (defaultColumn == -1 || keyColumn == -1) {
+            return;
+        }
+        for (Node row = header.getNext().getFirstChild(); row != null; row = row.getNext()) {
+            List<String> cells = tableCells(row);
+            if (Math.max(defaultColumn, keyColumn) < cells.size()
+                    && !row.getSourceSpans().isEmpty()
+                    && matchesConfigKey(cells.get(keyColumn), canonicalKey)) {
+                defaults.put(
+                        row.getSourceSpans().getFirst().getLineIndex(), cells.get(defaultColumn));
+            }
+        }
+    }
+
+    private static List<String> tableCells(Node row) {
+        List<String> cells = new ArrayList<>();
+        for (Node cell = row.getFirstChild(); cell != null; cell = cell.getNext()) {
+            cells.add(extractText(cell).strip());
+        }
+        return cells;
+    }
+
+    private static boolean matchesConfigKey(String text, String canonicalKey) {
+        String key = text.replace("`", "").strip();
+        return CONFIG_KEY_PATTERN.matcher(key).matches()
+                && StableIdFactory.canonicalizeConfigKey(key).equals(canonicalKey);
+    }
+
     private static void scanTextForReferences(
             String text, int lineNumber, Set<MarkdownReference> refs) {
         if (text == null || text.isBlank()) {
@@ -289,7 +407,14 @@ public class MarkdownParser {
             if (type == ReferenceType.ENDPOINT_PATH && isLikelyFilePath(target)) {
                 continue;
             }
-            refs.add(new MarkdownReference(type, target, lineNumber, matcher.group(0).trim()));
+            String snippet = matcher.group(0).trim();
+            refs.add(new MarkdownReference(type, target, lineNumber, snippet));
+            int separator = target.indexOf('#');
+            if (type == ReferenceType.CODE_SYMBOL && separator > 0) {
+                refs.add(
+                        new MarkdownReference(
+                                type, target.substring(0, separator), lineNumber, snippet));
+            }
         }
     }
 

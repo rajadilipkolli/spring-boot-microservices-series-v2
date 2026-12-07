@@ -104,11 +104,7 @@ public class ExactLinker {
                     }
                 }
             } else if (ref.type() == ReferenceType.CODE_SYMBOL) {
-                String fqcn = artifact.metadata().getOrDefault("fqcn", artifact.signature());
-                if (ref.target().equals(artifact.name())
-                        || ref.target().equals(fqcn)
-                        || (artifact.kind() == ArtifactKind.METHOD
-                                && ref.target().endsWith("#" + artifact.name()))) {
+                if (matchesSymbol(artifact, ref.target())) {
                     evidence.add(
                             "Exact symbol match '"
                                     + ref.target()
@@ -146,6 +142,21 @@ public class ExactLinker {
             }
         }
         return evidence;
+    }
+
+    public static boolean matchesSymbol(CodeArtifact artifact, String target) {
+        int separator = target.indexOf('#');
+        if (separator < 0) {
+            return target.equals(artifact.name())
+                    || target.equals(
+                            artifact.metadata().getOrDefault("fqcn", artifact.signature()));
+        }
+        String owner = artifact.metadata().get("ownerFqcn");
+        return owner != null
+                && target.substring(separator + 1).equals(artifact.name())
+                && (target.substring(0, separator).equals(owner)
+                        || target.substring(0, separator)
+                                .equals(owner.substring(owner.lastIndexOf('.') + 1)));
     }
 
     private List<String> matchConfig(ConfigPropertyEntry config, MarkdownSection section) {

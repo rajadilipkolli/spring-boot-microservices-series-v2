@@ -87,6 +87,16 @@ public class RepoScanner {
         return hasSourceDir(unix, "src/test/");
     }
 
+    public static boolean isConfigSourcePath(String path) {
+        for (String part : path.split("/")) {
+            if (IGNORED_DIRS.contains(part)) {
+                return false;
+            }
+        }
+        return (path.endsWith(".java") && hasSourceDir(path, "src/main/java/"))
+                || isConfigFile(path);
+    }
+
     private static boolean isConfigFile(String rel) {
         if (!hasSourceDir(rel, "src/main/resources/")) {
             return false;

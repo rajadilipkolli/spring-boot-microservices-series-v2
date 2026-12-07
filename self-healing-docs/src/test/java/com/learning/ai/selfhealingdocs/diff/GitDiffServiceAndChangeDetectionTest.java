@@ -11,7 +11,6 @@ import com.learning.ai.selfhealingdocs.extract.ConfigSchemaExtractor;
 import com.learning.ai.selfhealingdocs.extract.JavaCodeExtractor;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
-import com.learning.ai.selfhealingdocs.model.ConfigPropertyEntry;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangeKind;
 import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangedFile;
@@ -584,6 +583,14 @@ class GitDiffServiceAndChangeDetectionTest {
             assertThat(directSnapshot.changedFiles())
                     .extracting(f -> f.newPath() != null ? f.newPath() : f.oldPath())
                     .containsExactlyInAnyOrder(prRel, mainOnlyRel);
+
+            git.checkout().setName("feat/pr").call();
+            explicitProps.setHeadSha(null);
+            GitDiffSnapshot localHeadSnapshot = explicitDiffService.captureDiff(repoDir, Set.of());
+            assertThat(localHeadSnapshot.changedFiles())
+                    .anyMatch(file ->
+                            mainOnlyRel.equals(file.oldPath())
+                                    && file.changeKind() == ChangeKind.REMOVED);
         }
     }
 
@@ -595,8 +602,6 @@ class GitDiffServiceAndChangeDetectionTest {
         String appYmlRel = "demo-service/src/main/resources/application.yml";
         Files.createDirectories(repoDir.resolve(propsJavaRel).getParent());
         Files.createDirectories(repoDir.resolve(appYmlRel).getParent());
-
-        ConfigSchemaExtractor configExtractor = new ConfigSchemaExtractor();
 
         try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
             Files.writeString(
@@ -639,10 +644,8 @@ class GitDiffServiceAndChangeDetectionTest {
             GitDiffSnapshot codeOnlySnapshot =
                     new GitDiffService(props1, jsonMapper, ignored -> null)
                             .captureDiff(repoDir, Set.of());
-            List<ConfigPropertyEntry> headProps1 = configExtractor.extract(repoDir).properties();
-
             List<ArtifactChange> codeOnlyChanges =
-                    changeDetectionService.detectChanges(codeOnlySnapshot, headProps1);
+                    changeDetectionService.detectChanges(codeOnlySnapshot);
             assertThat(codeOnlyChanges).noneMatch(c -> c.changeType() == ChangeType.CONFIGURATION);
 
             // 2. Remove override in application.yml: effective default falls back from 5 to 10
@@ -654,13 +657,15 @@ class GitDiffServiceAndChangeDetectionTest {
             props2.setMode(ScanMode.PR);
             props2.setBaseSha(codeOnlyCommit.getName());
             props2.setHeadSha(ymlRemovedCommit.getName());
+            // The worktree need not match the selected head.
+            Files.writeString(
+                    repoDir.resolve(propsJavaRel),
+                    Files.readString(repoDir.resolve(propsJavaRel)).replace("= 10", "= 99"));
             GitDiffSnapshot ymlRemovedSnapshot =
                     new GitDiffService(props2, jsonMapper, ignored -> null)
                             .captureDiff(repoDir, Set.of());
-            List<ConfigPropertyEntry> headProps2 = configExtractor.extract(repoDir).properties();
-
             List<ArtifactChange> ymlRemovedChanges =
-                    changeDetectionService.detectChanges(ymlRemovedSnapshot, headProps2);
+                    changeDetectionService.detectChanges(ymlRemovedSnapshot);
             ArtifactChange retryChange =
                     ymlRemovedChanges.stream()
                             .filter(c -> c.artifactId().contains("demo.retryattempts"))
@@ -672,6 +677,164 @@ class GitDiffServiceAndChangeDetectionTest {
             assertThat(retryChange.oldCode()).contains("retry-attempts: 5");
             assertThat(retryChange.newCode()).isEmpty();
         }
+    }
+
+    @Test
+    void shouldResolveBothModuleDefaultsWhenAnOverrideMoves(@TempDir Path repoDir)
+            throws Exception {
+        String configPath = "/src/main/resources/application.properties";
+        String javaPath = "/src/main/java/RetryProperties.java";
+        String javaSource =
+                """
+                @ConfigurationProperties("demo")
+                public class RetryProperties {
+                    private int retryAttempts = %d;
+                }
+                """;
+        try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
+            for (String module : List.of("source", "destination")) {
+                Files.createDirectories(repoDir.resolve(module + javaPath).getParent());
+                Files.createDirectories(repoDir.resolve(module + configPath).getParent());
+                Files.writeString(
+                        repoDir.resolve(module + javaPath),
+                        javaSource.formatted(module.equals("source") ? 3 : 10));
+            }
+            Files.writeString(repoDir.resolve("source" + configPath), "demo.retry-attempts=5\n");
+            git.add().addFilepattern(".").call();
+            RevCommit base = git.commit().setMessage("base").call();
+
+            Files.move(
+                    repoDir.resolve("source" + configPath),
+                    repoDir.resolve("destination" + configPath));
+            git.rm().addFilepattern("source" + configPath).call();
+            git.add().addFilepattern("destination" + configPath).call();
+            RevCommit head = git.commit().setMessage("move override").call();
+
+            SelfHealingProperties props = new SelfHealingProperties();
+            props.setMode(ScanMode.PR);
+            props.setBaseSha(base.getName());
+            props.setHeadSha(head.getName());
+            GitDiffSnapshot snapshot =
+                    new GitDiffService(props, jsonMapper, ignored -> null)
+                            .captureDiff(repoDir, Set.of());
+            assertThat(snapshot.renameMap())
+                    .containsEntry("source" + configPath, "destination" + configPath);
+            List<ArtifactChange> changes = changeDetectionService.detectChanges(snapshot);
+            assertThat(changes)
+                    .extracting(ArtifactChange::module)
+                    .containsExactlyInAnyOrder("source", "destination");
+            assertThat(changes)
+                    .allSatisfy(change -> {
+                        assertThat(change.changeKind()).isEqualTo(ChangeKind.MODIFIED);
+                        assertThat(change.baseConfig().module()).isEqualTo(change.module());
+                        assertThat(change.headConfig().module()).isEqualTo(change.module());
+                        if (change.module().equals("source")) {
+                            assertThat(change.baseConfig().resolvedDefault()).isEqualTo("5");
+                            assertThat(change.headConfig().resolvedDefault()).isEqualTo("3");
+                        } else {
+                            assertThat(change.module()).isEqualTo("destination");
+                            assertThat(change.baseConfig().resolvedDefault()).isEqualTo("10");
+                            assertThat(change.headConfig().resolvedDefault()).isEqualTo("5");
+                        }
+                    });
+        }
+    }
+
+    @Test
+    void shouldCompareAKeyOnceAndKeepExcerptsFromAllChangedSources() {
+        String javaPath = "svc/src/main/java/RetryProperties.java";
+        String configPath = "svc/src/main/resources/application.properties";
+        String javaSource =
+                """
+                @ConfigurationProperties("demo")
+                public class RetryProperties {
+                    private int retryAttempts = %d;
+                }
+                """;
+        GitDiffSnapshot snapshot =
+                new GitDiffSnapshot(
+                        null,
+                        List.of(
+                                new ChangedFile(
+                                        javaPath,
+                                        javaPath,
+                                        ChangeKind.MODIFIED,
+                                        false,
+                                        javaSource.formatted(3),
+                                        javaSource.formatted(4)),
+                                new ChangedFile(
+                                        configPath,
+                                        configPath,
+                                        ChangeKind.MODIFIED,
+                                        false,
+                                        "demo.retry-attempts=5",
+                                        "demo.retry-attempts=6")),
+                        Map.of(),
+                        Map.of());
+        assertThat(changeDetectionService.detectChanges(snapshot))
+                .filteredOn(change -> change.changeType() == ChangeType.CONFIGURATION)
+                .singleElement()
+                .satisfies(change -> {
+                    assertThat(change.baseConfig().resolvedDefault()).isEqualTo("5");
+                    assertThat(change.headConfig().resolvedDefault()).isEqualTo("6");
+                    assertThat(change.oldCode())
+                            .contains("retryAttempts = 3", "demo.retry-attempts=5");
+                    assertThat(change.newCode())
+                            .contains("retryAttempts = 4", "demo.retry-attempts=6");
+                });
+    }
+
+    @Test
+    void shouldMatchOnlyTheSurvivingEndpointWhenMappingConditionsChange() {
+        String path = "svc/src/main/java/OrderController.java";
+        String base =
+                """
+                @RestController
+                public class OrderController {
+                    @GetMapping(value = "/items", params = "v=1")
+                    public String find() { return "items"; }
+                    @GetMapping(value = "/items", params = "v=2")
+                    public String legacy() { return "legacy"; }
+                }
+                """;
+        String head =
+                base.replace("v=1", "v=3")
+                        .replace("v=2", "v=1")
+                        .replace("legacy()", "replacement()");
+        GitDiffSnapshot snapshot =
+                new GitDiffSnapshot(
+                        null,
+                        List.of(
+                                new ChangedFile(
+                                        path, path, ChangeKind.MODIFIED, false, base, head)),
+                        Map.of(),
+                        Map.of());
+
+        List<ArtifactChange> changes =
+                changeDetectionService.detectChanges(snapshot).stream()
+                        .filter(change -> change.changeType() == ChangeType.API)
+                        .toList();
+        assertThat(changes).hasSize(3);
+        assertThat(changes)
+                .filteredOn(change ->
+                        change.baseArtifact() != null
+                                && "find".equals(change.baseArtifact().name()))
+                .singleElement()
+                .satisfies(change -> {
+                    assertThat(change.changeKind()).isEqualTo(ChangeKind.MODIFIED);
+                    assertThat(change.renamedFromId()).isEqualTo(change.baseArtifact().id());
+                    assertThat(change.artifactId()).isNotEqualTo(change.renamedFromId());
+                    assertThat(change.oldCode()).contains("v=1");
+                    assertThat(change.newCode()).contains("v=3");
+                });
+        assertThat(changes)
+                .anyMatch(change ->
+                        change.changeKind() == ChangeKind.REMOVED
+                                && "legacy".equals(change.baseArtifact().name()));
+        assertThat(changes)
+                .anyMatch(change ->
+                        change.changeKind() == ChangeKind.ADDED
+                                && "replacement".equals(change.headArtifact().name()));
     }
 
     @Test

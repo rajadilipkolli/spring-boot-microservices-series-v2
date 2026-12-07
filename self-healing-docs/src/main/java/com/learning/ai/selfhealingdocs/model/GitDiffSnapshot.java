@@ -10,7 +10,16 @@ public record GitDiffSnapshot(
         GitEventContext eventContext,
         List<ChangedFile> changedFiles,
         Map<String, String> renameMap,
-        Map<String, String> headMarkdownBlobs) {
+        Map<String, String> headMarkdownBlobs,
+        Map<String, String> unchangedConfigBlobs) {
+
+    public GitDiffSnapshot(
+            GitEventContext eventContext,
+            List<ChangedFile> changedFiles,
+            Map<String, String> renameMap,
+            Map<String, String> headMarkdownBlobs) {
+        this(eventContext, changedFiles, renameMap, headMarkdownBlobs, Map.of());
+    }
 
     public enum ChangeKind {
         ADDED,
