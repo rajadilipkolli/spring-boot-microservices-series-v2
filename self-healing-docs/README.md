@@ -72,11 +72,11 @@ steps:
   - uses: actions/checkout@v7
     with:
       fetch-depth: 0
-  - uses: rajadilipkolli/spring-boot-microservices-series-v2@self-healing-docs-v1.0.0
+  - uses: rajadilipkolli/spring-boot-microservices-series-v2/.github/actions/self-healing-docs@self-healing-docs-v1.0.0
     with:
       github-token: ${{ secrets.GITHUB_TOKEN }}
       ollama-base-url: ${{ secrets.OLLAMA_BASE_URL }}
-      pgvector-jdbc-url: jdbc:postgresql://pgvector:5432/self_healing_docs
+      pgvector-jdbc-url: jdbc:postgresql://localhost:5432/self_healing_docs
 ```
 
 ### Security & Loop Guards

@@ -6,13 +6,13 @@ on:
       - main
     paths:
       - 'self-healing-docs/**'
-      - 'action.yml'
+      - '.github/actions/self-healing-docs/action.yml'
       - '.github/workflows/self-healing-docs-build.yml'
       - '.github/workflows/self-healing-docs-analyze.yml'
   pull_request:
     paths:
       - 'self-healing-docs/**'
-      - 'action.yml'
+      - '.github/actions/self-healing-docs/action.yml'
       - '.github/workflows/self-healing-docs-build.yml'
       - '.github/workflows/self-healing-docs-analyze.yml'
 

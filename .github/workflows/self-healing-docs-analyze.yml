@@ -57,14 +57,14 @@ jobs:
 
       - name: Run Self-Healing Docs Action
         id: self_healing
-        uses: ./
+        uses: ./.github/actions/self-healing-docs
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           scan-mode: ${{ github.event_name == 'workflow_dispatch' && inputs.scan_mode || 'pr' }}
           chat-model: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
           embedding-model: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
-          ollama-base-url: ${{ secrets.OLLAMA_BASE_URL || 'http://host.docker.internal:11434' }}
-          pgvector-jdbc-url: jdbc:postgresql://pgvector:5432/self_healing_docs
+          ollama-base-url: ${{ secrets.OLLAMA_BASE_URL || 'http://localhost:11434' }}
+          pgvector-jdbc-url: jdbc:postgresql://localhost:5432/self_healing_docs
           pgvector-user: postgres
           pgvector-password: postgres
           auto-merge: ${{ vars.SELF_HEALING_AUTO_MERGE || 'false' }}
