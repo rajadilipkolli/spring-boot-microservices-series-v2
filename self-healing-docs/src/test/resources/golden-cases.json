@@ -1,0 +1,292 @@
+[
+  {
+    "id": "real-drift-root-readme-boot-version",
+    "category": "REAL_DRIFT",
+    "description": "Root ReadMe Tech Stack lists Spring Boot 4.1.2 / Spring Cloud 2025.1.4 while catalog-service pom.xml bumped to 4.2.0 / 2026.0.0",
+    "baseFiles": {
+      "catalog-service/src/main/java/com/example/catalogservice/CatalogServiceApplication.java": "package com.example.catalogservice;\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class CatalogServiceApplication {\n  public static void main(String[] args) { SpringApplication.run(CatalogServiceApplication.class, args); }\n}\n",
+      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.boot.version=4.1.2\n",
+      "ReadMe.md": "# Platform\n\n## Tech Stack\n\n- Spring Boot `4.1.2` via `CatalogServiceApplication` (`spring.boot.version` = `4.1.2`)\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/java/com/example/catalogservice/CatalogServiceApplication.java": "package com.example.catalogservice;\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class CatalogServiceApplication {\n  public static void main(String[] args) { SpringApplication.run(CatalogServiceApplication.class, args); }\n}\n",
+      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.boot.version=4.2.0\n",
+      "ReadMe.md": "# Platform\n\n## Tech Stack\n\n- Spring Boot `4.1.2` via `CatalogServiceApplication` (`spring.boot.version` = `4.1.2`)\n"
+    },
+    "targetDocPath": "ReadMe.md",
+    "expectedSectionHeading": "Tech Stack",
+    "expectedStale": true,
+    "expectedAutoFix": true,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["4.2.0"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "real-drift-catalog-readme-boot-version",
+    "category": "REAL_DRIFT",
+    "description": "catalog-service/README.md lists Spring Cloud 2025.1.4 while catalog-service configuration bumped to 2026.0.0",
+    "baseFiles": {
+      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.cloud.version=2025.1.4\n",
+      "catalog-service/README.md": "# Catalog Service\n\n## Tech Stack & Architecture\n\n- Spring Cloud (`spring.cloud.version`): `2025.1.4`\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.cloud.version=2026.0.0\n",
+      "catalog-service/README.md": "# Catalog Service\n\n## Tech Stack & Architecture\n\n- Spring Cloud (`spring.cloud.version`): `2025.1.4`\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Tech Stack & Architecture",
+    "expectedStale": true,
+    "expectedAutoFix": true,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["2026.0.0"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "seeded-pos-api-endpoint-path",
+    "category": "SEEDED_POSITIVE",
+    "description": "Catalog endpoint path changed from /api/catalog to /api/v2/catalog without updating README",
+    "baseFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\n@RequestMapping(\"/api/catalog\")\npublic class CatalogController {\n  @GetMapping(\"/items\")\n  public String items() { return \"ok\"; }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n| Method | Path |\n| :--- | :--- |\n| `GET` | `/catalog-service/api/catalog/items` |\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RequestMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\n@RequestMapping(\"/api/v2/catalog\")\npublic class CatalogController {\n  @GetMapping(\"/items\")\n  public String items() { return \"ok\"; }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n| Method | Path |\n| :--- | :--- |\n| `GET` | `/catalog-service/api/catalog/items` |\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Endpoints",
+    "expectedStale": true,
+    "expectedAutoFix": true,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["/api/v2/catalog/items"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "seeded-pos-config-default",
+    "category": "SEEDED_POSITIVE",
+    "description": "Config default catalog.page-size changed from 20 to 50 while README still documents 20",
+    "baseFiles": {
+      "catalog-service/src/main/resources/application.yml": "catalog:\n  page-size: 20\n",
+      "catalog-service/README.md": "# Catalog\n\n## Configuration\n\nDefault `catalog.page-size` is `20`.\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/resources/application.yml": "catalog:\n  page-size: 50\n",
+      "catalog-service/README.md": "# Catalog\n\n## Configuration\n\nDefault `catalog.page-size` is `20`.\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Configuration",
+    "expectedStale": true,
+    "expectedAutoFix": true,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["50"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "seeded-pos-security-annotation",
+    "category": "SEEDED_POSITIVE",
+    "description": "Added @PreAuthorize(\"hasRole('ADMIN')\") on order deletion endpoint not reflected in API docs",
+    "baseFiles": {
+      "order-service/src/main/java/com/example/OrderController.java": "package com.example;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class OrderController {\n  @DeleteMapping(\"/api/orders/{id}\")\n  public void delete(String id) {}\n}\n",
+      "order-service/README.md": "# Orders\n\n## Security\n\nEndpoint `/api/orders/{id}` is publicly accessible.\n"
+    },
+    "headFiles": {
+      "order-service/src/main/java/com/example/OrderController.java": "package com.example;\nimport org.springframework.security.access.prepost.PreAuthorize;\nimport org.springframework.web.bind.annotation.DeleteMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class OrderController {\n  @PreAuthorize(\"hasRole('ADMIN')\")\n  @DeleteMapping(\"/api/orders/{id}\")\n  public void delete(String id) {}\n}\n",
+      "order-service/README.md": "# Orders\n\n## Security\n\nEndpoint `/api/orders/{id}` is publicly accessible.\n"
+    },
+    "targetDocPath": "order-service/README.md",
+    "expectedSectionHeading": "Security",
+    "expectedStale": true,
+    "expectedAutoFix": true,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["ADMIN"],
+    "humanRubricAccuracy": 4,
+    "humanRubricMinimalism": 4,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "seeded-pos-removed-cli-symbol",
+    "category": "SEEDED_POSITIVE",
+    "description": "Removed documented endpoint/symbol routes to human review due to removal without replacement",
+    "baseFiles": {
+      "inventory-service/src/main/java/com/example/InventoryInitializer.java": "package com.example;\npublic class InventoryInitializer {\n  public void seedDefaults() {}\n}\n",
+      "inventory-service/README.md": "# Inventory\n\n## Initialization\n\nUses `InventoryInitializer` to seed defaults.\n"
+    },
+    "headFiles": {
+      "inventory-service/src/main/java/com/example/ModernSeeder.java": "package com.example;\npublic class ModernSeeder {\n  public void seed() {}\n}\n",
+      "inventory-service/README.md": "# Inventory\n\n## Initialization\n\nUses `InventoryInitializer` to seed defaults.\n"
+    },
+    "targetDocPath": "inventory-service/README.md",
+    "expectedSectionHeading": "Initialization",
+    "expectedStale": true,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["InventoryInitializer"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 4
+  },
+  {
+    "id": "seeded-pos-mermaid-architecture",
+    "category": "SEEDED_POSITIVE",
+    "description": "Endpoint change documented in Mermaid architecture diagram must trigger human review",
+    "baseFiles": {
+      "api-gateway/src/main/java/com/example/FallbackController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class FallbackController {\n  @GetMapping(\"/fallback/api/inventory\")\n  public String fallback() { return \"ok\"; }\n}\n",
+      "api-gateway/ReadMe.md": "# Gateway\n\n## Architecture\n\n```mermaid\nflowchart LR\n  GW -->|/fallback/api/inventory| INV\n```\n"
+    },
+    "headFiles": {
+      "api-gateway/src/main/java/com/example/FallbackController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class FallbackController {\n  @GetMapping(\"/fallback/v2/inventory\")\n  public String fallback() { return \"ok\"; }\n}\n",
+      "api-gateway/ReadMe.md": "# Gateway\n\n## Architecture\n\n```mermaid\nflowchart LR\n  GW -->|/fallback/api/inventory| INV\n```\n"
+    },
+    "targetDocPath": "api-gateway/ReadMe.md",
+    "expectedSectionHeading": "Architecture",
+    "expectedStale": true,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": ["/fallback/api/inventory"],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "neg-whitespace-reformat",
+    "category": "NEGATIVE",
+    "description": "Whitespace-only formatting change in controller produces no candidate",
+    "baseFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class CatalogController {\n  @GetMapping(\"/api/catalog\")\n  public String list() { return \"ok\"; }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n`GET /api/catalog`\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class CatalogController {\n    @GetMapping(\"/api/catalog\")\n    public String list() {\n        return \"ok\";\n    }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n`GET /api/catalog`\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Endpoints",
+    "expectedStale": false,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": false,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "neg-javadoc-comment-only",
+    "category": "NEGATIVE",
+    "description": "Javadoc and inline comment edit leaves AST fingerprint unchanged",
+    "baseFiles": {
+      "payment-service/src/main/java/com/example/PaymentService.java": "package com.example;\npublic class PaymentService {\n  /** Old Javadoc */\n  public String status() { return \"PAID\"; }\n}\n",
+      "payment-service/README.md": "# Payment\n\n## API\n\nUses `PaymentService`.\n"
+    },
+    "headFiles": {
+      "payment-service/src/main/java/com/example/PaymentService.java": "package com.example;\npublic class PaymentService {\n  /** Refined Javadoc comment */\n  // internal note\n  public String status() { return \"PAID\"; }\n}\n",
+      "payment-service/README.md": "# Payment\n\n## API\n\nUses `PaymentService`.\n"
+    },
+    "targetDocPath": "payment-service/README.md",
+    "expectedSectionHeading": "API",
+    "expectedStale": false,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": false,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "neg-test-only-change",
+    "category": "NEGATIVE",
+    "description": "Test-only changes are excluded from documentation verification",
+    "baseFiles": {
+      "catalog-service/src/main/java/com/example/CatalogService.java": "package com.example;\npublic class CatalogService { public int count() { return 1; } }\n",
+      "catalog-service/src/test/java/com/example/CatalogServiceIntTest.java": "package com.example;\nclass CatalogServiceIntTest { void test() {} }\n",
+      "catalog-service/README.md": "# Catalog\n\n## Overview\n\nUses `CatalogService`.\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/java/com/example/CatalogService.java": "package com.example;\npublic class CatalogService { public int count() { return 1; } }\n",
+      "catalog-service/src/test/java/com/example/CatalogServiceIntTest.java": "package com.example;\nclass CatalogServiceIntTest { void testUpdated() {} }\n",
+      "catalog-service/README.md": "# Catalog\n\n## Overview\n\nUses `CatalogService`.\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Overview",
+    "expectedStale": false,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": false,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "neg-doc-already-updated",
+    "category": "NEGATIVE",
+    "description": "PR updates both endpoint and documentation in the same commit, leaving zero drift",
+    "baseFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class CatalogController {\n  @GetMapping(\"/api/v1/items\")\n  public String items() { return \"ok\"; }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n`GET /api/v1/items`\n"
+    },
+    "headFiles": {
+      "catalog-service/src/main/java/com/example/CatalogController.java": "package com.example;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RestController;\n@RestController\npublic class CatalogController {\n  @GetMapping(\"/api/v2/items\")\n  public String items() { return \"ok\"; }\n}\n",
+      "catalog-service/README.md": "# Catalog\n\n## Endpoints\n\n`GET /api/v2/items`\n"
+    },
+    "targetDocPath": "catalog-service/README.md",
+    "expectedSectionHeading": "Endpoints",
+    "expectedStale": false,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": true,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "neg-private-helper-refactor",
+    "category": "NEGATIVE",
+    "description": "Private helper method refactoring does not alter documented public contracts",
+    "baseFiles": {
+      "order-service/src/main/java/com/example/OrderCalculator.java": "package com.example;\npublic class OrderCalculator {\n  public int total(int a, int b) { return helper(a, b); }\n  private int helper(int a, int b) { return a + b; }\n}\n",
+      "order-service/README.md": "# Orders\n\n## Calculator\n\nUses `OrderCalculator`.\n"
+    },
+    "headFiles": {
+      "order-service/src/main/java/com/example/OrderCalculator.java": "package com.example;\npublic class OrderCalculator {\n  public int total(int a, int b) { return helper(a, b); }\n  private int helper(int a, int b) { return Math.addExact(a, b); }\n}\n",
+      "order-service/README.md": "# Orders\n\n## Calculator\n\nUses `OrderCalculator`.\n"
+    },
+    "targetDocPath": "order-service/README.md",
+    "expectedSectionHeading": "Calculator",
+    "expectedStale": false,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": false,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 5,
+    "humanRubricMinimalism": 5,
+    "humanRubricReadability": 5
+  },
+  {
+    "id": "expected-fn-docker-compose-port",
+    "category": "EXPECTED_FALSE_NEGATIVE",
+    "description": "Docker Compose service port change is outside Java/Spring config extractors (known boundary)",
+    "baseFiles": {
+      "deployment/docker-compose.yml": "services:\n  catalog-service:\n    ports:\n      - \"18080:18080\"\n",
+      "ReadMe.md": "# Platform\n\n## Ports\n\nCatalog runs on port `18080`.\n"
+    },
+    "headFiles": {
+      "deployment/docker-compose.yml": "services:\n  catalog-service:\n    ports:\n      - \"28080:18080\"\n",
+      "ReadMe.md": "# Platform\n\n## Ports\n\nCatalog runs on port `18080`.\n"
+    },
+    "targetDocPath": "ReadMe.md",
+    "expectedSectionHeading": "Ports",
+    "expectedStale": true,
+    "expectedAutoFix": false,
+    "expectedPipelineDetected": false,
+    "expectedKeywords": [],
+    "humanRubricAccuracy": 1,
+    "humanRubricMinimalism": 1,
+    "humanRubricReadability": 1
+  }
+]

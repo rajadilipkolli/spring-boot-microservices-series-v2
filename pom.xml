@@ -29,6 +29,7 @@
 		<module>service-registry</module>
 		<module>api-gateway</module>
 		<module>retail-store-webapp</module>
+		<module>self-healing-docs</module>
 		<module>e2e-tests</module>
 	</modules>
 

@@ -1,0 +1,27 @@
+package com.example.fixture;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Fixture controller for deterministic extractor tests. */
+@RestController
+@RequestMapping("/api/fixtures")
+@ConfigurationProperties("fixture")
+public class FixtureController {
+
+    private int maxItems = 25;
+
+    /** Lists fixture items. */
+    @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String getFixture(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "true") boolean includeMeta) {
+        return id + ":" + includeMeta + ":" + maxItems;
+    }
+}

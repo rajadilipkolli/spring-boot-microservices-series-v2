@@ -1,0 +1,147 @@
+name: Self-Healing Docs Analyze
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+  workflow_dispatch:
+    inputs:
+      scan_mode:
+        description: Scan mode (full or pr)
+        required: true
+        default: full
+        type: choice
+        options:
+          - full
+          - pr
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  analyze-docs:
+    name: Analyze Code-to-Doc Drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+
+    services:
+      pgvector:
+        image: pgvector/pgvector:pg19
+        env:
+          POSTGRES_DB: self_healing_docs
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d self_healing_docs"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      ollama:
+        image: ollama/ollama:latest
+        env:
+          OLLAMA_KEEP_ALIVE: 10m
+        ports:
+          - '11434:11434'
+
+    steps:
+      - name: Checkout Full Repository History
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify pgvector Service Connectivity
+        run: |
+          getent hosts pgvector || echo "Checking localhost fallback"
+          pg_isready -h pgvector -p 5432 -U postgres || pg_isready -h localhost -p 5432 -U postgres
+          
+
+      - name: Wait for Ollama Service
+        run: |
+          echo "Waiting for Ollama to become ready..."
+
+          for i in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              echo "Ollama is ready!"
+              exit 0
+            fi
+
+            echo "Waiting for Ollama... ($i/30)"
+            sleep 5
+          done
+
+          echo "Ollama failed to start within the expected time."
+          exit 1
+
+      - name: Pull Ollama Models
+        env:
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
+          EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
+        run: |
+          set -euo pipefail
+
+          OLLAMA_CONTAINER=$(docker ps \
+            --filter "name=ollama" \
+            --format "{{.ID}}" | head -n 1)
+
+          if [ -z "$OLLAMA_CONTAINER" ]; then
+            echo "Ollama container not found!"
+            exit 1
+          fi
+
+          echo "Pulling chat model: $CHAT_MODEL"
+          docker exec "$OLLAMA_CONTAINER" ollama pull "$CHAT_MODEL"
+
+          echo "Pulling embedding model: $EMBEDDING_MODEL"
+          docker exec "$OLLAMA_CONTAINER" ollama pull "$EMBEDDING_MODEL"
+
+          echo "Available Ollama models:"
+          docker exec "$OLLAMA_CONTAINER" ollama list
+
+      - name: Verify Ollama Models
+        env:
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
+          EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
+        run: |
+          set -euo pipefail
+
+          docker exec "$(
+            docker ps --filter "name=ollama" --format "{{.ID}}" | head -n 1
+          )" ollama list
+
+          echo "Ollama models are ready."
+
+      - name: Run Self-Healing Docs Action
+        id: self_healing
+        uses: ./.github/actions/self-healing-docs
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          scan-mode: ${{ github.event_name == 'workflow_dispatch' && inputs.scan_mode || 'pr' }}
+          chat-model: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
+          embedding-model: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
+          ollama-base-url: ${{ secrets.OLLAMA_BASE_URL || 'http://localhost:11434' }}
+          pgvector-jdbc-url: jdbc:postgresql://localhost:5432/self_healing_docs
+          pgvector-user: postgres
+          pgvector-password: postgres
+          semantic-linking-enabled: ${{ vars.SELF_HEALING_SEMANTIC_LINKING_ENABLED || 'true' }}
+          max-sections: ${{ vars.SELF_HEALING_MAX_SECTIONS || '5' }}
+          auto-merge: ${{ vars.SELF_HEALING_AUTO_MERGE || 'false' }}
+          output-dir: .self-healing-docs
+
+      - name: Upload Mapping and Report Artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: self-healing-docs-artifacts
+          path: |
+            .self-healing-docs/mapping.json
+            .self-healing-docs/report.md
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,175 @@
+name: Self-Healing Docs
+description: Span-preserving code-to-documentation drift detector and guarded auto-repair Action.
+
+inputs:
+  github-token:
+    description: GitHub token used to create correction PRs, enable auto-merge, and update PR review comments.
+    required: true
+  scan-mode:
+    description: Scan mode (pr, full, or index).
+    required: false
+    default: pr
+  chat-model:
+    description: Ollama chat model used for staleness verification, repair generation, and validation.
+    required: false
+    default: llama3.2
+  embedding-model:
+    description: Ollama embedding model used for semantic linking fallback.
+    required: false
+    default: nomic-embed-text
+  ollama-base-url:
+    description: Base URL of the Ollama server.
+    required: false
+    default: http://localhost:11434
+  pgvector-jdbc-url:
+    description: JDBC URL for the PostgreSQL pgvector database.
+    required: false
+    default: jdbc:postgresql://localhost:5432/self_healing_docs
+  pgvector-user:
+    description: PostgreSQL username for pgvector.
+    required: false
+    default: postgres
+  pgvector-password:
+    description: PostgreSQL password for pgvector.
+    required: false
+    default: postgres
+  pgvector-table-name:
+    description: Vector store table name in PostgreSQL.
+    required: false
+    default: self_healing_docs_vectors
+  pgvector-initialize-schema:
+    description: Whether Spring AI should initialize the pgvector table and HNSW index.
+    required: false
+    default: 'true'
+  confidence-threshold:
+    description: Minimum calibrated confidence in [0, 1] required for automatic correction PRs.
+    required: false
+    default: '0.80'
+  min-link-similarity:
+    description: Minimum semantic cosine similarity in [0, 1] for pgvector fallback links.
+    required: false
+    default: '0.72'
+  max-sections:
+    description: Maximum number of documentation sections evaluated per run.
+    required: false
+    default: '10'
+  changed-line-ratio-threshold:
+    description: Maximum changed-line ratio allowed for automatic patching before routing to draft review.
+    required: false
+    default: '0.35'
+  semantic-linking-enabled:
+    description: Enable semantic embedding fallback for unlinked sections/artifacts.
+    required: false
+    default: 'true'
+  auto-merge:
+    description: Request GitHub auto-merge on generated correction PRs when repository policy allows.
+    required: false
+    default: 'false'
+  merge-method:
+    description: Auto-merge method (MERGE, SQUASH, or REBASE).
+    required: false
+    default: SQUASH
+  repo-root:
+    description: Repository workspace root path inside the container.
+    required: false
+    default: /github/workspace
+  output-dir:
+    description: Output directory relative to repo-root for mapping.json and report.md.
+    required: false
+    default: .self-healing-docs
+
+outputs:
+  stale-count:
+    description: Number of stale documentation sections detected.
+    value: ${{ steps.run_action.outputs.stale-count }}
+  autofix-count:
+    description: Number of approved auto-fix decisions applied.
+    value: ${{ steps.run_action.outputs.autofix-count }}
+  review-count:
+    description: Number of complex or low-confidence items routed to human review.
+    value: ${{ steps.run_action.outputs.review-count }}
+  correction-pr-url:
+    description: URL of the generated correction pull request, if created.
+    value: ${{ steps.run_action.outputs.correction-pr-url }}
+  report-path:
+    description: Path to the generated report.md file.
+    value: ${{ steps.run_action.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build Self-Healing Docs Docker Image
+      shell: bash
+      run: |
+        set -euo pipefail
+        ACTION_REPO_ROOT="$(cd "${{ github.action_path }}/../../.." && pwd)"
+        docker build \
+          -f "${ACTION_REPO_ROOT}/self-healing-docs/Dockerfile" \
+          -t self-healing-docs:action \
+          "${ACTION_REPO_ROOT}"
+
+    - name: Run Self-Healing Docs Container
+      id: run_action
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        SELF_HEALING_MODE: ${{ inputs.scan-mode }}
+        SELF_HEALING_CHAT_MODEL: ${{ inputs.chat-model }}
+        SELF_HEALING_EMBEDDING_MODEL: ${{ inputs.embedding-model }}
+        OLLAMA_BASE_URL: ${{ inputs.ollama-base-url }}
+        PGVECTOR_JDBC_URL: ${{ inputs.pgvector-jdbc-url }}
+        PGVECTOR_USER: ${{ inputs.pgvector-user }}
+        PGVECTOR_PASSWORD: ${{ inputs.pgvector-password }}
+        PGVECTOR_TABLE_NAME: ${{ inputs.pgvector-table-name }}
+        PGVECTOR_INITIALIZE_SCHEMA: ${{ inputs.pgvector-initialize-schema }}
+        SELF_HEALING_CONFIDENCE_THRESHOLD: ${{ inputs.confidence-threshold }}
+        SELF_HEALING_MIN_LINK_SIMILARITY: ${{ inputs.min-link-similarity }}
+        SELF_HEALING_MAX_SECTIONS: ${{ inputs.max-sections }}
+        SELF_HEALING_CHANGED_LINE_RATIO_THRESHOLD: ${{ inputs.changed-line-ratio-threshold }}
+        SELF_HEALING_SEMANTIC_LINKING_ENABLED: ${{ inputs.semantic-linking-enabled }}
+        SELF_HEALING_AUTO_MERGE: ${{ inputs.auto-merge }}
+        SELF_HEALING_MERGE_METHOD: ${{ inputs.merge-method }}
+        SELF_HEALING_REPO_ROOT: ${{ inputs.repo-root }}
+        SELF_HEALING_OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        set -euo pipefail
+        DOCKER_ARGS=(
+          --rm
+          --network host
+          -v "${{ github.workspace }}:/github/workspace"
+          -w /github/workspace
+          -e GITHUB_TOKEN
+          -e GITHUB_REPOSITORY
+          -e GITHUB_ACTOR
+          -e GITHUB_EVENT_NAME
+          -e SELF_HEALING_MODE
+          -e SELF_HEALING_CHAT_MODEL
+          -e SELF_HEALING_EMBEDDING_MODEL
+          -e OLLAMA_BASE_URL
+          -e PGVECTOR_JDBC_URL
+          -e PGVECTOR_USER
+          -e PGVECTOR_PASSWORD
+          -e PGVECTOR_TABLE_NAME
+          -e PGVECTOR_INITIALIZE_SCHEMA
+          -e SELF_HEALING_CONFIDENCE_THRESHOLD
+          -e SELF_HEALING_MIN_LINK_SIMILARITY
+          -e SELF_HEALING_MAX_SECTIONS
+          -e SELF_HEALING_CHANGED_LINE_RATIO_THRESHOLD
+          -e SELF_HEALING_SEMANTIC_LINKING_ENABLED
+          -e SELF_HEALING_AUTO_MERGE
+          -e SELF_HEALING_MERGE_METHOD
+          -e SELF_HEALING_REPO_ROOT
+          -e SELF_HEALING_OUTPUT_DIR
+        )
+        if [ -n "${GITHUB_EVENT_PATH:-}" ] && [ -f "${GITHUB_EVENT_PATH}" ]; then
+          DOCKER_ARGS+=(-v "${GITHUB_EVENT_PATH}:${GITHUB_EVENT_PATH}:ro" -e GITHUB_EVENT_PATH)
+        fi
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          touch "${GITHUB_STEP_SUMMARY}"
+          DOCKER_ARGS+=(-v "${GITHUB_STEP_SUMMARY}:${GITHUB_STEP_SUMMARY}" -e GITHUB_STEP_SUMMARY)
+        fi
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          touch "${GITHUB_OUTPUT}"
+          DOCKER_ARGS+=(-v "${GITHUB_OUTPUT}:${GITHUB_OUTPUT}" -e GITHUB_OUTPUT)
+        fi
+        docker run "${DOCKER_ARGS[@]}" self-healing-docs:action
