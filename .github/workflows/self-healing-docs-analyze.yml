@@ -25,6 +25,7 @@ jobs:
   analyze-docs:
     name: Analyze Code-to-Doc Drift
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     if: >-
       github.event_name == 'workflow_dispatch' ||
       github.event.pull_request.head.repo.full_name == github.repository
@@ -45,6 +46,8 @@ jobs:
           --health-retries=10
       ollama:
         image: ollama/ollama:latest
+        env:
+          OLLAMA_KEEP_ALIVE: 10m
         ports:
           - '11434:11434'
 
@@ -79,7 +82,7 @@ jobs:
 
       - name: Pull Ollama Models
         env:
-          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
           EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
         run: |
           set -euo pipefail
@@ -104,7 +107,7 @@ jobs:
 
       - name: Verify Ollama Models
         env:
-          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
+          CHAT_MODEL: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
           EMBEDDING_MODEL: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
         run: |
           set -euo pipefail
@@ -121,12 +124,14 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           scan-mode: ${{ github.event_name == 'workflow_dispatch' && inputs.scan_mode || 'pr' }}
-          chat-model: ${{ vars.SELF_HEALING_CHAT_MODEL || 'llama3.2' }}
+          chat-model: ${{ vars.SELF_HEALING_CHAT_MODEL || 'qwen2.5:1.5b' }}
           embedding-model: ${{ vars.SELF_HEALING_EMBEDDING_MODEL || 'nomic-embed-text' }}
           ollama-base-url: ${{ secrets.OLLAMA_BASE_URL || 'http://localhost:11434' }}
           pgvector-jdbc-url: jdbc:postgresql://localhost:5432/self_healing_docs
           pgvector-user: postgres
           pgvector-password: postgres
+          semantic-linking-enabled: ${{ vars.SELF_HEALING_SEMANTIC_LINKING_ENABLED || 'true' }}
+          max-sections: ${{ vars.SELF_HEALING_MAX_SECTIONS || '5' }}
           auto-merge: ${{ vars.SELF_HEALING_AUTO_MERGE || 'false' }}
           output-dir: .self-healing-docs
 

@@ -91,7 +91,12 @@ public class CorrectionValidator {
                             .prompt()
                             .system(systemPrompt)
                             .user(userPrompt)
-                            .options(OllamaChatOptions.builder().temperature(0.0))
+                            .options(
+                                    OllamaChatOptions.builder()
+                                            .temperature(0.0)
+                                            .format("json")
+                                            .numPredict(512)
+                                            .keepAlive("10m"))
                             .call()
                             .content();
         } catch (RuntimeException e) {

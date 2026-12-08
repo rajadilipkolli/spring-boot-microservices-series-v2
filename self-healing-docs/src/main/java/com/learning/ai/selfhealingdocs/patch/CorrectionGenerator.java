@@ -82,7 +82,12 @@ public class CorrectionGenerator {
                             .prompt()
                             .system(systemPrompt)
                             .user(userPrompt)
-                            .options(OllamaChatOptions.builder().temperature(0.0))
+                            .options(
+                                    OllamaChatOptions.builder()
+                                            .temperature(0.0)
+                                            .format("json")
+                                            .numPredict(1024)
+                                            .keepAlive("10m"))
                             .call()
                             .content();
         } catch (RuntimeException e) {
