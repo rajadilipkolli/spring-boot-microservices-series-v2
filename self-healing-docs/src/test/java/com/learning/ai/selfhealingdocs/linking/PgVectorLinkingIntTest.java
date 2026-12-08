@@ -16,6 +16,7 @@ import com.learning.ai.selfhealingdocs.model.MarkdownSection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -35,6 +36,11 @@ class PgVectorLinkingIntTest extends AbstractIntegrationTest {
     @Autowired private SemanticLinker semanticLinker;
 
     @Autowired private JdbcTemplate jdbcTemplate;
+
+    @BeforeEach
+    void cleanVectorStore() {
+        jdbcTemplate.execute("TRUNCATE TABLE self_healing_docs_vectors");
+    }
 
     @Test
     void shouldLinkUnlinkedItemsViaNomicEmbedTextAndDeduplicatePersistedContentHashes() {

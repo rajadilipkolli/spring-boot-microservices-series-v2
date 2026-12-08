@@ -86,7 +86,7 @@ public class CorrectionGenerator {
                                     OllamaChatOptions.builder()
                                             .temperature(0.0)
                                             .format("json")
-                                            .numPredict(1024)
+                                            .numPredict(2048)
                                             .keepAlive("10m"))
                             .call()
                             .content();
