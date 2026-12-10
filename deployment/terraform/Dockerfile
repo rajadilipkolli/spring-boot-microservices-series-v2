@@ -14,6 +14,14 @@ FROM hashicorp/terraform:1.17
 # The hashicorp/terraform image is Alpine-based.
 RUN apk add --no-cache curl jq wget
 
+# Fetch the locked provider when building the image. Keep the mirror outside
+# /terraform so the Compose module bind mount does not hide it.
+WORKDIR /terraform
+COPY keycloak/versions.tf keycloak/.terraform.lock.hcl ./
+RUN terraform providers mirror /opt/terraform-providers
+COPY terraform.rc /etc/terraform.rc
+ENV TF_CLI_CONFIG_FILE=/etc/terraform.rc
+
 # Copy the Terraform module.
 COPY keycloak/ /terraform/
 
@@ -31,7 +39,5 @@ RUN mkdir -p /terraform/.terraform
 # Switch to a non-root user.
 # UID 65532 matches the distroless `nonroot` convention used across this repo.
 USER 65532:65532
-
-WORKDIR /terraform
 
 ENTRYPOINT ["/entrypoint.sh"]
