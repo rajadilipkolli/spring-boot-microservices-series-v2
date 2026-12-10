@@ -265,6 +265,25 @@ class KafkaStreamsConfigTest {
         }
     }
 
+    @Test
+    void usesExplicitInternalNamesIsolatedFromLegacyOrderDtoTopology() {
+        var config = new KafkaStreamsConfig(mock(OrderManageService.class));
+        var builder = new StreamsBuilder();
+        try (var serde = config.orderDtoSerde()) {
+            config.stream(builder, serde);
+            String topologyDescription = builder.build().describe().toString();
+            assertThat(topologyDescription)
+                    .contains("payment-orders-by-attempt-tenant-repartition")
+                    .contains("stock-orders-by-attempt-tenant-repartition")
+                    .contains("order-saga-tenant-join-this-join-store")
+                    .contains("order-saga-tenant-join-other-join-store")
+                    .doesNotContain("KSTREAM-KEY-SELECT-0000000002-repartition")
+                    .doesNotContain("KSTREAM-KEY-SELECT-0000000005-repartition")
+                    .doesNotContain("KSTREAM-JOINTHIS-0000000014-store")
+                    .doesNotContain("KSTREAM-JOINOTHER-0000000015-store");
+        }
+    }
+
     private static RecordHeaders tenantHeaders(TenantProperties properties, String tenantId) {
         RecordHeaders headers = new RecordHeaders();
         headers.add(properties.getHeaderName(), tenantId.getBytes(StandardCharsets.UTF_8));

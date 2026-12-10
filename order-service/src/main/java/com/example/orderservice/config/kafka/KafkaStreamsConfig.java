@@ -37,6 +37,7 @@ import org.apache.kafka.streams.kstream.JoinWindows;
 import org.apache.kafka.streams.kstream.KStream;
 import org.apache.kafka.streams.kstream.Printed;
 import org.apache.kafka.streams.kstream.Produced;
+import org.apache.kafka.streams.kstream.Repartitioned;
 import org.apache.kafka.streams.kstream.StreamJoined;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessor;
 import org.apache.kafka.streams.processor.api.FixedKeyProcessorContext;
@@ -165,16 +166,20 @@ class KafkaStreamsConfig {
         Serde<@NonNull TenantOrder> tenantOrderSerde =
                 new JacksonJsonSerde<>(TenantOrder.class).noTypeInfo();
 
-        correlateByAttempt(paymentStream)
+        correlateByAttempt(paymentStream, "payment-orders", tenantOrderSerde)
                 .join(
                         correlateByAttempt(
                                 kafkaStreamBuilder.stream(
                                         STOCK_ORDERS_TOPIC,
-                                        Consumed.with(Serdes.String(), orderSerde))),
+                                        Consumed.with(Serdes.String(), orderSerde)),
+                                "stock-orders",
+                                tenantOrderSerde),
                         this::confirmForMatchingTenant,
                         JoinWindows.ofTimeDifferenceAndGrace(
                                 Duration.ofSeconds(30), Duration.ofSeconds(30)),
-                        StreamJoined.with(Serdes.String(), tenantOrderSerde, tenantOrderSerde))
+                        StreamJoined.with(Serdes.String(), tenantOrderSerde, tenantOrderSerde)
+                                .withName("order-saga-tenant")
+                                .withStoreName("order-saga-tenant-join"))
                 .filter((key, tenantOrder) -> tenantOrder != null && tenantOrder.order() != null)
                 .process(TenantHeaderPublishingProcessor::new)
                 .peek((k, o) -> log.debug("Output of Stream : {} for key :{}", o, k))
@@ -187,10 +192,14 @@ class KafkaStreamsConfig {
 
     /**
      * Drops null orders, missing order IDs, and null or blank attempt IDs, captures each record's
-     * validated tenant header into {@link TenantOrder}, and keys the stream by {@code
-     * orderId:attemptId} for correlation.
+     * validated tenant header into {@link TenantOrder}, and repartitions the stream by {@code
+     * orderId:attemptId} into an explicitly named topic so {@link TenantOrder} records stay
+     * isolated from legacy {@link OrderDto}-formatted internal topics.
      */
-    private KStream<String, TenantOrder> correlateByAttempt(KStream<String, OrderDto> stream) {
+    private KStream<String, TenantOrder> correlateByAttempt(
+            KStream<String, OrderDto> stream,
+            String branchName,
+            Serde<@NonNull TenantOrder> tenantOrderSerde) {
         // Legacy responses cannot be correlated safely; NEW orders will be retried with an ID.
         return stream.filter((key, order) ->
                         order != null
@@ -200,7 +209,10 @@ class KafkaStreamsConfig {
                 .processValues(TenantExtractingProcessor::new)
                 .filter((key, tenantOrder) -> tenantOrder != null)
                 .selectKey((key, tenantOrder) ->
-                        tenantOrder.order().orderId() + ":" + tenantOrder.order().attemptId());
+                        tenantOrder.order().orderId() + ":" + tenantOrder.order().attemptId())
+                .repartition(
+                        Repartitioned.with(Serdes.String(), tenantOrderSerde)
+                                .withName(branchName + "-by-attempt-tenant"));
     }
 
     private @Nullable TenantOrder confirmForMatchingTenant(TenantOrder payment, TenantOrder stock) {

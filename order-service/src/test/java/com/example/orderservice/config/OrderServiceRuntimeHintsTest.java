@@ -187,7 +187,16 @@ class OrderServiceRuntimeHintsTest {
                                 "org.springframework.modulith.events.jobrunr.JobRunrExternalizationTransport"),
                         TypeReference.of(
                                 "org.springframework.modulith.events.kafka."
-                                        + "KafkaEventExternalizerConfiguration$KafkaOutboxConfiguration$JobRunrOutboxAutoConfiguration"));
+                                        + "KafkaEventExternalizerConfiguration$KafkaOutboxConfiguration$JobRunrOutboxAutoConfiguration"),
+                        TypeReference.of(
+                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder"));
+
+        assertThat(
+                        RuntimeHintsPredicates.reflection()
+                                .onType(
+                                        TypeReference.of(
+                                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder")))
+                .accepts(hints);
 
         assertThat(
                         RuntimeHintsPredicates.reflection()
