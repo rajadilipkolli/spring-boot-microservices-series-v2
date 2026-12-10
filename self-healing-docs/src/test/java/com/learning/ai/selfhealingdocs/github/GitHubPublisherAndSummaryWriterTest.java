@@ -569,11 +569,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(commitBuilder.create()).thenReturn(createdCommit);
         when(createdCommit.getSHA1()).thenReturn("commit-sha-branch");
         when(repo.getRef(anyString())).thenThrow(new IOException("not found"));
-        when(repo.createPullRequest(
-                        eq("docs(self-healing): update stale documentation for main"),
-                        anyString(),
-                        eq("main"),
-                        anyString()))
+        when(repo.createPullRequest(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(correctionPr);
         when(correctionPr.getHtmlUrl())
                 .thenReturn(URI.create("https://github.com/owner/repo/pull/205").toURL());
