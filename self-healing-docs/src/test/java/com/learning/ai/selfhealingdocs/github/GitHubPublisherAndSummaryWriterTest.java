@@ -37,7 +37,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.kohsuke.github.GHBranch;
+import org.kohsuke.github.GHCommitPointer;
 import org.kohsuke.github.GHCommit;
 import org.kohsuke.github.GHCommitBuilder;
 import org.kohsuke.github.GHIssueComment;
@@ -68,7 +68,7 @@ class GitHubPublisherAndSummaryWriterTest {
         GitHub github = mock(GitHub.class);
         GHRepository repo = mock(GHRepository.class);
         GHPullRequest originalPr = mock(GHPullRequest.class);
-        GHBranch originalPrHead = mock(GHBranch.class);
+        GHCommitPointer originalPrHead = mock(GHCommitPointer.class);
         when(originalPr.getHead()).thenReturn(originalPrHead);
         when(originalPrHead.getRef()).thenReturn("feat/original");
         GHPullRequest correctionPr = mock(GHPullRequest.class);
