@@ -63,7 +63,9 @@ class EventExternalizationConfig {
     ByteArrayJacksonJsonMessageConverter byteArrayJacksonJsonMessageConverter(
             ObjectProvider<JsonMapper> jsonMapper, TenantProperties tenantProperties) {
         return new ByteArrayJacksonJsonMessageConverter(jsonMapper.getIfUnique(JsonMapper::new)) {
-            /** Preserves the tenant header without adding Java type information to Kafka records. */
+            /**
+             * Preserves the tenant header without adding Java type information to Kafka records.
+             */
             @Override
             protected Headers initialRecordHeaders(Message<?> message) {
                 RecordHeaders headers = new RecordHeaders();
