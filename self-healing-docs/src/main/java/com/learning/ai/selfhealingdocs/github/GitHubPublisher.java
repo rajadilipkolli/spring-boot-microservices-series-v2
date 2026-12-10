@@ -193,10 +193,8 @@ public class GitHubPublisher {
                     true, false, "", false, "Loop guard: correction PR title prefix");
         }
 
-        String targetBranch =
-                hasText(context.headRef())
-                        ? context.headRef()
-                        : (originalPr.getHead() != null ? originalPr.getHead().getRef() : null);
+        String prHeadRef = originalPr.getHead() != null ? originalPr.getHead().getRef() : null;
+        String targetBranch = hasText(prHeadRef) ? prHeadRef : context.headRef();
 
         String correctionPrUrl = "";
         if (!autoFixes.isEmpty() && hasText(targetBranch)) {

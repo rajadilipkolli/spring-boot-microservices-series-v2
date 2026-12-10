@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.kohsuke.github.GHBranch;
 import org.kohsuke.github.GHCommit;
 import org.kohsuke.github.GHCommitBuilder;
 import org.kohsuke.github.GHIssueComment;
@@ -67,6 +68,9 @@ class GitHubPublisherAndSummaryWriterTest {
         GitHub github = mock(GitHub.class);
         GHRepository repo = mock(GHRepository.class);
         GHPullRequest originalPr = mock(GHPullRequest.class);
+        GHBranch originalPrHead = mock(GHBranch.class);
+        when(originalPr.getHead()).thenReturn(originalPrHead);
+        when(originalPrHead.getRef()).thenReturn("feat/original");
         GHPullRequest correctionPr = mock(GHPullRequest.class);
         GHCommit headCommit = mock(GHCommit.class);
         GHTree baseTree = mock(GHTree.class);
@@ -97,7 +101,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(repo.createPullRequest(
                         anyString(),
                         eq("self-healing-docs/fix-pr-99-abcdef1"),
-                        eq("feat/catalog"),
+                        eq("feat/original"),
                         anyString()))
                 .thenReturn(correctionPr);
         when(correctionPr.getNodeId()).thenReturn("PR_node_123");
