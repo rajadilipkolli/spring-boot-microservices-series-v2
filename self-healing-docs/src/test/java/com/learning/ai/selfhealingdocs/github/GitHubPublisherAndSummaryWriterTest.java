@@ -18,6 +18,7 @@ import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.MergeMethod;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher.AutoMergeClient;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher.PublishResult;
+import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
 import com.learning.ai.selfhealingdocs.model.ExtractionDiagnostic;
 import com.learning.ai.selfhealingdocs.model.ExtractionDiagnostic.DiagnosticSeverity;
@@ -537,6 +538,96 @@ class GitHubPublisherAndSummaryWriterTest {
         verify(repo, times(4)).getRef(refs.capture());
         assertThat(refs.getAllValues().subList(0, 3)).containsOnly(refs.getAllValues().getFirst());
         assertThat(refs.getAllValues().getFirst()).isNotEqualTo(refs.getValue());
+    }
+
+    @Test
+    void shouldOpenCorrectionPrAgainstBranchWhenPrNumberIsNull() throws Exception {
+        SelfHealingProperties props = new SelfHealingProperties();
+        GitHub github = mock(GitHub.class);
+        GHRepository repo = mock(GHRepository.class);
+        GHPullRequest correctionPr = mock(GHPullRequest.class);
+        GHCommit headCommit = mock(GHCommit.class);
+        GHTree baseTree = mock(GHTree.class);
+        GHTreeBuilder treeBuilder = mock(GHTreeBuilder.class);
+        GHTree newTree = mock(GHTree.class);
+        GHCommitBuilder commitBuilder = mock(GHCommitBuilder.class);
+        GHCommit createdCommit = mock(GHCommit.class);
+
+        when(github.getRepository("owner/repo")).thenReturn(repo);
+        when(repo.getCommit("abcdef1234567")).thenReturn(headCommit);
+        when(headCommit.getTree()).thenReturn(baseTree);
+        when(baseTree.getSha()).thenReturn("base-tree-sha");
+        when(repo.createTree()).thenReturn(treeBuilder);
+        when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
+        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.create()).thenReturn(newTree);
+        when(newTree.getSha()).thenReturn("new-tree-sha");
+        when(repo.createCommit()).thenReturn(commitBuilder);
+        when(commitBuilder.message(anyString())).thenReturn(commitBuilder);
+        when(commitBuilder.tree("new-tree-sha")).thenReturn(commitBuilder);
+        when(commitBuilder.parent("abcdef1234567")).thenReturn(commitBuilder);
+        when(commitBuilder.create()).thenReturn(createdCommit);
+        when(createdCommit.getSHA1()).thenReturn("commit-sha-branch");
+        when(repo.getRef(anyString())).thenThrow(new IOException("not found"));
+        when(repo.createPullRequest(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(correctionPr);
+        when(correctionPr.getHtmlUrl())
+                .thenReturn(URI.create("https://github.com/owner/repo/pull/205").toURL());
+
+        Map<String, String> env =
+                Map.of(
+                        "GITHUB_TOKEN", "tok",
+                        "GITHUB_REPOSITORY", "owner/repo");
+        GitHubPublisher publisher =
+                new GitHubPublisher(
+                        props, jsonMapper, t -> github, mock(AutoMergeClient.class), env::get);
+
+        GitEventContext workflowDispatchCtx =
+                new GitEventContext(
+                        "abcdef1234567",
+                        "abcdef1234567",
+                        null,
+                        true,
+                        false,
+                        "rajadilipkolli",
+                        "main",
+                        null,
+                        null,
+                        "owner/repo");
+
+        List<RepairDecision> decisions =
+                List.of(
+                        new RepairDecision(
+                                "c1",
+                                "sec-1",
+                                "self-healing-docs/README.md",
+                                DecisionOutcome.AUTO_FIX,
+                                0.95,
+                                true,
+                                0.05,
+                                List.of(),
+                                "Updated default",
+                                "patched",
+                                "# updated readme",
+                                ""));
+
+        PublishResult result = publisher.publish(workflowDispatchCtx, decisions, "Summary");
+
+        assertThat(result.skippedByGuard()).isFalse();
+        assertThat(result.correctionPrUrl()).isEqualTo("https://github.com/owner/repo/pull/205");
+        assertThat(result.commentUpdated()).isFalse();
+        verify(repo, never()).getPullRequest(ArgumentMatchers.anyInt());
+        ArgumentCaptor<String> branchName = ArgumentCaptor.forClass(String.class);
+        verify(repo)
+                .createPullRequest(
+                        eq("docs(self-healing): update stale documentation for main"),
+                        branchName.capture(),
+                        eq("main"),
+                        anyString());
+        String expectedBranchName =
+                "self-healing-docs/fix-" + StableIdFactory.contentHash("main") + "-abcdef1";
+        assertThat(branchName.getValue()).isEqualTo(expectedBranchName);
+        verify(repo).createRef("refs/heads/" + expectedBranchName, "commit-sha-branch");
     }
 
     @Test

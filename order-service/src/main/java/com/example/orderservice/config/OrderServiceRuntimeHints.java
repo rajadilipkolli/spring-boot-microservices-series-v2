@@ -259,9 +259,15 @@ public class OrderServiceRuntimeHints implements RuntimeHintsRegistrar {
                         MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                         MemberCategory.INVOKE_DECLARED_METHODS,
                         MemberCategory.ACCESS_DECLARED_FIELDS)
+                .registerType(
+                        TypeReference.of(
+                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder"),
+                        MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
+                        MemberCategory.INVOKE_DECLARED_METHODS,
+                        MemberCategory.ACCESS_DECLARED_FIELDS)
                 .registerType(TypeReference.of("java.lang.invoke.SerializedLambda"));
 
-        hints.serialization().registerType(TypeReference.of("java.lang.invoke.SerializedLambda"));
+        hints.reflection().registerType(TypeReference.of("java.lang.invoke.SerializedLambda"));
 
         Method retryNewOrdersMethod =
                 ReflectionUtils.findMethod(OrderRetryScheduler.class, "retryNewOrders");
