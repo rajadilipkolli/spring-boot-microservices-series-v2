@@ -50,6 +50,7 @@ import org.kohsuke.github.GHTreeBuilder;
 import org.kohsuke.github.GitHub;
 import org.kohsuke.github.PagedIterable;
 import org.kohsuke.github.PagedIterator;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -356,7 +357,39 @@ class GitHubPublisherAndSummaryWriterTest {
     }
 
     @Test
-    void shouldOpenCorrectionPrAgainstBranchWhenPrNumberIsNull() throws Exception {
+    void shouldSkipTagBeforeConnectingToGitHub() throws Exception {
+        GitHubPublisher.GitHubClientFactory factory =
+                mock(GitHubPublisher.GitHubClientFactory.class);
+        GitHubPublisher publisher =
+                new GitHubPublisher(
+                        new SelfHealingProperties(),
+                        jsonMapper,
+                        factory,
+                        mock(AutoMergeClient.class),
+                        Map.of("GITHUB_TOKEN", "tok", "GITHUB_REPOSITORY", "owner/repo")::get);
+        var tag =
+                new GitEventContext(
+                        "b",
+                        "h",
+                        null,
+                        true,
+                        false,
+                        "alice",
+                        "release/v1",
+                        null,
+                        null,
+                        "owner/repo",
+                        true);
+
+        PublishResult result = publisher.publish(tag, List.of(), "");
+        assertThat(result.skippedByGuard()).isTrue();
+        assertThat(result.guardReason()).contains("tag", "release/v1");
+        verify(factory, never()).connect(anyString());
+    }
+
+    @Test
+    void shouldReuseBranchCorrectionPrAndRefreshReviewsWithoutCollidingWithOtherBranches()
+            throws Exception {
         SelfHealingProperties props = new SelfHealingProperties();
         GitHub github = mock(GitHub.class);
         GHRepository repo = mock(GHRepository.class);
@@ -383,13 +416,24 @@ class GitHubPublisherAndSummaryWriterTest {
         when(commitBuilder.parent("abcdef1234567")).thenReturn(commitBuilder);
         when(commitBuilder.create()).thenReturn(createdCommit);
         when(createdCommit.getSHA1()).thenReturn("commit-sha-branch");
-        when(repo.getRef(anyString())).thenThrow(new IOException("not found"));
-        when(repo.createPullRequest(
-                        eq("docs(self-healing): update stale documentation for main"),
-                        eq("self-healing-docs/fix-main-abcdef1"),
-                        eq("main"),
-                        anyString()))
+        GHRef existingRef = mock(GHRef.class);
+        when(repo.getRef(anyString())).thenReturn(null, existingRef, existingRef, null);
+        when(repo.createPullRequest(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(correctionPr);
+
+        GHPullRequestQueryBuilder queryBuilder = mock(GHPullRequestQueryBuilder.class);
+        when(repo.queryPullRequests()).thenReturn(null, queryBuilder, queryBuilder, null);
+        when(queryBuilder.state(GHIssueState.OPEN)).thenReturn(queryBuilder);
+        when(queryBuilder.head(anyString())).thenReturn(queryBuilder);
+        when(queryBuilder.base("release/v1")).thenReturn(queryBuilder);
+        @SuppressWarnings("unchecked")
+        PagedIterable<GHPullRequest> prList = mock(PagedIterable.class);
+        @SuppressWarnings("unchecked")
+        PagedIterator<GHPullRequest> prIterator = mock(PagedIterator.class);
+        when(queryBuilder.list()).thenReturn(prList);
+        when(prList.iterator()).thenReturn(prIterator);
+        when(prIterator.hasNext()).thenReturn(true);
+        when(prIterator.next()).thenReturn(correctionPr);
         when(correctionPr.getHtmlUrl())
                 .thenReturn(URI.create("https://github.com/owner/repo/pull/205").toURL());
 
@@ -409,7 +453,7 @@ class GitHubPublisherAndSummaryWriterTest {
                         true,
                         false,
                         "rajadilipkolli",
-                        "main",
+                        "release/v1",
                         null,
                         null,
                         "owner/repo");
@@ -435,9 +479,60 @@ class GitHubPublisherAndSummaryWriterTest {
         assertThat(result.skippedByGuard()).isFalse();
         assertThat(result.correctionPrUrl()).isEqualTo("https://github.com/owner/repo/pull/205");
         assertThat(result.commentUpdated()).isFalse();
+        RepairDecision review =
+                new RepairDecision(
+                        "c2",
+                        "needs-review",
+                        "README.md",
+                        DecisionOutcome.HUMAN_REVIEW,
+                        0.5,
+                        true,
+                        0.1,
+                        List.of(),
+                        "Review this change",
+                        "",
+                        "",
+                        "");
+        assertThat(
+                        publisher
+                                .publish(
+                                        workflowDispatchCtx,
+                                        List.of(decisions.getFirst(), review),
+                                        "")
+                                .correctionPrUrl())
+                .isEqualTo(result.correctionPrUrl());
+        assertThat(publisher.publish(workflowDispatchCtx, decisions, "").correctionPrUrl())
+                .isEqualTo(result.correctionPrUrl());
+
+        ArgumentCaptor<String> bodies = ArgumentCaptor.forClass(String.class);
+        verify(correctionPr, times(2)).setBody(bodies.capture());
+        assertThat(bodies.getAllValues().getFirst()).contains("needs-review", "Review this change");
+        assertThat(bodies.getAllValues().getLast())
+                .contains("sec-1")
+                .doesNotContain("needs-review", "Human Review Required");
+
+        var otherBranch =
+                new GitEventContext(
+                        "abcdef1234567",
+                        "abcdef1234567",
+                        null,
+                        true,
+                        false,
+                        "alice",
+                        "release-v1",
+                        null,
+                        null,
+                        "owner/repo");
+        publisher.publish(otherBranch, decisions, "");
+
         verify(repo, never()).getPullRequest(ArgumentMatchers.anyInt());
-        verify(repo)
-                .createRef("refs/heads/self-healing-docs/fix-main-abcdef1", "commit-sha-branch");
+        verify(repo).createPullRequest(anyString(), anyString(), eq("release/v1"), anyString());
+        verify(repo).createPullRequest(anyString(), anyString(), eq("release-v1"), anyString());
+        verify(existingRef, times(2)).updateTo("commit-sha-branch", true);
+        ArgumentCaptor<String> refs = ArgumentCaptor.forClass(String.class);
+        verify(repo, times(4)).getRef(refs.capture());
+        assertThat(refs.getAllValues().subList(0, 3)).containsOnly(refs.getAllValues().getFirst());
+        assertThat(refs.getAllValues().getFirst()).isNotEqualTo(refs.getValue());
     }
 
     @Test

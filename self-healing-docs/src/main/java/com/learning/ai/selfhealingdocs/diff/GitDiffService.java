@@ -107,6 +107,7 @@ public class GitDiffService {
         String headSha = null;
         Integer prNumber = null;
         String headRef = null;
+        String eventRef = null;
         String baseRef = null;
         String headRepo = null;
         String baseRepo = null;
@@ -127,9 +128,7 @@ public class GitDiffService {
                     headRepo = nonBlankText(pr.path("head").path("repo").path("full_name"));
                     baseRepo = nonBlankText(pr.path("base").path("repo").path("full_name"));
                 }
-                if (headRef == null || headRef.isBlank()) {
-                    headRef = stripHeadsPrefix(nonBlankText(root.path("ref")));
-                }
+                eventRef = nonBlankText(root.path("ref"));
                 if (baseRepo == null || baseRepo.isBlank()) {
                     baseRepo = nonBlankText(root.path("repository").path("full_name"));
                 }
@@ -138,13 +137,30 @@ public class GitDiffService {
                 }
             }
         }
-        if (headRef == null || headRef.isBlank()) {
-            headRef = stripHeadsPrefix(nonBlankText(envLookup.apply("GITHUB_REF_NAME")));
+        boolean headTag = false;
+        if (headRef == null) {
+            String envRef = nonBlankText(envLookup.apply("GITHUB_REF"));
+            String refName = nonBlankText(envLookup.apply("GITHUB_REF_NAME"));
+            String selectedRef = eventRef;
+            if (selectedRef == null) {
+                // A qualified branch or tag carries more information than GITHUB_REF_NAME.
+                selectedRef = isBranchOrTag(envRef) || refName == null ? envRef : refName;
+            }
+            if (isBranchOrTag(selectedRef)) {
+                headTag = selectedRef.startsWith(Constants.R_TAGS);
+                headRef =
+                        selectedRef.substring(
+                                headTag ? Constants.R_TAGS.length() : Constants.R_HEADS.length());
+            } else {
+                // Dispatch payloads and GITHUB_REF_NAME can carry only the short name.
+                headTag =
+                        isBranchOrTag(envRef)
+                                ? envRef.startsWith(Constants.R_TAGS)
+                                : "tag".equalsIgnoreCase(envLookup.apply("GITHUB_REF_TYPE"));
+                headRef = selectedRef;
+            }
         }
-        if (headRef == null || headRef.isBlank()) {
-            headRef = stripHeadsPrefix(nonBlankText(envLookup.apply("GITHUB_REF")));
-        }
-        if (headRef == null || headRef.isBlank()) {
+        if (headRef == null && !headTag) {
             String fullBranch = repository.getFullBranch();
             if (fullBranch != null && fullBranch.startsWith(Constants.R_HEADS)) {
                 headRef = fullBranch.substring(Constants.R_HEADS.length());
@@ -190,7 +206,7 @@ public class GitDiffService {
         return new Comparison(
                 new GitEventContext(
                         baseSha, headSha, prNumber, fullScan, forkPr, actor, headRef, baseRef,
-                        headRepo, baseRepo),
+                        headRepo, baseRepo, headTag),
                 eventHead && !(configuredBase && configuredHead));
     }
 
@@ -527,10 +543,8 @@ public class GitDiffService {
         return text == null || text.isBlank() ? null : text.trim();
     }
 
-    private static String stripHeadsPrefix(String ref) {
-        if (ref == null || ref.isBlank()) {
-            return null;
-        }
-        return ref.startsWith(Constants.R_HEADS) ? ref.substring(Constants.R_HEADS.length()) : ref;
+    private static boolean isBranchOrTag(String ref) {
+        return ref != null
+                && (ref.startsWith(Constants.R_HEADS) || ref.startsWith(Constants.R_TAGS));
     }
 }

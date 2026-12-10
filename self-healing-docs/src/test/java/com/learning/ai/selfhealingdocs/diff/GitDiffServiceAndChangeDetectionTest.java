@@ -17,6 +17,7 @@ import com.learning.ai.selfhealingdocs.model.GitDiffSnapshot.ChangedFile;
 import com.learning.ai.selfhealingdocs.model.GitEventContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,8 @@ import org.eclipse.jgit.util.FS;
 import org.eclipse.jgit.util.SystemReader;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitDiffServiceAndChangeDetectionTest {
@@ -250,6 +253,49 @@ class GitDiffServiceAndChangeDetectionTest {
                         assertThat(c.changeKind()).isEqualTo(ChangeKind.UNCHANGED);
                         assertThat(c.oldCode()).isEqualTo(c.newCode());
                     });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "refs/tags/release/v1, , , , true, release/v1",
+        "release/v1, refs/tags/release/v1, release/v1, , true, release/v1",
+        ", refs/tags/release/v1, release/v1, , true, release/v1",
+        ", refs/tags/release/v1, , , true, release/v1",
+        ", , release/v1, tag, true, release/v1",
+        "refs/heads/release/v1, , , , false, release/v1",
+        ", refs/heads/release/v1, release/v1, branch, false, release/v1",
+        ", , release/v1, branch, false, release/v1",
+        "refs/heads/refs/tags/release/v1, , , , false, refs/tags/release/v1"
+    })
+    void shouldPreserveDispatchRefType(
+            String eventRef,
+            String fullRef,
+            String refName,
+            String refType,
+            boolean tag,
+            String expectedRef,
+            @TempDir Path tempDir)
+            throws Exception {
+        Path repoDir = Files.createDirectory(tempDir.resolve("repo"));
+        try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
+            git.commit().setAllowEmpty(true).setMessage("init").call();
+            Map<String, String> env = new HashMap<>();
+            env.put("GITHUB_EVENT_NAME", "workflow_dispatch");
+            env.put("GITHUB_REF", fullRef);
+            env.put("GITHUB_REF_NAME", refName);
+            env.put("GITHUB_REF_TYPE", refType);
+            if (eventRef != null) {
+                Path event = tempDir.resolve("dispatch.json");
+                Files.writeString(event, jsonMapper.writeValueAsString(Map.of("ref", eventRef)));
+                env.put("GITHUB_EVENT_PATH", event.toString());
+            }
+
+            GitDiffService diffService =
+                    new GitDiffService(new SelfHealingProperties(), jsonMapper, env::get);
+            GitEventContext context = diffService.captureDiff(repoDir, Set.of()).eventContext();
+            assertThat(context.headTag()).isEqualTo(tag);
+            assertThat(context.headRef()).isEqualTo(expectedRef);
         }
     }
 

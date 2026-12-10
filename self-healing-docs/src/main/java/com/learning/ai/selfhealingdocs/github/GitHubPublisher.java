@@ -5,6 +5,7 @@ package com.learning.ai.selfhealingdocs.github;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.MergeMethod;
+import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.model.GitEventContext;
 import com.learning.ai.selfhealingdocs.model.RepairDecision;
 import com.learning.ai.selfhealingdocs.model.RepairDecision.DecisionOutcome;
@@ -120,6 +121,14 @@ public class GitHubPublisher {
         if (context == null) {
             return new PublishResult(true, false, "", false, "No GitEventContext available");
         }
+        if (context.headTag()) {
+            return new PublishResult(
+                    true,
+                    false,
+                    "",
+                    false,
+                    "Correction PR requires a branch; selected ref is tag " + context.headRef());
+        }
         if (isBotActor(context.actor())) {
             return new PublishResult(
                     true, false, "", false, "Loop guard: bot actor " + context.actor());
@@ -233,7 +242,7 @@ public class GitHubPublisher {
                         ? CORRECTION_BRANCH_PREFIX + "fix-pr-" + context.prNumber() + "-" + shortSha
                         : CORRECTION_BRANCH_PREFIX
                                 + "fix-"
-                                + sanitizeBranchSegment(targetBranch)
+                                + StableIdFactory.contentHash(targetBranch)
                                 + "-"
                                 + shortSha;
         String targetLabel =
@@ -276,6 +285,14 @@ public class GitHubPublisher {
                         ? existingPr
                         : repo.createPullRequest(prTitle, branchName, targetBranch, prBody);
 
+        if (existingPr != null && context.prNumber() == null) {
+            try {
+                existingPr.setBody(prBody);
+            } catch (IOException | RuntimeException e) {
+                throw new GitHubPublishException(correctionPrUrl(existingPr), e);
+            }
+        }
+
         if (properties.isAutoMerge()) {
             try {
                 autoMergeClient.enableAutoMerge(
@@ -287,7 +304,11 @@ public class GitHubPublisher {
                         e.getMessage());
             }
         }
-        return correctionPr.getHtmlUrl() != null ? correctionPr.getHtmlUrl().toString() : "";
+        return correctionPrUrl(correctionPr);
+    }
+
+    private static String correctionPrUrl(GHPullRequest pr) {
+        return pr.getHtmlUrl() != null ? pr.getHtmlUrl().toString() : "";
     }
 
     private static GHPullRequest findOpenCorrectionPr(
@@ -382,13 +403,6 @@ public class GitHubPublisher {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
-    }
-
-    private static String sanitizeBranchSegment(String branch) {
-        if (!hasText(branch)) {
-            return "branch";
-        }
-        return branch.trim().replaceAll("[^A-Za-z0-9._-]+", "-");
     }
 
     private static String buildMarkerComment(
