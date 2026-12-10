@@ -21,6 +21,7 @@ import com.example.e2e.models.CustomerRequest;
 import com.example.e2e.models.OrderItemRequest;
 import com.example.e2e.models.OrderRequest;
 import com.example.e2e.models.ProductRequest;
+import io.restassured.http.ContentType;
 import io.restassured.response.Response;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -295,5 +296,34 @@ class RetailStoreWebappAuthE2ETest {
                                 + createdOrderId
                                 + "' }.customerId.toString()",
                         equalTo(createdCustomerId.toString()));
+    }
+
+    @Test
+    @Order(13)
+    @DisplayName(
+            "OrderServiceClient: GET /order-service/api/orders/{id} (retail order reaches terminal state)")
+    void shouldReachTerminalStateForRetailOrderWithAuthToken() {
+        assertThat(createdOrderId).isNotNull();
+
+        Duration pollInterval = Duration.ofSeconds(5);
+        await("Retail order " + createdOrderId + " should reach a terminal state")
+                .atMost(Duration.ofSeconds(60))
+                .pollDelay(pollInterval)
+                .pollInterval(pollInterval)
+                .untilAsserted(() -> {
+                    Response orderCheck =
+                            given().spec(E2EConfig.authenticatedRequestSpec())
+                                    .accept(ContentType.JSON)
+                                    .when()
+                                    .get("/order-service/api/orders/{id}", createdOrderId)
+                                    .then()
+                                    .statusCode(200)
+                                    .extract()
+                                    .response();
+
+                    String status = orderCheck.jsonPath().getString("status");
+                    log.info("Polled retail order {} status: {}", createdOrderId, status);
+                    assertThat(status).isIn("CONFIRMED", "REJECTED", "ROLLBACK", "FAILED");
+                });
     }
 }
