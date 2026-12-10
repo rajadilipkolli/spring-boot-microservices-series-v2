@@ -165,7 +165,8 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 String outcomeStatus = storedOutcomeOpt.get();
                 OrderDto replayOrderDto =
                         orderDto.withStatusAndSource(outcomeStatus, AppConstants.SOURCE);
-                eventPublisher.publishEvent(new InventoryProcessedEvent(replayOrderDto));
+                eventPublisher.publishEvent(
+                        InventoryProcessedEvent.withCurrentTenant(replayOrderDto));
                 LOGGER.info(
                         "Replayed Order with status {} for attempt {} : {} from inventory service"
                                 + " to topic {}",
@@ -204,7 +205,8 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                             Instant.now());
                 }
             }
-            eventPublisher.publishEvent(new InventoryProcessedEvent(rejectedOrderDto));
+            eventPublisher.publishEvent(
+                    InventoryProcessedEvent.withCurrentTenant(rejectedOrderDto));
             LOGGER.info(
                     "Sent Order with status REJECT (products not found): {} from inventory service"
                             + " to topic {}",
@@ -275,7 +277,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             processedOrderEventRepository.claim(
                     orderDto.orderId(), "RESERVE_REPLY:" + orderDto.attemptId(), Instant.now());
         }
-        eventPublisher.publishEvent(new InventoryProcessedEvent(orderWithSource));
+        eventPublisher.publishEvent(InventoryProcessedEvent.withCurrentTenant(orderWithSource));
         LOGGER.info(
                 "Sent Order with status {} : {} from inventory service to topic {}",
                 orderWithSource.status(),
