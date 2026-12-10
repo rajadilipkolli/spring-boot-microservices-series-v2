@@ -26,14 +26,9 @@
 - **Serialization & Tenant Propagation Mechanics**:
   - Annotated with `@Externalized("stock-orders")` and holds `(OrderDto order, String tenantId)` so the outbox stores the active tenant alongside the order outcome.
   - `EventExternalizationConfig` unwraps `order` via `.mapping(...)` into a Spring `Message<OrderDto>` carrying the `X-Tenant-Id` header when `tenantId` is present.
-  - Wrapped with custom `ByteArrayJacksonJsonMessageConverter` configured to return empty initial Kafka headers:
-    ```java
-    @Override
-    protected Headers initialRecordHeaders(Message<?> message) {
-        return new RecordHeaders();
-    }
-    ```
-  - **Flat JSON without Type Headers**: Prevents leaking internal Spring Modulith or Inventory Java class names across service boundaries while preserving mapped `X-Tenant-Id` headers via `MessagingMessageConverter`. Produces raw, flat `OrderDto` JSON matching downstream Kafka Streams deserialization expectations.
+  - Wrapped with a custom `ByteArrayJacksonJsonMessageConverter` that copies the configured `X-Tenant-Id` message header into Kafka record headers when present.
+  - **Flat JSON without Type Headers**: Prevents leaking internal Spring Modulith or Inventory Java class names across service boundaries while preserving tenant context for downstream Kafka Streams correlation. Produces raw, flat `OrderDto` JSON matching downstream Kafka Streams deserialization expectations.
+  - **Regression Test**: `KafkaListenerConfigIntTest#onNewOrderEvent_PropagatesTenantHeaderThroughOutbox` verifies the externalized stock outcome retains the tenant identifier.
 
 ### 2.2 Cross-Service Correlation with Order Service
 - **Downstream Consumer**: `order-service` via `KafkaStreamsConfig.java`.
