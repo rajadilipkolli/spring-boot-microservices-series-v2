@@ -3,7 +3,7 @@
 # entrypoint.sh — Terraform runner entrypoint
 #
 # 1. Waits for Keycloak's /health/ready endpoint to return HTTP 200.
-# 2. Initialises Terraform (downloads provider into /tmp/.terraform).
+# 2. Initialises Terraform using the provider mirror baked into the image.
 # 3. Plans and applies the keycloak module.
 # 4. Provisions seed-user passwords through the Keycloak Admin API.
 #
@@ -29,7 +29,7 @@ until curl -sf "${HEALTH_URL}" 2>/dev/null | grep -q '"status".*"UP"'; do
 done
 echo "[entrypoint] Keycloak is ready."
 
-# Write provider cache + state files into /tmp so the read-only root filesystem
+# Write Terraform working data into /tmp so the read-only root filesystem
 # and non-root volume mount constraints are satisfied.
 export TF_DATA_DIR="/tmp/.terraform"
 LOCK_TIMEOUT="60s"
