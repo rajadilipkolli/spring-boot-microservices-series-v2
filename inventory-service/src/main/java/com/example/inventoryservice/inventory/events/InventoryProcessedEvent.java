@@ -7,40 +7,28 @@
 package com.example.inventoryservice.inventory.events;
 
 import com.example.common.dto.OrderDto;
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
+import com.example.common.multitenancy.TenantContext;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.events.Externalized;
 
 /**
  * Externalizable Spring Modulith event representing the outcome of inventory processing for an
- * order, routed to the {@code stock-orders} Kafka topic.
+ * order, routed to the {@code stock-orders} Kafka topic along with the captured tenant identifier.
  *
- * <p><b>Why {@code @JsonValue} is used:</b> Annotating {@code @JsonValue} on {@code order}
- * instructs Jackson to serialize the underlying {@link OrderDto} directly as the root JSON payload
- * instead of wrapping it inside a nested JSON envelope like {@code {"order": { ... }}}.<br>
- * <i>What happens if not added:</i> Downstream consumers (such as {@code order-service}'s Kafka
- * Streams topology) expect a flat {@link OrderDto} JSON object on {@code stock-orders}. Without
- * {@code @JsonValue}, the output JSON would be wrapped in {@code {"order": { ... }}}, causing
- * deserialization failures or unpopulated fields on consumers expecting the raw order structure.
- *
- * <p><b>Why {@code @JsonCreator} is used:</b> Annotating {@code @JsonCreator} on the
- * single-argument compact constructor tells Jackson to instantiate {@link InventoryProcessedEvent}
- * by delegating directly to the unwrapped {@link OrderDto} payload during deserialization (e.g. in
- * test suites, event reprocessing, or outbox recovery).<br>
- * <i>What happens if not added:</i> When {@code @JsonValue} unwraps serialization to a single
- * delegate, Jackson requires a matching {@code @JsonCreator} to map that unwrapped JSON payload
- * back into the wrapper record. Without it, Jackson throws deserialization exceptions (such as
- * {@code InvalidDefinitionException} or {@code MismatchedInputException}) when attempting to read
- * the event.
+ * <p>{@code EventExternalizationConfig} unwraps {@link #order()} as the Kafka payload and attaches
+ * {@link #tenantId()} as the {@code X-Tenant-Id} header so downstream Kafka Streams processing
+ * receives a flat {@link OrderDto} JSON payload plus the originating tenant context.
  */
 @Externalized("stock-orders")
-public record InventoryProcessedEvent(@JsonValue OrderDto order) {
-    /**
-     * Compact constructor allowing Jackson to deserialize directly from the unwrapped {@link
-     * OrderDto}.
-     */
-    @JsonCreator
+public record InventoryProcessedEvent(OrderDto order, @Nullable String tenantId) {
+
+    /** Creates an event with no explicit tenant identifier. */
     public InventoryProcessedEvent(OrderDto order) {
-        this.order = order;
+        this(order, null);
+    }
+
+    /** Captures the active {@link TenantContext} identifier alongside the order outcome. */
+    public static InventoryProcessedEvent withCurrentTenant(OrderDto order) {
+        return new InventoryProcessedEvent(order, TenantContext.getTenantId().orElse(null));
     }
 }

@@ -6,7 +6,9 @@
 
 package com.example.inventoryservice.inventory.config;
 
+import com.example.common.multitenancy.TenantProperties;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
+import java.nio.charset.StandardCharsets;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.springframework.beans.factory.ObjectProvider;
@@ -14,6 +16,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.support.converter.ByteArrayJacksonJsonMessageConverter;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.modulith.events.EventExternalizationConfiguration;
 import org.springframework.modulith.events.RoutingTarget;
 import tools.jackson.databind.json.JsonMapper;
@@ -22,18 +25,33 @@ import tools.jackson.databind.json.JsonMapper;
 class EventExternalizationConfig {
 
     /**
-     * Selects events annotated for externalization and routes inventory outcomes to {@code
-     * stock-orders}, keyed by the order ID as a string.
+     * Selects events annotated for externalization, unwraps the {@code OrderDto} payload with the
+     * captured tenant header when present, and routes inventory outcomes to {@code stock-orders}
+     * keyed by the order ID as a string.
      */
     @Bean
-    EventExternalizationConfiguration eventExternalizationConfiguration() {
+    EventExternalizationConfiguration eventExternalizationConfiguration(
+            TenantProperties tenantProperties) {
         return EventExternalizationConfiguration.externalizing()
                 .select(EventExternalizationConfiguration.annotatedAsExternalized())
+                .mapping(InventoryProcessedEvent.class, it -> toKafkaPayload(it, tenantProperties))
                 .route(
                         InventoryProcessedEvent.class,
                         it ->
                                 RoutingTarget.forTarget("stock-orders")
                                         .andKey(String.valueOf(it.order().orderId())))
+                .build();
+    }
+
+    private Object toKafkaPayload(
+            InventoryProcessedEvent event, TenantProperties tenantProperties) {
+        String tenantId = event.tenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return event.order();
+        }
+        return MessageBuilder.withPayload(event.order())
+                .setHeader(
+                        tenantProperties.getHeaderName(), tenantId.getBytes(StandardCharsets.UTF_8))
                 .build();
     }
 
@@ -43,12 +61,17 @@ class EventExternalizationConfig {
      */
     @Bean
     ByteArrayJacksonJsonMessageConverter byteArrayJacksonJsonMessageConverter(
-            ObjectProvider<JsonMapper> jsonMapper) {
+            ObjectProvider<JsonMapper> jsonMapper, TenantProperties tenantProperties) {
         return new ByteArrayJacksonJsonMessageConverter(jsonMapper.getIfUnique(JsonMapper::new)) {
-            /** Returns empty Kafka headers so the converter does not add Java type information. */
+            /** Preserves the tenant header without adding Java type information to Kafka records. */
             @Override
             protected Headers initialRecordHeaders(Message<?> message) {
-                return new RecordHeaders();
+                RecordHeaders headers = new RecordHeaders();
+                Object tenantId = message.getHeaders().get(tenantProperties.getHeaderName());
+                if (tenantId instanceof byte[] tenantIdBytes) {
+                    headers.add(tenantProperties.getHeaderName(), tenantIdBytes);
+                }
+                return headers;
             }
         };
     }

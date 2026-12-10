@@ -3,7 +3,7 @@
 - **Service Name**: `inventory-service`
 - **Service Prefix**: `INV`
 
-- **Specification Version**: `1.1.2`
+- **Specification Version**: `1.1.3`
 
 - **Specification Status**: `Approved`
 - **Owner / Team**: Commerce Platform Squad
@@ -54,6 +54,9 @@ The service utilizes a hybrid persistence architecture combining **Spring Data J
 ---
 
 ## 3. Change Log
+
+### [1.1.3] - 2026-12
+- Clarified stock-event tenant-header propagation and linked its outbox regression test.
 
 ### [1.1.2] - 2026-11-06
 - Moved duplicate-create classification after transaction completion while preserving deletion failure propagation.
