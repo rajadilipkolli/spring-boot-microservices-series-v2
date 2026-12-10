@@ -140,19 +140,9 @@ public class GitHubPublisher {
 
         String token = envLookup.apply("GITHUB_TOKEN");
         String repoName = resolveRepositoryName(context);
-        if (token == null || token.isBlank() || repoName == null || context.prNumber() == null) {
+        if (!hasText(token) || !hasText(repoName)) {
             return new PublishResult(
-                    true, false, "", false, "Missing GITHUB_TOKEN, repository name, or PR number");
-        }
-
-        GitHub github = clientFactory.connect(token);
-        GHRepository repo = github.getRepository(repoName);
-        GHPullRequest originalPr = repo.getPullRequest(context.prNumber());
-
-        if (originalPr.getTitle() != null
-                && originalPr.getTitle().startsWith(CORRECTION_PR_TITLE_PREFIX)) {
-            return new PublishResult(
-                    true, false, "", false, "Loop guard: correction PR title prefix");
+                    true, false, "", false, "Missing GITHUB_TOKEN or repository name");
         }
 
         List<RepairDecision> autoFixes =
@@ -162,9 +152,47 @@ public class GitHubPublisher {
                         .filter(d -> d.outcome() == DecisionOutcome.HUMAN_REVIEW)
                         .toList();
 
+        if (context.prNumber() == null && autoFixes.isEmpty()) {
+            return new PublishResult(
+                    false, false, "", false, "No PR context and no auto-fix decisions to publish");
+        }
+
+        GitHub github = clientFactory.connect(token);
+        GHRepository repo = github.getRepository(repoName);
+
+        if (context.prNumber() == null) {
+            String targetBranch =
+                    hasText(context.headRef()) ? context.headRef() : repo.getDefaultBranch();
+            if (!hasText(targetBranch)) {
+                return new PublishResult(
+                        true, false, "", false, "Missing target branch for correction PR");
+            }
+            if (targetBranch.startsWith(CORRECTION_BRANCH_PREFIX)) {
+                return new PublishResult(
+                        true, false, "", false, "Loop guard: correction branch " + targetBranch);
+            }
+            String correctionPrUrl =
+                    openCorrectionPr(token, repo, context, targetBranch, autoFixes, humanReviews);
+            return new PublishResult(false, false, correctionPrUrl, false, null);
+        }
+
+        GHPullRequest originalPr = repo.getPullRequest(context.prNumber());
+
+        if (originalPr.getTitle() != null
+                && originalPr.getTitle().startsWith(CORRECTION_PR_TITLE_PREFIX)) {
+            return new PublishResult(
+                    true, false, "", false, "Loop guard: correction PR title prefix");
+        }
+
+        String targetBranch =
+                hasText(context.headRef())
+                        ? context.headRef()
+                        : (originalPr.getHead() != null ? originalPr.getHead().getRef() : null);
+
         String correctionPrUrl = "";
-        if (!autoFixes.isEmpty() && context.headRef() != null && !context.headRef().isBlank()) {
-            correctionPrUrl = openCorrectionPr(token, repo, context, autoFixes);
+        if (!autoFixes.isEmpty() && hasText(targetBranch)) {
+            correctionPrUrl =
+                    openCorrectionPr(token, repo, context, targetBranch, autoFixes, humanReviews);
         }
 
         boolean commentUpdated = false;
@@ -186,21 +214,32 @@ public class GitHubPublisher {
             String token,
             GHRepository repo,
             GitEventContext context,
-            List<RepairDecision> autoFixes)
+            String targetBranch,
+            List<RepairDecision> autoFixes,
+            List<RepairDecision> humanReviews)
             throws IOException {
         Map<String, String> filesToCommit = new LinkedHashMap<>();
         for (RepairDecision decision : autoFixes) {
             filesToCommit.put(decision.filePath(), decision.patchedFileContent());
         }
 
-        String shortSha =
-                context.headSha().length() > 7
-                        ? context.headSha().substring(0, 7)
-                        : context.headSha();
+        String baseSha =
+                hasText(context.headSha())
+                        ? context.headSha()
+                        : repo.getBranch(targetBranch).getSHA1();
+        String shortSha = baseSha.length() > 7 ? baseSha.substring(0, 7) : baseSha;
         String branchName =
-                CORRECTION_BRANCH_PREFIX + "fix-pr-" + context.prNumber() + "-" + shortSha;
+                context.prNumber() != null
+                        ? CORRECTION_BRANCH_PREFIX + "fix-pr-" + context.prNumber() + "-" + shortSha
+                        : CORRECTION_BRANCH_PREFIX
+                                + "fix-"
+                                + sanitizeBranchSegment(targetBranch)
+                                + "-"
+                                + shortSha;
+        String targetLabel =
+                context.prNumber() != null ? "PR #" + context.prNumber() : targetBranch;
 
-        GHCommit headCommit = repo.getCommit(context.headSha());
+        GHCommit headCommit = repo.getCommit(baseSha);
         GHTreeBuilder treeBuilder = repo.createTree().baseTree(headCommit.getTree().getSha());
         for (Map.Entry<String, String> entry : filesToCommit.entrySet()) {
             treeBuilder.textEntry(entry.getKey(), entry.getValue(), false);
@@ -213,10 +252,10 @@ public class GitHubPublisher {
                                 CORRECTION_PR_TITLE_PREFIX
                                         + " apply "
                                         + autoFixes.size()
-                                        + " verified doc fix(es) for PR #"
-                                        + context.prNumber())
+                                        + " verified doc fix(es) for "
+                                        + targetLabel)
                         .tree(tree.getSha())
-                        .parent(context.headSha())
+                        .parent(baseSha)
                         .create();
 
         String fullRef = "refs/heads/" + branchName;
@@ -228,15 +267,14 @@ public class GitHubPublisher {
         }
 
         String prTitle =
-                CORRECTION_PR_TITLE_PREFIX
-                        + " update stale documentation for PR #"
-                        + context.prNumber();
-        String prBody = buildCorrectionPrBody(context, autoFixes);
-        GHPullRequest existingPr = findOpenCorrectionPr(repo, branchName, context.headRef());
+                CORRECTION_PR_TITLE_PREFIX + " update stale documentation for " + targetLabel;
+        String prBody =
+                buildCorrectionPrBody(context, targetBranch, shortSha, autoFixes, humanReviews);
+        GHPullRequest existingPr = findOpenCorrectionPr(repo, branchName, targetBranch);
         GHPullRequest correctionPr =
                 existingPr != null
                         ? existingPr
-                        : repo.createPullRequest(prTitle, branchName, context.headRef(), prBody);
+                        : repo.createPullRequest(prTitle, branchName, targetBranch, prBody);
 
         if (properties.isAutoMerge()) {
             try {
@@ -293,14 +331,26 @@ public class GitHubPublisher {
     }
 
     private static String buildCorrectionPrBody(
-            GitEventContext context, List<RepairDecision> autoFixes) {
+            GitEventContext context,
+            String targetBranch,
+            String shortSha,
+            List<RepairDecision> autoFixes,
+            List<RepairDecision> humanReviews) {
         StringBuilder sb = new StringBuilder();
         sb.append("## Self-Healing Documentation Fixes\n\n");
-        sb.append("Targeted at PR #")
-                .append(context.prNumber())
-                .append(" branch `")
-                .append(context.headRef())
-                .append("`.\n\n");
+        if (context.prNumber() != null) {
+            sb.append("Targeted at PR #")
+                    .append(context.prNumber())
+                    .append(" branch `")
+                    .append(targetBranch)
+                    .append("`.\n\n");
+        } else {
+            sb.append("Targeted at branch `")
+                    .append(targetBranch)
+                    .append("` (commit `")
+                    .append(shortSha)
+                    .append("`).\n\n");
+        }
         for (RepairDecision decision : autoFixes) {
             sb.append("- **Section:** `")
                     .append(decision.sectionId())
@@ -315,7 +365,30 @@ public class GitHubPublisher {
                             decision.finalConfidence(),
                             decision.structuralValid()));
         }
+        if (context.prNumber() == null && !humanReviews.isEmpty()) {
+            sb.append("\n### Human Review Required\n\n");
+            for (RepairDecision review : humanReviews) {
+                sb.append("- `")
+                        .append(review.sectionId())
+                        .append("` (`")
+                        .append(review.complexityReasons())
+                        .append("`): ")
+                        .append(review.explanation())
+                        .append('\n');
+            }
+        }
         return sb.toString();
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private static String sanitizeBranchSegment(String branch) {
+        if (!hasText(branch)) {
+            return "branch";
+        }
+        return branch.trim().replaceAll("[^A-Za-z0-9._-]+", "-");
     }
 
     private static String buildMarkerComment(

@@ -221,11 +221,28 @@ class GitDiffServiceAndChangeDetectionTest {
 
             SelfHealingProperties props = new SelfHealingProperties();
             props.setMode(ScanMode.FULL);
-            Map<String, String> env = Map.of("GITHUB_EVENT_NAME", "workflow_dispatch");
+            Path eventFile = tempDir.resolve("workflow-dispatch-event.json");
+            Files.writeString(
+                    eventFile,
+                    """
+                    {
+                      "ref": "refs/heads/main",
+                      "repository": {"full_name": "owner/repo"},
+                      "sender": {"login": "developer"}
+                    }
+                    """);
+            Map<String, String> env =
+                    Map.of(
+                            "GITHUB_EVENT_NAME",
+                            "workflow_dispatch",
+                            "GITHUB_EVENT_PATH",
+                            eventFile.toString());
             GitDiffService diffService = new GitDiffService(props, jsonMapper, env::get);
 
             GitDiffSnapshot snapshot = diffService.captureDiff(repoDir, Set.of(fileRel));
             assertThat(snapshot.eventContext().fullScan()).isTrue();
+            assertThat(snapshot.eventContext().headRef()).isEqualTo("main");
+            assertThat(snapshot.eventContext().baseRepoFullName()).isEqualTo("owner/repo");
             List<ArtifactChange> changes = changeDetectionService.detectChanges(snapshot);
             assertThat(changes).isNotEmpty();
             assertThat(changes)

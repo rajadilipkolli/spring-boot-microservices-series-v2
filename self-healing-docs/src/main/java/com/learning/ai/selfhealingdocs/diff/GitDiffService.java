@@ -127,9 +127,27 @@ public class GitDiffService {
                     headRepo = nonBlankText(pr.path("head").path("repo").path("full_name"));
                     baseRepo = nonBlankText(pr.path("base").path("repo").path("full_name"));
                 }
+                if (headRef == null || headRef.isBlank()) {
+                    headRef = stripHeadsPrefix(nonBlankText(root.path("ref")));
+                }
+                if (baseRepo == null || baseRepo.isBlank()) {
+                    baseRepo = nonBlankText(root.path("repository").path("full_name"));
+                }
                 if (actor == null || actor.isBlank()) {
                     actor = nonBlankText(root.path("sender").path("login"));
                 }
+            }
+        }
+        if (headRef == null || headRef.isBlank()) {
+            headRef = stripHeadsPrefix(nonBlankText(envLookup.apply("GITHUB_REF_NAME")));
+        }
+        if (headRef == null || headRef.isBlank()) {
+            headRef = stripHeadsPrefix(nonBlankText(envLookup.apply("GITHUB_REF")));
+        }
+        if (headRef == null || headRef.isBlank()) {
+            String fullBranch = repository.getFullBranch();
+            if (fullBranch != null && fullBranch.startsWith(Constants.R_HEADS)) {
+                headRef = fullBranch.substring(Constants.R_HEADS.length());
             }
         }
 
@@ -502,7 +520,17 @@ public class GitDiffService {
         if (node == null || node.isMissingNode() || node.isNull()) {
             return null;
         }
-        String text = node.asString();
+        return nonBlankText(node.asString());
+    }
+
+    private static String nonBlankText(String text) {
         return text == null || text.isBlank() ? null : text.trim();
+    }
+
+    private static String stripHeadsPrefix(String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        return ref.startsWith(Constants.R_HEADS) ? ref.substring(Constants.R_HEADS.length()) : ref;
     }
 }
