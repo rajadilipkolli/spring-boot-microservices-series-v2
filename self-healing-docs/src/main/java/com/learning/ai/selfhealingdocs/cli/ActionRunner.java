@@ -58,8 +58,9 @@ public class ActionRunner implements ApplicationRunner {
             LOGGER.info("Starting self-healing-docs in mode={}", properties.getMode());
             var result = pipelineService.runFullPipeline();
             var mapping = result.mapping();
+            var publish = result.publishResult();
             LOGGER.info(
-                    "Completed analysis: artifacts={}, configProperties={}, sections={}, links={}, changes={}, selectedCandidates={}, verifications={}, decisions={}, diagnostics={}",
+                    "Completed analysis: artifacts={}, configProperties={}, sections={}, links={}, changes={}, selectedCandidates={}, verifications={}, decisions={}, diagnostics={}, skippedByGuard={}, correctionPrUrl={}, commentUpdated={}, guardReason={}",
                     mapping.artifacts().size(),
                     mapping.configProperties().size(),
                     mapping.sections().size(),
@@ -68,7 +69,11 @@ public class ActionRunner implements ApplicationRunner {
                     result.ranking().selected().size(),
                     result.verifications().size(),
                     result.decisions().size(),
-                    mapping.diagnostics().size());
+                    mapping.diagnostics().size(),
+                    publish != null && publish.skippedByGuard(),
+                    publish != null ? publish.correctionPrUrl() : "",
+                    publish != null && publish.commentUpdated(),
+                    publish != null ? publish.guardReason() : "");
             return 0;
         } catch (Exception e) {
             LOGGER.error("Self-healing-docs failed with runtime error", e);

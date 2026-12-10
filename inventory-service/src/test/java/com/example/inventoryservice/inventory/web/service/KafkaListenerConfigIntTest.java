@@ -11,12 +11,16 @@ import static org.awaitility.Awaitility.await;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.dto.ProductDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
+import com.example.inventoryservice.inventory.shared.TestStockOrderListenerConfig.CapturedStockOrder;
 import com.example.inventoryservice.inventory.utils.AppConstants;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -186,6 +190,51 @@ class KafkaListenerConfigIntTest extends AbstractIntegrationTest {
                             .isPresent();
                     // Verify exactly one row for P_DUP_001
                     assertThat(inventoryJOOQRepository.findByProductCode(code)).isPresent();
+                });
+    }
+
+    @Test
+    void onNewOrderEvent_PropagatesTenantHeaderThroughOutbox() {
+        String code = "RETAIL_OUTBOX_001";
+        Long orderId = 9091L;
+        Inventory inventory =
+                TenantContext.callWithTenant(
+                        "retail",
+                        () -> {
+                            inventoryRepository.deleteByProductCode(code);
+                            return inventoryRepository.save(
+                                    new Inventory().setProductCode(code).setAvailableQuantity(50));
+                        });
+
+        stockOrderListener.reset();
+        OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, code, 5, BigDecimal.TEN);
+        OrderDto orderDto =
+                new OrderDto(orderId, 2L, "NEW", "ORDER", List.of(item), "attempt-retail-1");
+        ProducerRecord<String, Object> record =
+                new ProducerRecord<>(
+                        "orders", String.valueOf(orderId), jsonMapper.writeValueAsBytes(orderDto));
+        record.headers().add("X-Tenant-Id", "retail".getBytes(StandardCharsets.UTF_8));
+        kafkaTemplate.send(record);
+
+        await().atMost(Duration.ofSeconds(15))
+                .pollInterval(Duration.ofMillis(200))
+                .untilAsserted(() -> {
+                    Optional<InventoryRecord> optionalInventory =
+                            TenantContext.callWithTenant(
+                                    "retail",
+                                    () -> inventoryJOOQRepository.findById(inventory.getId()));
+                    assertThat(optionalInventory).isPresent();
+                    assertThat(optionalInventory.get().getQuantity()).isEqualTo(45);
+                    assertThat(optionalInventory.get().getReservedItems()).isEqualTo(5);
+
+                    Optional<CapturedStockOrder> stockRecord =
+                            stockOrderListener.getReceivedRecordByOrderId(orderId);
+                    assertThat(stockRecord)
+                            .isPresent()
+                            .hasValueSatisfying(captured -> {
+                                assertThat(captured.order().status()).isEqualTo("ACCEPT");
+                                assertThat(captured.tenantId()).isEqualTo("retail");
+                            });
                 });
     }
 }

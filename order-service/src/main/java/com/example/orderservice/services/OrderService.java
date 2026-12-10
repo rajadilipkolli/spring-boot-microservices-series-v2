@@ -15,6 +15,7 @@ import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.exception.OrderNotFoundException;
 import com.example.orderservice.exception.ProductNotFoundException;
 import com.example.orderservice.mapper.OrderMapper;
+import com.example.orderservice.model.OrderOutboxEvent;
 import com.example.orderservice.model.request.OrderItemRequest;
 import com.example.orderservice.model.request.OrderRequest;
 import com.example.orderservice.model.response.OrderResponse;
@@ -180,7 +181,8 @@ public class OrderService {
         OrderDto persistedOrderDto =
                 this.orderMapper.toDto(savedOrder).withAttemptId(UUID.randomUUID().toString());
         // Should send persistedOrderDto as it contains OrderId used for subsequent processing
-        eventPublisher.publishEvent(persistedOrderDto);
+        eventPublisher.publishEvent(
+                OrderOutboxEvent.of(persistedOrderDto, savedOrder.getTenantId()));
         this.ordersCreatedCounter.increment();
         return this.orderMapper.toResponse(savedOrder);
     }
@@ -246,7 +248,7 @@ public class OrderService {
         // OrderEventPublisher
         savedOrders.forEach(order -> {
             OrderDto dto = orderMapper.toDto(order).withAttemptId(UUID.randomUUID().toString());
-            eventPublisher.publishEvent(dto);
+            eventPublisher.publishEvent(OrderOutboxEvent.of(dto, order.getTenantId()));
         });
 
         this.ordersCreatedCounter.increment(savedOrders.size());

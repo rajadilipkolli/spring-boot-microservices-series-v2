@@ -12,6 +12,7 @@ import com.example.common.logging.Loggable;
 import com.example.orderservice.entities.Order;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.mapper.OrderMapper;
+import com.example.orderservice.model.OrderOutboxEvent;
 import com.example.orderservice.repositories.OrderRepository;
 import io.micrometer.observation.annotation.Observed;
 import java.time.Instant;
@@ -64,7 +65,8 @@ public class OrderRetryService {
                 log.info(
                         "Retrying Order :{}",
                         LogSanitizer.sanitizeForLog(String.valueOf(persistedOrderDto)));
-                eventPublisher.publishEvent(persistedOrderDto);
+                eventPublisher.publishEvent(
+                        OrderOutboxEvent.of(persistedOrderDto, order.getTenantId()));
 
                 // Update lastModifiedDate to prevent immediate repolling and endless spam
                 order.setLastModifiedDate(Instant.now());

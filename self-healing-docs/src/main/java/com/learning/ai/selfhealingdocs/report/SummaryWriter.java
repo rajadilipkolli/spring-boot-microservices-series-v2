@@ -145,6 +145,11 @@ public class SummaryWriter {
         if (publishResult != null && publishResult.forkSummaryOnly()) {
             sb.append(
                     "> Fork PR detected: step summary only (no branch/PR/comment mutations).\n\n");
+        } else if (publishResult != null
+                && publishResult.skippedByGuard()
+                && publishResult.guardReason() != null
+                && !publishResult.guardReason().isBlank()) {
+            sb.append("> Publishing skipped: ").append(publishResult.guardReason()).append("\n\n");
         }
 
         List<RepairDecision> reviews =
