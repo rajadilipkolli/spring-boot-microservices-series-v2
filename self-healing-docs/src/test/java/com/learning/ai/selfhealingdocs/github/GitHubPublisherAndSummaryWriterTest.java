@@ -18,6 +18,7 @@ import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties.MergeMethod;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher.AutoMergeClient;
 import com.learning.ai.selfhealingdocs.github.GitHubPublisher.PublishResult;
+import com.learning.ai.selfhealingdocs.linking.StableIdFactory;
 import com.learning.ai.selfhealingdocs.model.ArtifactChange.ChangeType;
 import com.learning.ai.selfhealingdocs.model.ExtractionDiagnostic;
 import com.learning.ai.selfhealingdocs.model.ExtractionDiagnostic.DiagnosticSeverity;
@@ -570,7 +571,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(repo.getRef(anyString())).thenThrow(new IOException("not found"));
         when(repo.createPullRequest(
                         eq("docs(self-healing): update stale documentation for main"),
-                        eq("self-healing-docs/fix-main-abcdef1"),
+                        anyString(),
                         eq("main"),
                         anyString()))
                 .thenReturn(correctionPr);
@@ -620,8 +621,17 @@ class GitHubPublisherAndSummaryWriterTest {
         assertThat(result.correctionPrUrl()).isEqualTo("https://github.com/owner/repo/pull/205");
         assertThat(result.commentUpdated()).isFalse();
         verify(repo, never()).getPullRequest(ArgumentMatchers.anyInt());
+        ArgumentCaptor<String> branchName = ArgumentCaptor.forClass(String.class);
         verify(repo)
-                .createRef("refs/heads/self-healing-docs/fix-main-abcdef1", "commit-sha-branch");
+                .createPullRequest(
+                        eq("docs(self-healing): update stale documentation for main"),
+                        branchName.capture(),
+                        eq("main"),
+                        anyString());
+        String expectedBranchName =
+                "self-healing-docs/fix-" + StableIdFactory.contentHash("main") + "-abcdef1";
+        assertThat(branchName.getValue()).isEqualTo(expectedBranchName);
+        verify(repo).createRef("refs/heads/" + expectedBranchName, "commit-sha-branch");
     }
 
     @Test
