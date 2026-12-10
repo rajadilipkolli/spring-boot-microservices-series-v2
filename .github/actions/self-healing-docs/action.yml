@@ -142,6 +142,8 @@ runs:
           -e GITHUB_REPOSITORY
           -e GITHUB_ACTOR
           -e GITHUB_EVENT_NAME
+          -e GITHUB_REF
+          -e GITHUB_REF_NAME
           -e SELF_HEALING_MODE
           -e SELF_HEALING_CHAT_MODEL
           -e SELF_HEALING_EMBEDDING_MODEL
