@@ -10,9 +10,7 @@ import com.example.common.dto.OrderDto;
 import com.example.common.logging.LogSanitizer;
 import com.example.common.logging.Loggable;
 import com.example.common.multitenancy.TenantContext;
-import com.example.common.multitenancy.TenantProperties;
 import com.example.orderservice.entities.Order;
-import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.mapper.OrderMapper;
 import com.example.orderservice.model.OrderOutboxEvent;
 import com.example.orderservice.repositories.OrderRepository;
@@ -41,14 +39,13 @@ public class OrderRetryService {
     private final OrderRepository orderRepository;
     private final OrderMapper orderMapper;
     private final ApplicationEventPublisher eventPublisher;
-    private final TenantProperties tenantProperties;
     private final TransactionTemplate transactionTemplate;
 
     public OrderRetryService(
             OrderRepository orderRepository,
             OrderMapper orderMapper,
             ApplicationEventPublisher eventPublisher) {
-        this(orderRepository, orderMapper, eventPublisher, new TenantProperties(), null);
+        this(orderRepository, orderMapper, eventPublisher, null);
     }
 
     @Autowired
@@ -56,12 +53,10 @@ public class OrderRetryService {
             OrderRepository orderRepository,
             OrderMapper orderMapper,
             ApplicationEventPublisher eventPublisher,
-            TenantProperties tenantProperties,
             PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.orderMapper = orderMapper;
         this.eventPublisher = eventPublisher;
-        this.tenantProperties = tenantProperties;
         if (transactionManager != null) {
             TransactionTemplate template = new TransactionTemplate(transactionManager);
             template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -79,32 +74,13 @@ public class OrderRetryService {
      */
     public void retryNewOrders() {
         Instant cutoff = Instant.now().minus(5, ChronoUnit.MINUTES);
-        if (tenantProperties.isRlsEnabled()) {
-            List<OrderRepository.RetryOrderRef> refs =
-                    orderRepository.findRetryableNewOrderRefs(cutoff);
-            for (OrderRepository.RetryOrderRef ref : refs) {
-                try {
-                    TenantContext.runWithTenant(
-                            ref.getTenantId(), () -> executeRetryInTx(ref.getId()));
-                } catch (Exception e) {
-                    log.error("Failed to retry publishing order :{}", ref.getId(), e);
-                }
-            }
-            return;
-        }
-
-        List<Order> byStatusOrderByIdAsc =
-                orderRepository.findByStatusAndLastModifiedDateLessThanOrderByIdAsc(
-                        OrderStatus.NEW, cutoff);
-        byStatusOrderByIdAsc.forEach(order -> {
+        for (OrderRepository.RetryOrderRef ref : orderRepository.findRetryableNewOrderRefs(cutoff)) {
             try {
-                TenantContext.runWithTenant(
-                        order.getTenantId() != null ? order.getTenantId() : "default",
-                        () -> retryOrderEntity(order));
+                TenantContext.runWithTenant(ref.getTenantId(), () -> executeRetryInTx(ref.getId()));
             } catch (Exception e) {
-                log.error("Failed to retry publishing order :{}", order.getId(), e);
+                log.error("Failed to retry publishing order :{}", ref.getId(), e);
             }
-        });
+        }
     }
 
     private void executeRetryInTx(Long orderId) {
