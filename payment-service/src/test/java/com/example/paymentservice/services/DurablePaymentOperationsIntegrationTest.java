@@ -750,13 +750,25 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         // Verify fail-closed RLS under app_runtime and cross-tenant worker claim helper
         var txTemplate = new TransactionTemplate(transactionManager);
         txTemplate.executeWithoutResult(status -> {
-            dslContext.execute(
-                    "UPDATE payment.outbox_events "
-                            + "SET status = 'PENDING', locked_by = NULL, locked_at = NULL "
-                            + "WHERE tenant_id IN (?, ?) AND aggregate_id = ?",
-                    "tenant-a",
-                    "tenant-b",
-                    sharedOrderId.toString());
+            for (String tenantId : List.of("tenant-a", "tenant-b")) {
+                TenantContext.runWithTenant(
+                        tenantId,
+                        () ->
+                                dslContext
+                                        .update(OutboxEvents.OUTBOX_EVENTS)
+                                        .set(OutboxEvents.OUTBOX_EVENTS.STATUS, "PENDING")
+                                        .set(OutboxEvents.OUTBOX_EVENTS.LOCKED_BY, (String) null)
+                                        .set(
+                                                OutboxEvents.OUTBOX_EVENTS.LOCKED_AT,
+                                                (OffsetDateTime) null)
+                                        .where(
+                                                OutboxEvents.OUTBOX_EVENTS.TENANT_ID.eq(tenantId)
+                                                        .and(
+                                                                OutboxEvents.OUTBOX_EVENTS
+                                                                        .AGGREGATE_ID.eq(
+                                                                        sharedOrderId.toString())))
+                                        .execute());
+            }
             dslContext.execute("SET LOCAL ROLE app_runtime");
             assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS)).isEmpty();
             TenantContext.runWithTenant(
