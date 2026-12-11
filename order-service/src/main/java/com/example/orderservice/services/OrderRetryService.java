@@ -17,7 +17,6 @@ import com.example.orderservice.repositories.OrderRepository;
 import io.micrometer.observation.annotation.Observed;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,7 +73,8 @@ public class OrderRetryService {
      */
     public void retryNewOrders() {
         Instant cutoff = Instant.now().minus(5, ChronoUnit.MINUTES);
-        for (OrderRepository.RetryOrderRef ref : orderRepository.findRetryableNewOrderRefs(cutoff)) {
+        for (OrderRepository.RetryOrderRef ref :
+                orderRepository.findRetryableNewOrderRefs(cutoff)) {
             try {
                 TenantContext.runWithTenant(ref.getTenantId(), () -> executeRetryInTx(ref.getId()));
             } catch (Exception e) {
