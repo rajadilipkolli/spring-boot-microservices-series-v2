@@ -99,12 +99,15 @@ class TenantJooqTransactionTest {
                                         + "IS NULL OR tenant = current_setting('app.current_tenant', true))");
                         dsl.execute("grant select, insert on tenant_rls_test to tenant_rls_user");
                         var rlsTransaction = new TransactionTemplate(manager);
-                        rlsTransaction.executeWithoutResult(status -> {
-                            dsl.execute("set local role tenant_rls_user");
-                            TenantContext.runWithTenant(
-                                    "acme",
-                                    () -> dsl.execute("insert into tenant_rls_test values ('acme')"));
-                        });
+                        rlsTransaction.executeWithoutResult(
+                                status -> {
+                                    dsl.execute("set local role tenant_rls_user");
+                                    TenantContext.runWithTenant(
+                                            "acme",
+                                            () ->
+                                                    dsl.execute(
+                                                            "insert into tenant_rls_test values ('acme')"));
+                                });
                         rlsTransaction.executeWithoutResult(status -> {
                             dsl.execute("set local role tenant_rls_user");
                             assertThat(dsl.fetch("select tenant from tenant_rls_test")).isEmpty();
