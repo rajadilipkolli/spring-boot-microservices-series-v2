@@ -86,7 +86,7 @@ public class OrderRetryService {
 
                             // Update lastModifiedDate to prevent immediate repolling and endless spam
                             order.setLastModifiedDate(Instant.now());
-                            orderRepository.save(order);
+                            orderRepository.saveAndFlush(order);
                         });
             } catch (Exception e) {
                 log.error("Failed to retry publishing order :{}", order.getId(), e);
