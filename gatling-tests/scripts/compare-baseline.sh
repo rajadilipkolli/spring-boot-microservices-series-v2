@@ -59,6 +59,11 @@ if [[ -z "${LATEST_HTML}" ]]; then
     exit 1
 fi
 
+if [[ -f "$(dirname "$LATEST_HTML")/.gatling-smoke-test" ]]; then
+    log_info "Skipping full-run baseline comparison for smoke report: ${LATEST_HTML}"
+    exit 0
+fi
+
 log_info "Parsing: ${LATEST_HTML}"
 
 # ─────────────────────────────────────────────────────────────────────────────

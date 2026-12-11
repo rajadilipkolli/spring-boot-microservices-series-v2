@@ -196,6 +196,17 @@ if [ $STATUS -ne 0 ]; then
     exit $STATUS
 fi
 
+if [[ "$TEST_PROFILE" == "quick" ]]; then
+    if [[ -z "$LATEST_REPORT" || ! -f "$LATEST_REPORT/index.html" ]]; then
+        echo "ERROR: Quick smoke test did not produce a report." >&2
+        exit 1
+    fi
+    # Let the separate CI comparison step identify the smoke report as well.
+    touch "$LATEST_REPORT/.gatling-smoke-test" || exit 1
+    echo "Quick smoke test passed. The full-run performance baseline does not apply."
+    exit 0
+fi
+
 if [ -n "$LATEST_REPORT" ]; then
     BASELINE_FILE="../docs/baselines/main-baseline.json"
     THRESHOLD=10.0
