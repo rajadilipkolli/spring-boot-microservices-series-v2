@@ -753,8 +753,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
             dslContext.execute(
                     "UPDATE payment.outbox_events "
                             + "SET status = 'PENDING', locked_by = NULL, locked_at = NULL "
-                            + "WHERE aggregate_id = ?",
-                    sharedOrderId);
+                            + "WHERE tenant_id IN (?, ?) AND aggregate_id = ?",
+                    "tenant-a",
+                    "tenant-b",
+                    sharedOrderId.toString());
             dslContext.execute("SET LOCAL ROLE app_runtime");
             assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS)).isEmpty();
             TenantContext.runWithTenant(
