@@ -52,7 +52,6 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     @Autowired private org.springframework.core.env.ConfigurableEnvironment environment;
     @Autowired private org.springframework.context.ConfigurableApplicationContext appContext;
 
-
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
     void setUp() {
