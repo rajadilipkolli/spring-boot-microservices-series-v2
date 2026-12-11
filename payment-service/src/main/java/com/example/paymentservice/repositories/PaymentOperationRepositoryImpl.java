@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Note: jOOQ's {@code RecordListener} SPI only intercepts active-record CRUD operations (such as
  * {@code UpdatableRecord.insert()}). Because this repository uses fluent DSL queries with {@code
- * onDuplicateKeyIgnore()} (e.g. {@code dslContext.insertInto(...).set(record)...}), {@code
+ * onConflict(...).doNothing()} (e.g. {@code dslContext.insertInto(...).set(record)...}), {@code
  * RecordListener} lifecycle events like {@code insertStart()} are not triggered. Therefore, missing
  * TSID primary keys must be assigned explicitly via {@link TSID.Factory} prior to statement
  * execution.
@@ -40,7 +40,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     }
 
     /**
-     * Creates an operation repository with database access, an ID factory, and tenant configuration.
+     * Creates an operation repository with database access and a factory for missing operation IDs.
      */
     @Autowired
     public PaymentOperationRepositoryImpl(
@@ -50,23 +50,35 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         this.tenantProperties = tenantProperties;
     }
 
+    private String currentTenant() {
+        return PaymentTenantSupport.currentTenant(tenantProperties);
+    }
+
     /**
-     * Assigns a missing TSID and inserts an operation, ignoring unique-key conflicts. Returns the
-     * stored operation for its operation key, or null if absent.
+     * Assigns a missing TSID and inserts an operation, ignoring tenant unique-key conflicts.
+     * Returns the stored operation for its tenant and operation key, or null if absent.
      */
     @Override
     @Transactional
     public PaymentOperationsRecord insertOrGet(PaymentOperationsRecord record) {
-        record.setTenantId(currentTenant());
+        String tenantId = currentTenant();
+        if (record.getTenantId() == null || record.getTenantId().isBlank()) {
+            record.setTenantId(tenantId);
+        }
         if (record.getId() == null) {
             record.setId(tsidFactory.generate().toLong());
         }
-        dslContext.insertInto(PAYMENT_OPERATIONS).set(record).onDuplicateKeyIgnore().execute();
+        dslContext
+                .insertInto(PAYMENT_OPERATIONS)
+                .set(record)
+                .onConflict(PAYMENT_OPERATIONS.TENANT_ID, PAYMENT_OPERATIONS.OPERATION_KEY)
+                .doNothing()
+                .execute();
 
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(record.getOperationKey()))
-                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(record.getTenantId()))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(record.getTenantId()))
+                .and(PAYMENT_OPERATIONS.OPERATION_KEY.eq(record.getOperationKey()))
                 .fetchOne();
     }
 
@@ -75,7 +87,11 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     public Optional<PaymentOperationsRecord> findById(Long id) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ID.eq(id))
+                .where(
+                        PAYMENT_OPERATIONS
+                                .ID
+                                .eq(id)
+                                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant())))
                 .fetchOptional();
     }
 
@@ -84,8 +100,8 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     public Optional<PaymentOperationsRecord> findByOperationKey(String operationKey) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(operationKey))
-                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
+                .and(PAYMENT_OPERATIONS.OPERATION_KEY.eq(operationKey))
                 .fetchOptional();
     }
 
@@ -98,9 +114,9 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
             Long orderId, String operationType) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ORDER_ID.eq(orderId))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
+                .and(PAYMENT_OPERATIONS.ORDER_ID.eq(orderId))
                 .and(PAYMENT_OPERATIONS.OPERATION_TYPE.eq(operationType))
-                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                 .fetchOptional();
     }
 
@@ -114,6 +130,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
                 .where(PAYMENT_OPERATIONS.ID.eq(id))
+                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                 .forUpdate()
                 .fetchOptional();
     }
@@ -141,6 +158,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                                 PAYMENT_OPERATIONS.ATTEMPT_COUNT.plus(1))
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .and(PAYMENT_OPERATIONS.STATUS.in("RECEIVED", "IN_FLIGHT"))
                         .execute();
@@ -161,6 +179,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                         .set(PAYMENT_OPERATIONS.RESULT, result)
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .execute();
         return updated > 0;
@@ -181,15 +200,16 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                         .set(PAYMENT_OPERATIONS.NEXT_RECONCILE_AT, nextReconcileAt)
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .execute();
         return updated > 0;
     }
 
     /**
-     * Claims the oldest received, expired in-flight, or due unknown operations, skipping locked
-     * rows. Sets owner and lease and increments fencing tokens and attempts in one transaction.
-     * Returns the updated records.
+     * Claims the oldest received, expired in-flight, or due unknown operations across tenants via
+     * the SECURITY DEFINER function, skipping locked rows. Sets owner and lease and increments
+     * fencing tokens and attempts in one transaction. Returns the updated records.
      */
     @Override
     @Transactional
@@ -200,15 +220,10 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         }
         return dslContext
                 .fetch(
-                        "SELECT * FROM payment.claim_reconciliation_batch("
-                                + "CAST(? AS text), CAST(? AS timestamptz), CAST(? AS integer))",
+                        "SELECT * FROM payment.claim_reconciliation_batch(?, CAST(? AS timestamptz), ?)",
                         ownerId,
                         leaseUntil,
                         limit)
                 .into(PAYMENT_OPERATIONS);
-    }
-
-    private String currentTenant() {
-        return PaymentTenantSupport.currentTenant(tenantProperties);
     }
 }
