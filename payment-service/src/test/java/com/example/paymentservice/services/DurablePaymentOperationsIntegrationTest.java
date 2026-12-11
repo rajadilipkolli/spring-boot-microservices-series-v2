@@ -446,8 +446,8 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         assertReplyReady(orderId, "att-timeout", "ACCEPT");
         assertReplyReady(orderId, "att-timeout-2", "ACCEPT");
         assertThat(
-                outboxEventRepository.findByAggregateIdAndEventType(
-                        String.valueOf(orderId), "RESERVE_REPLY:reconcile"))
+                        outboxEventRepository.findByAggregateIdAndEventType(
+                                String.valueOf(orderId), "RESERVE_REPLY:reconcile"))
                 .isEmpty();
 
         CustomersRecord updated = customerDAO.findById(customer.getId()).get();
@@ -493,11 +493,11 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         assertThat(operation.getStatus()).isEqualTo("IN_FLIGHT");
         assertThat(operation.getResult()).isNull();
         assertThat(
-                outboxEventRepository
-                        .findByAggregateIdAndEventType(
-                                "1011", "RESERVE_REPLY:completion-failure")
-                        .orElseThrow()
-                        .getStatus())
+                        outboxEventRepository
+                                .findByAggregateIdAndEventType(
+                                        "1011", "RESERVE_REPLY:completion-failure")
+                                .orElseThrow()
+                                .getStatus())
                 .isEqualTo("AWAITING_RESULT");
     }
 
@@ -511,11 +511,11 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         PaymentOperationsRecord operation =
                 paymentOperationRepository.findByOperationKey("payment:1012:RESERVE").orElseThrow();
         assertThat(
-                paymentOperationRepository.claim(
-                        operation.getId(),
-                        operation.getFencingToken(),
-                        "new-owner",
-                        OffsetDateTime.now().plusSeconds(10)))
+                        paymentOperationRepository.claim(
+                                operation.getId(),
+                                operation.getFencingToken(),
+                                "new-owner",
+                                OffsetDateTime.now().plusSeconds(10)))
                 .isFalse();
         assertThat(paymentOperationRepository.findById(operation.getId()).orElseThrow().getStatus())
                 .isEqualTo("COMPLETED");
@@ -523,11 +523,11 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         paymentOperationRepository.updateStatus(
                 operation.getId(), operation.getFencingToken(), "UNKNOWN", OffsetDateTime.now());
         assertThat(
-                paymentOperationRepository.claim(
-                        operation.getId(),
-                        operation.getFencingToken(),
-                        "new-owner",
-                        OffsetDateTime.now().plusSeconds(10)))
+                        paymentOperationRepository.claim(
+                                operation.getId(),
+                                operation.getFencingToken(),
+                                "new-owner",
+                                OffsetDateTime.now().plusSeconds(10)))
                 .isFalse();
     }
 
@@ -558,13 +558,13 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         CountDownLatch releaseFirst = new CountDownLatch(1);
         AtomicInteger mutations = new AtomicInteger();
         doAnswer(
-                invocation -> {
-                    Object result = invocation.callRealMethod();
-                    mutations.incrementAndGet();
-                    firstMutated.countDown();
-                    assertThat(releaseFirst.await(5, TimeUnit.SECONDS)).isTrue();
-                    return result;
-                })
+                        invocation -> {
+                            Object result = invocation.callRealMethod();
+                            mutations.incrementAndGet();
+                            firstMutated.countDown();
+                            assertThat(releaseFirst.await(5, TimeUnit.SECONDS)).isTrue();
+                            return result;
+                        })
                 .when(customerBalanceRepository)
                 .reserveFunds(customer.getId(), BigDecimal.TEN);
 
@@ -580,11 +580,11 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
             await().atMost(Duration.ofSeconds(1))
                     .untilAsserted(() ->
                             assertThat(
-                                    dslContext.fetchCount(
-                                            dslContext
-                                                    .selectFrom("pg_locks")
-                                                    .where(
-                                                            "locktype = 'advisory' and not granted")))
+                                            dslContext.fetchCount(
+                                                    dslContext
+                                                            .selectFrom("pg_locks")
+                                                            .where(
+                                                                    "locktype = 'advisory' and not granted")))
                                     .isPositive());
         } finally {
             releaseFirst.countDown();
@@ -600,10 +600,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void shouldRejectReservationWhenCustomerDeletedAfterValidation() {
         doAnswer(
-                invocation -> {
-                    customerRepository.softDeleteById(customer.getId());
-                    return invocation.callRealMethod();
-                })
+                        invocation -> {
+                            customerRepository.softDeleteById(customer.getId());
+                            return invocation.callRealMethod();
+                        })
                 .when(customerBalanceRepository)
                 .reserveFunds(customer.getId(), new BigDecimal("10.00"));
 
@@ -616,14 +616,14 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         assertThat(retained.getAmountAvailable()).isEqualByComparingTo("100");
         assertThat(retained.getAmountReserved()).isEqualByComparingTo(BigDecimal.ZERO);
         assertThat(
-                ledgerRepository
-                        .findByDownstreamKey(
-                                paymentOperationRepository
-                                        .findByOperationKey("payment:9998:RESERVE")
-                                        .orElseThrow()
-                                        .getDownstreamKey())
-                        .orElseThrow()
-                        .getStatus())
+                        ledgerRepository
+                                .findByDownstreamKey(
+                                        paymentOperationRepository
+                                                .findByOperationKey("payment:9998:RESERVE")
+                                                .orElseThrow()
+                                                .getDownstreamKey())
+                                .orElseThrow()
+                                .getStatus())
                 .isEqualTo("REJECT");
     }
 
@@ -750,14 +750,6 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         // Verify fail-closed RLS under app_runtime and cross-tenant worker claim helper
         var txTemplate = new TransactionTemplate(transactionManager);
         txTemplate.executeWithoutResult(status -> {
-            dslContext.update(OutboxEvents.OUTBOX_EVENTS)
-                    .set(OutboxEvents.OUTBOX_EVENTS.STATUS, "PENDING")
-                    .setNull(OutboxEvents.OUTBOX_EVENTS.LOCKED_BY)
-                    .setNull(OutboxEvents.OUTBOX_EVENTS.LOCKED_AT)
-                    .where(
-                            OutboxEvents.OUTBOX_EVENTS.AGGREGATE_ID.eq(
-                                    String.valueOf(sharedOrderId)))
-                    .execute();
             dslContext.execute("SET LOCAL ROLE app_runtime");
             assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS)).isEmpty();
             TenantContext.runWithTenant(
