@@ -3,6 +3,7 @@ package com.example.paymentservice.repositories;
 
 import static com.example.paymentservice.jooq.tables.OutboxEvents.OUTBOX_EVENTS;
 
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.jooq.tables.records.OutboxEventsRecord;
 import io.hypersistence.tsid.TSID;
 import java.time.OffsetDateTime;
@@ -10,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,33 +30,53 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
 
     private final DSLContext dslContext;
     private final TSID.Factory tsidFactory;
+    private final TenantProperties tenantProperties;
+
+    public OutboxEventRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
+        this(dslContext, tsidFactory, new TenantProperties());
+    }
 
     /** Creates an outbox repository with database access and a factory for missing event IDs. */
-    public OutboxEventRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
+    @Autowired
+    public OutboxEventRepositoryImpl(
+            DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
         this.dslContext = dslContext;
         this.tsidFactory = tsidFactory;
+        this.tenantProperties = tenantProperties;
+    }
+
+    private String currentTenant() {
+        return PaymentTenantSupport.currentTenant(tenantProperties);
     }
 
     /**
-     * Assigns a missing TSID and inserts the event unless its aggregate ID and event type already
-     * exist. Returns the stored event for that pair.
+     * Assigns a missing TSID and inserts the event unless its tenant, aggregate ID, and event type
+     * already exist. Returns the stored event for that tuple.
      */
     @Override
     @Transactional
     public OutboxEventsRecord insert(OutboxEventsRecord event) {
+        String tenantId = currentTenant();
+        if (event.getTenantId() == null || event.getTenantId().isBlank()) {
+            event.setTenantId(tenantId);
+        }
         if (event.getId() == null) {
             event.setId(tsidFactory.generate().toLong());
         }
         dslContext
                 .insertInto(OUTBOX_EVENTS)
                 .set(event)
-                .onConflict(OUTBOX_EVENTS.AGGREGATE_ID, OUTBOX_EVENTS.EVENT_TYPE)
+                .onConflict(
+                        OUTBOX_EVENTS.TENANT_ID,
+                        OUTBOX_EVENTS.AGGREGATE_ID,
+                        OUTBOX_EVENTS.EVENT_TYPE)
                 .doNothing()
                 .execute();
 
         return dslContext
                 .selectFrom(OUTBOX_EVENTS)
-                .where(OUTBOX_EVENTS.AGGREGATE_ID.eq(event.getAggregateId()))
+                .where(OUTBOX_EVENTS.TENANT_ID.eq(event.getTenantId()))
+                .and(OUTBOX_EVENTS.AGGREGATE_ID.eq(event.getAggregateId()))
                 .and(OUTBOX_EVENTS.EVENT_TYPE.eq(event.getEventType()))
                 .fetchOne();
     }
@@ -62,7 +84,10 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     /** Returns the record matching the ID, or empty if none exists. */
     @Override
     public Optional<OutboxEventsRecord> findById(Long id) {
-        return dslContext.selectFrom(OUTBOX_EVENTS).where(OUTBOX_EVENTS.ID.eq(id)).fetchOptional();
+        return dslContext
+                .selectFrom(OUTBOX_EVENTS)
+                .where(OUTBOX_EVENTS.ID.eq(id).and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant())))
+                .fetchOptional();
     }
 
     /** Returns the event matching both aggregate ID and event type, or empty if absent. */
@@ -71,7 +96,8 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
             String aggregateId, String eventType) {
         return dslContext
                 .selectFrom(OUTBOX_EVENTS)
-                .where(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
+                .where(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
+                .and(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
                 .and(OUTBOX_EVENTS.EVENT_TYPE.eq(eventType))
                 .fetchOptional();
     }
@@ -81,16 +107,17 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     public List<OutboxEventsRecord> findAwaitingReserveReplies(String aggregateId) {
         return dslContext
                 .selectFrom(OUTBOX_EVENTS)
-                .where(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
+                .where(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
+                .and(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
                 .and(OUTBOX_EVENTS.EVENT_TYPE.startsWith("RESERVE_REPLY:"))
                 .and(OUTBOX_EVENTS.STATUS.eq("AWAITING_RESULT"))
                 .fetch();
     }
 
     /**
-     * Claims up to the limit of oldest pending events in one transaction, skipping locked rows and
-     * incrementing versions. Returns the claimed records; a nonpositive limit returns an empty
-     * list.
+     * Claims up to the limit of oldest pending events across tenants via the SECURITY DEFINER
+     * function, skipping locked rows and incrementing versions. Returns the claimed records; a
+     * nonpositive limit returns an empty list.
      */
     @Override
     @Transactional
@@ -99,8 +126,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
             return List.of();
         }
         return dslContext
-                .fetch(
-                        "SELECT * FROM payment.claim_pending_outbox_events(?, ?)", limit, lockedBy)
+                .fetch("SELECT * FROM payment.claim_pending_outbox_events(?, ?)", limit, lockedBy)
                 .into(OUTBOX_EVENTS);
     }
 
@@ -120,6 +146,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
+                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
@@ -142,6 +169,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
+                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
@@ -165,6 +193,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
+                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
@@ -184,7 +213,8 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.PAYLOAD, payload)
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
-                        .where(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
+                        .where(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
+                        .and(OUTBOX_EVENTS.AGGREGATE_ID.eq(aggregateId))
                         .and(OUTBOX_EVENTS.EVENT_TYPE.eq(eventType))
                         .and(OUTBOX_EVENTS.STATUS.eq("AWAITING_RESULT"))
                         .execute();
@@ -192,13 +222,20 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     }
 
     /**
-     * Clears expired processing locks and increments retries and versions, failing events at the
-     * retry limit and requeuing the rest. Returns the number of updated rows.
+     * Clears expired processing locks across tenants via the SECURITY DEFINER function and
+     * increments retries and versions, failing events at the retry limit and requeuing the rest.
+     * Returns the number of updated rows.
      */
     @Override
     @Transactional
     public int reapStaleProcessing(OffsetDateTime threshold, int maxRetries) {
-        return dslContext.fetchValue(
-                "SELECT payment.reap_stale_outbox_events(?, ?)", Integer.class, threshold, maxRetries);
+        Integer count =
+                dslContext
+                        .resultQuery(
+                                "SELECT payment.reap_stale_outbox_events(CAST(? AS timestamptz), ?)",
+                                threshold,
+                                maxRetries)
+                        .fetchOne(0, Integer.class);
+        return count != null ? count : 0;
     }
 }
