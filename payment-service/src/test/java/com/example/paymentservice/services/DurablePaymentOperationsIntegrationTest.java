@@ -750,6 +750,14 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         // Verify fail-closed RLS under app_runtime and cross-tenant worker claim helper
         var txTemplate = new TransactionTemplate(transactionManager);
         txTemplate.executeWithoutResult(status -> {
+            dslContext.update(OutboxEvents.OUTBOX_EVENTS)
+                    .set(OutboxEvents.OUTBOX_EVENTS.STATUS, "PENDING")
+                    .setNull(OutboxEvents.OUTBOX_EVENTS.LOCKED_BY)
+                    .setNull(OutboxEvents.OUTBOX_EVENTS.LOCKED_AT)
+                    .where(
+                            OutboxEvents.OUTBOX_EVENTS.AGGREGATE_ID.eq(
+                                    String.valueOf(sharedOrderId)))
+                    .execute();
             dslContext.execute("SET LOCAL ROLE app_runtime");
             assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS)).isEmpty();
             TenantContext.runWithTenant(
