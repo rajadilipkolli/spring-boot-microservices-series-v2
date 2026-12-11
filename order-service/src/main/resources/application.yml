@@ -94,3 +94,4 @@ jobrunr:
 app:
   multitenancy:
     default-tenant: default
+    rls-enabled: true
