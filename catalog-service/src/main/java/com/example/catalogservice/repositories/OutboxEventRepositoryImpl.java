@@ -16,18 +16,7 @@ import reactor.core.publisher.Flux;
 public class OutboxEventRepositoryImpl implements CustomOutboxEventRepository {
 
     private static final String CLAIM_PENDING_EVENTS_SQL =
-            """
-            UPDATE outbox_events
-            SET status = 'PROCESSING', locked_at = NOW(), version = version + 1
-            WHERE id IN (
-                SELECT id FROM outbox_events
-                WHERE status = 'PENDING'
-                ORDER BY created_at ASC
-                LIMIT :limit
-                FOR UPDATE SKIP LOCKED
-            )
-            RETURNING *
-            """;
+            "SELECT * FROM claim_catalog_outbox_events(:limit)";
 
     private final DatabaseClient databaseClient;
     private final R2dbcConverter r2dbcConverter;

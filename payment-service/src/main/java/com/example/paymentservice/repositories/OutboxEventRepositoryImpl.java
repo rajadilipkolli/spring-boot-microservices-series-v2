@@ -10,7 +10,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
-import org.jooq.impl.DSL;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -99,33 +98,10 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
         if (limit <= 0) {
             return List.of();
         }
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        List<Long> claimedIds =
-                dslContext
-                        .select(OUTBOX_EVENTS.ID)
-                        .from(OUTBOX_EVENTS)
-                        .where(OUTBOX_EVENTS.STATUS.eq("PENDING"))
-                        .orderBy(OUTBOX_EVENTS.CREATED_AT.asc())
-                        .limit(limit)
-                        .forUpdate()
-                        .skipLocked()
-                        .fetch(OUTBOX_EVENTS.ID);
-
-        if (claimedIds.isEmpty()) {
-            return List.of();
-        }
-
-        dslContext
-                .update(OUTBOX_EVENTS)
-                .set(OUTBOX_EVENTS.STATUS, "PROCESSING")
-                .set(OUTBOX_EVENTS.LOCKED_AT, now)
-                .set(OUTBOX_EVENTS.LOCKED_BY, lockedBy)
-                .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
-                .set(OUTBOX_EVENTS.UPDATED_AT, now)
-                .where(OUTBOX_EVENTS.ID.in(claimedIds))
-                .execute();
-
-        return dslContext.selectFrom(OUTBOX_EVENTS).where(OUTBOX_EVENTS.ID.in(claimedIds)).fetch();
+        return dslContext
+                .fetch(
+                        "SELECT * FROM payment.claim_pending_outbox_events(?, ?)", limit, lockedBy)
+                .into(OUTBOX_EVENTS);
     }
 
     /**
@@ -222,25 +198,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     @Override
     @Transactional
     public int reapStaleProcessing(OffsetDateTime threshold, int maxRetries) {
-        return dslContext
-                .update(OUTBOX_EVENTS)
-                .set(
-                        OUTBOX_EVENTS.STATUS,
-                        DSL.when(OUTBOX_EVENTS.RETRY_COUNT.plus(1).ge(maxRetries), "FAILED")
-                                .otherwise("PENDING"))
-                .set(
-                        OUTBOX_EVENTS.ERROR_MESSAGE,
-                        DSL.when(
-                                        OUTBOX_EVENTS.RETRY_COUNT.plus(1).ge(maxRetries),
-                                        "Exceeded max retries while reaping orphaned event")
-                                .otherwise(OUTBOX_EVENTS.ERROR_MESSAGE))
-                .set(OUTBOX_EVENTS.RETRY_COUNT, OUTBOX_EVENTS.RETRY_COUNT.plus(1))
-                .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
-                .set(OUTBOX_EVENTS.LOCKED_AT, (OffsetDateTime) null)
-                .set(OUTBOX_EVENTS.LOCKED_BY, (String) null)
-                .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
-                .where(OUTBOX_EVENTS.STATUS.eq("PROCESSING"))
-                .and(OUTBOX_EVENTS.LOCKED_AT.lt(threshold))
-                .execute();
+        return dslContext.fetchValue(
+                "SELECT payment.reap_stale_outbox_events(?, ?)", Integer.class, threshold, maxRetries);
     }
 }

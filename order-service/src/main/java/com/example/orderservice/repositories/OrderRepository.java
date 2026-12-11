@@ -77,14 +77,22 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o.id from Order o where o.deleted = false")
     Page<Long> findAllOrders(Pageable pageable);
 
+    /** A row selected for cross-tenant background retry processing. */
+    interface RetryableOrderReference {
+        Long getId();
+
+        String getTenantId();
+    }
+
     /**
-     * Finds orders with the given status and a last modification time strictly before the cutoff,
-     * ordered by ID with items loaded. Includes soft-deleted orders for background retries; orders
-     * without a last modification time are excluded. Persistence failures propagate.
+     * Finds IDs and tenant IDs for NEW orders last modified strictly before the cutoff using the
+     * SECURITY DEFINER helper; orders without a last modification time are excluded.
      *
-     * @param lastModifiedDate exclusive cutoff for the last modification time
+     * @param cutoff exclusive cutoff for the last modification time
      */
-    @EntityGraph(attributePaths = {"items"})
-    List<Order> findByStatusAndLastModifiedDateLessThanOrderByIdAsc(
-            OrderStatus status, Instant lastModifiedDate);
+    @Query(
+            value =
+                    "SELECT id, tenant_id AS \"tenantId\" FROM find_retryable_new_orders(:cutoff)",
+            nativeQuery = true)
+    List<RetryableOrderReference> findRetryableNewOrders(@Param("cutoff") Instant cutoff);
 }

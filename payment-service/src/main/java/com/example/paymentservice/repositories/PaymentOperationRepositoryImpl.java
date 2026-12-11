@@ -178,58 +178,15 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     @Transactional
     public List<PaymentOperationsRecord> claimBatchForReconciliation(
             String ownerId, OffsetDateTime leaseUntil, int limit) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        List<Long> claimedIds =
-                dslContext
-                        .select(PAYMENT_OPERATIONS.ID)
-                        .from(PAYMENT_OPERATIONS)
-                        .where(
-                                PAYMENT_OPERATIONS
-                                        .STATUS
-                                        .eq("RECEIVED")
-                                        .or(
-                                                PAYMENT_OPERATIONS
-                                                        .STATUS
-                                                        .eq("IN_FLIGHT")
-                                                        .and(
-                                                                PAYMENT_OPERATIONS.LEASE_UNTIL.lt(
-                                                                        now)))
-                                        .or(
-                                                PAYMENT_OPERATIONS
-                                                        .STATUS
-                                                        .eq("UNKNOWN")
-                                                        .and(
-                                                                PAYMENT_OPERATIONS
-                                                                        .NEXT_RECONCILE_AT
-                                                                        .isNull()
-                                                                        .or(
-                                                                                PAYMENT_OPERATIONS
-                                                                                        .NEXT_RECONCILE_AT
-                                                                                        .le(now)))))
-                        .orderBy(PAYMENT_OPERATIONS.CREATED_AT.asc())
-                        .limit(limit)
-                        .forUpdate()
-                        .skipLocked()
-                        .fetch(PAYMENT_OPERATIONS.ID);
-
-        if (claimedIds.isEmpty()) {
+        if (limit <= 0) {
             return List.of();
         }
-
-        dslContext
-                .update(PAYMENT_OPERATIONS)
-                .set(PAYMENT_OPERATIONS.STATUS, "IN_FLIGHT")
-                .set(PAYMENT_OPERATIONS.OWNER_ID, ownerId)
-                .set(PAYMENT_OPERATIONS.LEASE_UNTIL, leaseUntil)
-                .set(PAYMENT_OPERATIONS.FENCING_TOKEN, PAYMENT_OPERATIONS.FENCING_TOKEN.plus(1))
-                .set(PAYMENT_OPERATIONS.ATTEMPT_COUNT, PAYMENT_OPERATIONS.ATTEMPT_COUNT.plus(1))
-                .set(PAYMENT_OPERATIONS.UPDATED_AT, now)
-                .where(PAYMENT_OPERATIONS.ID.in(claimedIds))
-                .execute();
-
         return dslContext
-                .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ID.in(claimedIds))
-                .fetch();
+                .fetch(
+                        "SELECT * FROM payment.claim_reconciliation_batch(?, ?, ?)",
+                        ownerId,
+                        leaseUntil,
+                        limit)
+                .into(PAYMENT_OPERATIONS);
     }
 }

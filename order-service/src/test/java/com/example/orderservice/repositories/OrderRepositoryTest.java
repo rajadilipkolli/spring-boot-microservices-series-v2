@@ -325,8 +325,7 @@ class OrderRepositoryTest {
         }
 
         @Test
-        void
-                findByStatusAndLastModifiedDateLessThanOrderByIdAsc_RespectsRetryBoundaryAndStatusFilter() {
+        void findRetryableNewOrders_RespectsRetryBoundaryAndStatusFilter() {
             Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
             Instant cutoff = now.minus(5, ChronoUnit.MINUTES);
 
@@ -399,11 +398,12 @@ class OrderRepositoryTest {
             assertThat(epochSecondsFromDb)
                     .isCloseTo(savedOrder.getCreatedDate().getEpochSecond(), Offset.offset(1L));
 
-            List<Order> result =
-                    orderRepository.findByStatusAndLastModifiedDateLessThanOrderByIdAsc(
-                            OrderStatus.NEW, cutoff);
+            List<OrderRepository.RetryableOrderReference> result =
+                    orderRepository.findRetryableNewOrders(cutoff);
 
-            assertThat(result).extracting(Order::getId).containsExactly(1001L, 1002L);
+            assertThat(result)
+                    .extracting(OrderRepository.RetryableOrderReference::getId)
+                    .containsExactly(1001L, 1002L);
         }
     }
 }

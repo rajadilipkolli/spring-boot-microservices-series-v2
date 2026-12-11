@@ -15,7 +15,7 @@ CREATE POLICY tenant_isolation_order_items ON order_items
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN
-        CREATE ROLE app_runtime LOGIN PASSWORD 'secret' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+        CREATE ROLE app_runtime LOGIN PASSWORD '${app_runtime_password}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
     END IF;
 END
 $$;
