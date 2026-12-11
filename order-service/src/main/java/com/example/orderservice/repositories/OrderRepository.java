@@ -16,6 +16,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,21 +78,27 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     @Query("select o.id from Order o where o.deleted = false")
     Page<Long> findAllOrders(Pageable pageable);
 
-    /** A row selected for cross-tenant background retry processing. */
-    interface RetryableOrderReference {
+    /**
+     * Finds orders with the given status and a last modification time strictly before the cutoff,
+     * ordered by ID with items loaded. Includes soft-deleted orders for background retries; orders
+     * without a last modification time are excluded. Persistence failures propagate.
+     *
+     * @param lastModifiedDate exclusive cutoff for the last modification time
+     */
+    @EntityGraph(attributePaths = {"items"})
+    List<Order> findByStatusAndLastModifiedDateLessThanOrderByIdAsc(
+            OrderStatus status, Instant lastModifiedDate);
+
+    /**
+     * Lists stuck NEW orders across all tenants via the SECURITY DEFINER helper so background
+     * retries can iterate and bind each order's {@code tenant_id}.
+     */
+    @NativeQuery("SELECT id, tenant_id FROM find_retryable_new_orders(:cutoff)")
+    List<RetryOrderRef> findRetryableNewOrderRefs(@Param("cutoff") Instant cutoff);
+
+    interface RetryOrderRef {
         Long getId();
 
         String getTenantId();
     }
-
-    /**
-     * Finds IDs and tenant IDs for NEW orders last modified strictly before the cutoff using the
-     * SECURITY DEFINER helper; orders without a last modification time are excluded.
-     *
-     * @param cutoff exclusive cutoff for the last modification time
-     */
-    @Query(
-            value = "SELECT id, tenant_id AS \"tenantId\" FROM find_retryable_new_orders(:cutoff)",
-            nativeQuery = true)
-    List<RetryableOrderReference> findRetryableNewOrders(@Param("cutoff") Instant cutoff);
 }
