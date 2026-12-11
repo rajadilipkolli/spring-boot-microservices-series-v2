@@ -72,6 +72,16 @@ class GatewaySecurityAutoConfigurationTest {
                             .exchange()
                             .expectStatus()
                             .isOk();
+                    client.get()
+                            .uri("/catalog-service/actuator/env")
+                            .exchange()
+                            .expectStatus()
+                            .isUnauthorized();
+                    client.post()
+                            .uri("/api/v1/generate")
+                            .exchange()
+                            .expectStatus()
+                            .isUnauthorized();
                     client.get().uri("/order-service/v3/api-docs").exchange().expectStatus().isOk();
                     client.post().uri("/private").exchange().expectStatus().isUnauthorized();
                 });
@@ -153,13 +163,26 @@ class GatewaySecurityAutoConfigurationTest {
     }
 
     @Test
-    void permitsNonPublicExchangesWhenNoDecoderIsConfigured() {
+    void failsClosedWhenNoDecoderIsConfiguredByDefault() {
         contextRunner.run(context -> {
             assertThat(context).doesNotHaveBean(ReactiveJwtDecoder.class);
             assertThat(context).hasSingleBean(SecurityWebFilterChain.class);
             WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
-            client.post().uri("/private").exchange().expectStatus().isOk();
+            client.post().uri("/private").exchange().expectStatus().isUnauthorized();
+            client.get().uri("/").exchange().expectStatus().isUnauthorized();
         });
+    }
+
+    @Test
+    void permitsNonPublicExchangesWhenExplicitlyOptedInWithoutDecoder() {
+        contextRunner
+                .withPropertyValues("app.security.permit-all-when-unconfigured=true")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(ReactiveJwtDecoder.class);
+                    assertThat(context).hasSingleBean(SecurityWebFilterChain.class);
+                    WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
+                    client.post().uri("/private").exchange().expectStatus().isOk();
+                });
     }
 
     @TestConfiguration(proxyBeanMethods = false)

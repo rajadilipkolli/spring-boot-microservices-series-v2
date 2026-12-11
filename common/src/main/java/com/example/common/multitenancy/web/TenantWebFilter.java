@@ -64,8 +64,8 @@ public class TenantWebFilter implements WebFilter, Ordered {
     @Override
     public @NonNull Mono<Void> filter(
             @NonNull ServerWebExchange exchange, @NonNull WebFilterChain chain) {
-        String path = exchange.getRequest().getPath().value();
-        if (path.startsWith("/actuator")) {
+        String path = exchange.getRequest().getPath().pathWithinApplication().value();
+        if (path.equals("/actuator") || path.startsWith("/actuator/")) {
             return chain.filter(exchange);
         }
 

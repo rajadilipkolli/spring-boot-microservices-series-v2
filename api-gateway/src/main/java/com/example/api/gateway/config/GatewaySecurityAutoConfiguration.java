@@ -6,9 +6,12 @@
 
 package com.example.api.gateway.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration;
@@ -27,6 +30,9 @@ import org.springframework.security.web.server.SecurityWebFilterChain;
 @EnableWebFluxSecurity
 class GatewaySecurityAutoConfiguration {
 
+    private static final Logger log =
+            LoggerFactory.getLogger(GatewaySecurityAutoConfiguration.class);
+
     @Bean
     @ConditionalOnBean(ReactiveJwtDecoder.class)
     SecurityWebFilterChain springSecurityFilterChainWithJwt(ServerHttpSecurity http) {
@@ -35,7 +41,9 @@ class GatewaySecurityAutoConfiguration {
                         authorize
                                 .pathMatchers(
                                         "/actuator/**",
-                                        "/*-service/actuator/**",
+                                        "/*-service/actuator/health",
+                                        "/*-service/actuator/health/**",
+                                        "/*-service/actuator/info",
                                         "/v3/api-docs/**",
                                         "/*-service/v3/api-docs/**",
                                         "/*-service/v3/api-docs",
@@ -43,7 +51,6 @@ class GatewaySecurityAutoConfiguration {
                                         "/swagger-ui.html",
                                         "/webjars/**",
                                         "/fallback/**",
-                                        "/api/v1/generate",
                                         "/")
                                 .permitAll()
                                 .anyExchange()
@@ -54,9 +61,26 @@ class GatewaySecurityAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(ReactiveJwtDecoder.class)
+    @ConditionalOnProperty(name = "app.security.permit-all-when-unconfigured", havingValue = "true")
     SecurityWebFilterChain springSecurityFilterChainPermitAll(ServerHttpSecurity http) {
+        log.warn(
+                "ReactiveJwtDecoder is absent and app.security.permit-all-when-unconfigured=true; permitting all gateway exchanges (test/local only)");
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(authorize -> authorize.anyExchange().permitAll())
+                .build();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ReactiveJwtDecoder.class)
+    @ConditionalOnProperty(
+            name = "app.security.permit-all-when-unconfigured",
+            havingValue = "false",
+            matchIfMissing = true)
+    SecurityWebFilterChain springSecurityFilterChainFailClosed(ServerHttpSecurity http) {
+        log.error(
+                "ReactiveJwtDecoder is absent; failing closed and denying all gateway exchanges. Configure spring.security.oauth2.resourceserver.jwt.issuer-uri or jwk-set-uri.");
+        return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
+                .authorizeExchange(authorize -> authorize.anyExchange().denyAll())
                 .build();
     }
 }

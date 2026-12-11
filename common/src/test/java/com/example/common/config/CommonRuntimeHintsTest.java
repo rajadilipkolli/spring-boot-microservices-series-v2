@@ -23,8 +23,12 @@ import org.springframework.aot.hint.TypeReference;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.data.domain.Page;
+import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 
 @DisabledInNativeImage
 class CommonRuntimeHintsTest {
@@ -52,7 +56,11 @@ class CommonRuntimeHintsTest {
                         TypeReference.of(TsidFactorySupplier.class),
                         TypeReference.of(TenantKafkaProducerInterceptor.class),
                         TypeReference.of(Jwt.class),
-                        TypeReference.of(SecurityContextHolder.class));
+                        TypeReference.of(JwtDecoder.class),
+                        TypeReference.of(ReactiveJwtDecoder.class),
+                        TypeReference.of(OidcUser.class),
+                        TypeReference.of(SecurityContextHolder.class),
+                        TypeReference.of(ReactiveSecurityContextHolder.class));
         assertThat(RuntimeHintsPredicates.resource().forResource("schema-processed-messages.sql"))
                 .accepts(hints);
         assertThat(hints.proxies().jdkProxyHints()).isEmpty();
@@ -66,7 +74,11 @@ class CommonRuntimeHintsTest {
                         Page.class,
                         ProducerInterceptor.class,
                         Jwt.class,
-                        SecurityContextHolder.class);
+                        JwtDecoder.class,
+                        ReactiveJwtDecoder.class,
+                        OidcUser.class,
+                        SecurityContextHolder.class,
+                        ReactiveSecurityContextHolder.class);
         registrar.registerHints(hints, filteredLoader);
 
         assertThat(RuntimeHintsPredicates.reflection().onType(PagedResult.class)).rejects(hints);

@@ -7,11 +7,14 @@
 package com.example.common.multitenancy.data;
 
 import com.example.common.multitenancy.TenantProperties;
+import javax.sql.DataSource;
 import org.hibernate.cfg.MultiTenancySettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.jooq.ExecuteListener;
 import org.jooq.ExecuteListenerProvider;
 import org.jooq.impl.DefaultExecuteListenerProvider;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -20,6 +23,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /** Auto-configuration for JPA/Hibernate and jOOQ multitenancy integration. */
 @AutoConfiguration
@@ -69,6 +73,26 @@ public class TenantDataAutoConfiguration {
         @Bean
         ExecuteListenerProvider tenantExecuteListenerProvider(TenantJooqExecuteListener listener) {
             return new DefaultExecuteListenerProvider(listener);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass({DataSource.class, DelegatingDataSource.class})
+    static class JdbcConfiguration {
+
+        @Bean
+        BeanPostProcessor tenantDataSourceBeanPostProcessor(
+                ObjectProvider<TenantProperties> propertiesProvider) {
+            return new BeanPostProcessor() {
+                @Override
+                public Object postProcessAfterInitialization(Object bean, String beanName) {
+                    if (bean instanceof DataSource dataSource) {
+                        return TenantSqlSessionHelper.wrapDataSource(
+                                dataSource, propertiesProvider::getIfAvailable);
+                    }
+                    return bean;
+                }
+            };
         }
     }
 }

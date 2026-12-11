@@ -109,7 +109,19 @@ echo "All services are healthy. Proceeding with tests."
 
 echo "Warming up services via API Gateway /api/v1/generate endpoint..."
 BATCH_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "$(date +%s)-$RANDOM")
-if ! curl -v -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 -k -H "Idempotency-Key: ${BATCH_ID}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
+KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:9191}"
+WARMUP_TOKEN=$(curl -s -f -X POST "${KEYCLOAK_URL}/realms/retailstore/protocol/openid-connect/token" \
+    -d "grant_type=password" \
+    -d "client_id=retailstore-webapp" \
+    -d "client_secret=${TF_VAR_webapp_client_secret:-demo-throwaway-oauth-secret}" \
+    -d "username=retail" \
+    -d "password=${KEYCLOAK_RETAIL_PASSWORD:-demo-throwaway-retail-pass}" \
+    | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p' || true)
+WARMUP_AUTH_ARGS=()
+if [ -n "${WARMUP_TOKEN}" ]; then
+    WARMUP_AUTH_ARGS=(-H "Authorization: Bearer ${WARMUP_TOKEN}")
+fi
+if ! curl -v -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 -k -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
     echo "WARNING: Warm-up request failed or timed out. Proceeding with tests anyway."
 fi
 echo "Sleeping for 10 sec for warmup processing to complete..."
