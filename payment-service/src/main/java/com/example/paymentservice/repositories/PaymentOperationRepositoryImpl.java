@@ -3,6 +3,7 @@ package com.example.paymentservice.repositories;
 
 import static com.example.paymentservice.jooq.tables.PaymentOperations.PAYMENT_OPERATIONS;
 
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.jooq.tables.records.PaymentOperationsRecord;
 import io.hypersistence.tsid.TSID;
 import java.time.OffsetDateTime;
@@ -10,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,13 +30,24 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
 
     private final DSLContext dslContext;
     private final TSID.Factory tsidFactory;
+    private final TenantProperties tenantProperties;
 
     /**
      * Creates an operation repository with database access and a factory for missing operation IDs.
      */
     public PaymentOperationRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
+        this(dslContext, tsidFactory, new TenantProperties());
+    }
+
+    /**
+     * Creates an operation repository with database access, an ID factory, and tenant configuration.
+     */
+    @Autowired
+    public PaymentOperationRepositoryImpl(
+            DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
         this.dslContext = dslContext;
         this.tsidFactory = tsidFactory;
+        this.tenantProperties = tenantProperties;
     }
 
     /**
@@ -44,6 +57,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     @Override
     @Transactional
     public PaymentOperationsRecord insertOrGet(PaymentOperationsRecord record) {
+        record.setTenantId(currentTenant());
         if (record.getId() == null) {
             record.setId(tsidFactory.generate().toLong());
         }
@@ -52,6 +66,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
                 .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(record.getOperationKey()))
+                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(record.getTenantId()))
                 .fetchOne();
     }
 
@@ -70,6 +85,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
                 .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(operationKey))
+                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                 .fetchOptional();
     }
 
@@ -84,6 +100,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                 .selectFrom(PAYMENT_OPERATIONS)
                 .where(PAYMENT_OPERATIONS.ORDER_ID.eq(orderId))
                 .and(PAYMENT_OPERATIONS.OPERATION_TYPE.eq(operationType))
+                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                 .fetchOptional();
     }
 
@@ -183,10 +200,15 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         }
         return dslContext
                 .fetch(
-                        "SELECT * FROM payment.claim_reconciliation_batch(?, ?, ?)",
+                        "SELECT * FROM payment.claim_reconciliation_batch("
+                                + "CAST(? AS text), CAST(? AS timestamptz), CAST(? AS integer))",
                         ownerId,
                         leaseUntil,
                         limit)
                 .into(PAYMENT_OPERATIONS);
+    }
+
+    private String currentTenant() {
+        return PaymentTenantSupport.currentTenant(tenantProperties);
     }
 }

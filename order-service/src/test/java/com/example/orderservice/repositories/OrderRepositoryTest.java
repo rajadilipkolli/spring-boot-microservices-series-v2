@@ -445,25 +445,35 @@ class OrderRepositoryTest {
                                     orderRepository.saveAndFlush(orderB);
                                 }));
 
-                Page<Long> pageA =
-                        orderSearchRepository.searchOrdersBySimilarity(
-                                "tenant-a",
-                                "TenantSearchMatch",
-                                0.3,
-                                null,
-                                null,
-                                PageRequest.of(0, 10));
-                assertThat(pageA.getTotalElements()).isEqualTo(1L);
+                TenantContext.runWithTenant(
+                        "tenant-a",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Page<Long> pageA =
+                                            orderSearchRepository.searchOrdersBySimilarity(
+                                                    "tenant-a",
+                                                    "TenantSearchMatch",
+                                                    0.3,
+                                                    null,
+                                                    null,
+                                                    PageRequest.of(0, 10));
+                                    assertThat(pageA.getTotalElements()).isEqualTo(1L);
+                                }));
 
-                Page<Long> pageB =
-                        orderSearchRepository.searchOrdersBySimilarity(
-                                "tenant-b",
-                                "TenantSearchMatch",
-                                0.3,
-                                null,
-                                null,
-                                PageRequest.of(0, 10));
-                assertThat(pageB.getTotalElements()).isEqualTo(1L);
+                TenantContext.runWithTenant(
+                        "tenant-b",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Page<Long> pageB =
+                                            orderSearchRepository.searchOrdersBySimilarity(
+                                                    "tenant-b",
+                                                    "TenantSearchMatch",
+                                                    0.3,
+                                                    null,
+                                                    null,
+                                                    PageRequest.of(0, 10));
+                                    assertThat(pageB.getTotalElements()).isEqualTo(1L);
+                                }));
 
                 tx.executeWithoutResult(status -> {
                     jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
@@ -474,17 +484,17 @@ class OrderRepositoryTest {
                             .isZero();
                 });
 
-                TenantContext.runWithTenant(
-                        "tenant-a",
-                        () ->
-                                tx.executeWithoutResult(status -> {
-                                    jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                tx.executeWithoutResult(status -> {
+                    jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                    TenantContext.runWithTenant(
+                            "tenant-a",
+                            () ->
                                     assertThat(
                                                     jdbcTemplate.queryForObject(
                                                             "SELECT count(*) FROM orders WHERE source = 'TenantSearchMatch'",
                                                             Long.class))
-                                            .isEqualTo(1L);
-                                }));
+                                            .isEqualTo(1L));
+                });
             } finally {
                 cleanup.run();
             }
