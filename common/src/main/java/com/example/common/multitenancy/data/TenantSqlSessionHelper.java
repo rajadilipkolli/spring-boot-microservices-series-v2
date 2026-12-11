@@ -158,12 +158,25 @@ public final class TenantSqlSessionHelper {
 
         @Override
         public Connection getConnection() throws SQLException {
-            return wrapIfApplicable(super.getConnection());
+            return wrapOrClose(super.getConnection());
         }
 
         @Override
         public Connection getConnection(String username, String password) throws SQLException {
-            return wrapIfApplicable(super.getConnection(username, password));
+            return wrapOrClose(super.getConnection(username, password));
+        }
+
+        private Connection wrapOrClose(Connection connection) throws SQLException {
+            try {
+                return wrapIfApplicable(connection);
+            } catch (SQLException | RuntimeException | Error failure) {
+                try {
+                    connection.close();
+                } catch (SQLException | RuntimeException | Error closeFailure) {
+                    suppressCleanupFailure(failure, closeFailure);
+                }
+                throw failure;
+            }
         }
 
         private Connection wrapIfApplicable(Connection connection) throws SQLException {
@@ -229,7 +242,10 @@ public final class TenantSqlSessionHelper {
                             || "prepareStatement".equals(name)
                             || "prepareCall".equals(name))) {
                 applyCurrentTenantIfInTransaction();
-            } else if ("commit".equals(name) || "rollback".equals(name) || "close".equals(name)) {
+            } else if ("commit".equals(name)
+                    || "rollback".equals(name)
+                    || "close".equals(name)
+                    || "setAutoCommit".equals(name)) {
                 lastAppliedTenant = null;
             }
             try {
@@ -261,28 +277,45 @@ public final class TenantSqlSessionHelper {
         }
     }
 
+    private static void suppressCleanupFailure(Throwable failure, Throwable cleanupFailure) {
+        if (failure != cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
     record LocalTransaction(Connection connection) {
 
         void finish(boolean success) throws SQLException {
+            Throwable failure = null;
             try {
                 if (success) {
                     try {
                         connection.commit();
-                    } catch (SQLException ex) {
+                    } catch (SQLException | RuntimeException | Error ex) {
                         try {
                             connection.rollback();
-                        } catch (SQLException rollbackEx) {
-                            ex.addSuppressed(rollbackEx);
+                        } catch (SQLException | RuntimeException | Error rollbackEx) {
+                            suppressCleanupFailure(ex, rollbackEx);
                         }
                         throw ex;
                     }
                 } else {
                     connection.rollback();
                 }
+            } catch (SQLException | RuntimeException | Error ex) {
+                failure = ex;
+                throw ex;
             } finally {
                 // Switching back to auto-commit can implicitly commit, so do so only after a
                 // commit or rollback attempt.
-                connection.setAutoCommit(true);
+                try {
+                    connection.setAutoCommit(true);
+                } catch (SQLException | RuntimeException | Error restoreFailure) {
+                    if (failure == null) {
+                        throw restoreFailure;
+                    }
+                    suppressCleanupFailure(failure, restoreFailure);
+                }
             }
         }
     }

@@ -17,6 +17,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration;
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.web.reactive.ReactiveOAuth2ResourceServerWebSecurityAutoConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -78,9 +79,17 @@ class GatewaySecurityAutoConfiguration {
             matchIfMissing = true)
     SecurityWebFilterChain springSecurityFilterChainFailClosed(ServerHttpSecurity http) {
         log.error(
-                "ReactiveJwtDecoder is absent; failing closed and denying all gateway exchanges. Configure spring.security.oauth2.resourceserver.jwt.issuer-uri or jwk-set-uri.");
+                "ReactiveJwtDecoder is absent; denying gateway exchanges except liveness and readiness probes. Configure spring.security.oauth2.resourceserver.jwt.issuer-uri or jwk-set-uri.");
         return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
-                .authorizeExchange(authorize -> authorize.anyExchange().denyAll())
+                .authorizeExchange(authorize ->
+                        authorize
+                                .pathMatchers(
+                                        HttpMethod.GET,
+                                        "/actuator/health/liveness",
+                                        "/actuator/health/readiness")
+                                .permitAll()
+                                .anyExchange()
+                                .denyAll())
                 .build();
     }
 }
