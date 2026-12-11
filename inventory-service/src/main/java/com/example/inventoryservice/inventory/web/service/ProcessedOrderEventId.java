@@ -10,6 +10,7 @@ import java.io.Serializable;
 import java.util.Objects;
 
 public class ProcessedOrderEventId implements Serializable {
+    private String tenantId;
     private Long orderId;
     private String eventType;
 
@@ -17,29 +18,38 @@ public class ProcessedOrderEventId implements Serializable {
     public ProcessedOrderEventId() {}
 
     /**
-     * Creates a composite key identifying one order's processing category.
+     * Creates a composite key identifying a tenant's order and processing category.
      *
+     * @param tenantId tenant that owns the order
+     * @param orderId order identifier
      * @param eventType duplicate-tracking category: {@code RESERVE} or {@code CONFIRM_<status>}
      */
-    public ProcessedOrderEventId(Long orderId, String eventType) {
+    public ProcessedOrderEventId(String tenantId, Long orderId, String eventType) {
+        this.tenantId = tenantId;
         this.orderId = orderId;
         this.eventType = eventType;
     }
 
-    /** Returns whether the other object has the same runtime class, order ID, and event type. */
+    /**
+     * Returns whether the other object has the same runtime class, tenant, order ID, and event
+     * type.
+     */
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         ProcessedOrderEventId that = (ProcessedOrderEventId) o;
-        return Objects.equals(orderId, that.orderId) && Objects.equals(eventType, that.eventType);
+        return Objects.equals(tenantId, that.tenantId)
+                && Objects.equals(orderId, that.orderId)
+                && Objects.equals(eventType, that.eventType);
     }
 
     /**
-     * Computes a hash from the order ID and event type, consistent with {@link #equals(Object)}.
+     * Computes a hash from the tenant, order ID, and event type, consistent with {@link
+     * #equals(Object)}.
      */
     @Override
     public int hashCode() {
-        return Objects.hash(orderId, eventType);
+        return Objects.hash(tenantId, orderId, eventType);
     }
 }

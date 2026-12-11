@@ -8,6 +8,7 @@ package com.example.inventoryservice.inventory.web.service;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
@@ -124,10 +125,11 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             return orderDto;
         }
 
+        String tenantId = TenantContext.getTenantId().orElse("default");
         if (orderDto.orderId() != null) {
             int claimed =
                     processedOrderEventRepository.claim(
-                            orderDto.orderId(), "RESERVE", Instant.now());
+                            tenantId, orderDto.orderId(), "RESERVE", Instant.now());
             if (claimed == 0) {
                 // Duplicate reserve event path
                 if (orderDto.attemptId() == null || orderDto.attemptId().isBlank()) {
@@ -140,6 +142,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
 
                 int replyClaimed =
                         processedOrderEventRepository.claim(
+                                tenantId,
                                 orderDto.orderId(),
                                 "RESERVE_REPLY:" + orderDto.attemptId(),
                                 Instant.now());
@@ -154,7 +157,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
 
                 var storedOutcomeOpt =
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderDto.orderId());
+                                tenantId, orderDto.orderId());
                 if (storedOutcomeOpt.isEmpty() || storedOutcomeOpt.get() == null) {
                     LOGGER.warn(
                             "Order {} reserve outcome is not available. Skipping replay.",
@@ -197,9 +200,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryFailuresCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "REJECT");
+                        tenantId, orderDto.orderId(), "RESERVE", "REJECT");
                 if (orderDto.attemptId() != null && !orderDto.attemptId().isBlank()) {
                     processedOrderEventRepository.claim(
+                            tenantId,
                             orderDto.orderId(),
                             "RESERVE_REPLY:" + orderDto.attemptId(),
                             Instant.now());
@@ -243,7 +247,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryFailuresCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "REJECT");
+                        tenantId, orderDto.orderId(), "RESERVE", "REJECT");
             }
         } else {
             // Phase 2: Mutation pass - safe to persist
@@ -261,7 +265,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryReservationsCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "ACCEPT");
+                        tenantId, orderDto.orderId(), "RESERVE", "ACCEPT");
             }
             LOGGER.info(
                     "Setting status as ACCEPT for OrderId : {}, inventoryIds updated : {}",
@@ -275,7 +279,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 && orderDto.attemptId() != null
                 && !orderDto.attemptId().isBlank()) {
             processedOrderEventRepository.claim(
-                    orderDto.orderId(), "RESERVE_REPLY:" + orderDto.attemptId(), Instant.now());
+                    tenantId,
+                    orderDto.orderId(),
+                    "RESERVE_REPLY:" + orderDto.attemptId(),
+                    Instant.now());
         }
         eventPublisher.publishEvent(InventoryProcessedEvent.withCurrentTenant(orderWithSource));
         LOGGER.info(
@@ -307,10 +314,11 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
         LOGGER.info("Confirming Order in Inventory Service {}", orderDto);
 
         String eventType = "CONFIRM_" + orderDto.status();
+        String tenantId = TenantContext.getTenantId().orElse("default");
         if (orderDto.orderId() != null) {
             int claimed =
                     processedOrderEventRepository.claim(
-                            orderDto.orderId(), eventType, Instant.now());
+                            tenantId, orderDto.orderId(), eventType, Instant.now());
             if (claimed == 0) {
                 LOGGER.warn(
                         "Order {} confirm ({}) event has already been processed. Skipping"

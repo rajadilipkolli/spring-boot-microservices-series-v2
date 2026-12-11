@@ -43,7 +43,7 @@ public class LedgerRepositoryImpl implements LedgerRepository {
 
     /**
      * Assigns a missing TSID and inserts the ledger entry, preserving an existing entry with the
-     * same downstream key. Returns the stored entry for that key.
+     * same tenant and downstream key. Returns the stored entry for that key.
      */
     @Override
     @Transactional
@@ -54,13 +54,14 @@ public class LedgerRepositoryImpl implements LedgerRepository {
         dslContext
                 .insertInto(LEDGER_ENTRIES)
                 .set(record)
-                .onConflict(LEDGER_ENTRIES.DOWNSTREAM_KEY)
+                .onConflict(LEDGER_ENTRIES.TENANT_ID, LEDGER_ENTRIES.DOWNSTREAM_KEY)
                 .doNothing()
                 .execute();
 
         return dslContext
                 .selectFrom(LEDGER_ENTRIES)
-                .where(LEDGER_ENTRIES.DOWNSTREAM_KEY.eq(record.getDownstreamKey()))
+                .where(LEDGER_ENTRIES.TENANT_ID.eq(record.getTenantId()))
+                .and(LEDGER_ENTRIES.DOWNSTREAM_KEY.eq(record.getDownstreamKey()))
                 .fetchOne();
     }
 }

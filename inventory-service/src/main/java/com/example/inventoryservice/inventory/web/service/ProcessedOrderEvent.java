@@ -23,6 +23,7 @@ public class ProcessedOrderEvent {
 
     @Id private String eventType;
 
+    @Id
     @TenantId
     @Column(name = "tenant_id", nullable = false, updatable = false, length = 64)
     private String tenantId;

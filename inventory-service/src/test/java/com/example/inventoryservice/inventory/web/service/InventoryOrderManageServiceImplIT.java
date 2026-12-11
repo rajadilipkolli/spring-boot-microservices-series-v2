@@ -14,12 +14,14 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
 
@@ -67,6 +70,52 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Save the inventory items and update the references with the saved entities
         List<Inventory> savedInventories = inventoryRepository.saveAll(List.of(product1, product2));
         product1 = savedInventories.getFirst();
+    }
+
+    @Test
+    void reservationClaimsAndOutcomesAreIndependentAcrossTenants() {
+        Long orderId = ORDER_ID_GENERATOR.incrementAndGet();
+        var transaction = new TransactionTemplate(transactionManager);
+
+        for (String tenant : List.of("default", "retail")) {
+            String result = "default".equals(tenant) ? "ACCEPT" : "REJECT";
+            TenantContext.callWithTenant(
+                    tenant,
+                    () ->
+                            transaction.execute(status -> {
+                                Instant now = Instant.now();
+                                assertThat(
+                                                processedOrderEventRepository.claim(
+                                                        tenant, orderId, "RESERVE", now))
+                                        .isOne();
+                                assertThat(
+                                                processedOrderEventRepository.claim(
+                                                        tenant, orderId, "RESERVE", now))
+                                        .isZero();
+                                assertThat(
+                                                processedOrderEventRepository.updateResultStatus(
+                                                        tenant, orderId, "RESERVE", result))
+                                        .isOne();
+                                return null;
+                            }));
+        }
+
+        assertThat(
+                        TenantContext.callWithTenant(
+                                "default",
+                                () ->
+                                        processedOrderEventRepository
+                                                .findResultStatusByOrderIdAndReserveEventType(
+                                                        "default", orderId)))
+                .contains("ACCEPT");
+        assertThat(
+                        TenantContext.callWithTenant(
+                                "retail",
+                                () ->
+                                        processedOrderEventRepository
+                                                .findResultStatusByOrderIdAndReserveEventType(
+                                                        "retail", orderId)))
+                .contains("REJECT");
     }
 
     /**
@@ -405,7 +454,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Verify result_status in DB is REJECT
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .contains("REJECT");
 
         // Redelivery with blank attempt should skip and keep stock unchanged
@@ -502,7 +551,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Exactly one RESERVE marker
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .contains("ACCEPT");
     }
 
@@ -536,16 +585,17 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // The RESERVE marker should have been rolled back
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .isEmpty();
 
         assertThat(
                         processedOrderEventRepository.existsById(
-                                new ProcessedOrderEventId(orderId, "RESERVE")))
+                                new ProcessedOrderEventId("default", orderId, "RESERVE")))
                 .isFalse();
         assertThat(
                         processedOrderEventRepository.existsById(
-                                new ProcessedOrderEventId(orderId, "RESERVE_REPLY:attempt-fail")))
+                                new ProcessedOrderEventId(
+                                        "default", orderId, "RESERVE_REPLY:attempt-fail")))
                 .isFalse();
         InventoryRecord afterFailure =
                 inventoryJOOQRepository.findById(product1.getId()).orElseThrow();

@@ -336,7 +336,7 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
             if (cause instanceof PSQLException sqlException
                     && "23505".equals(sqlException.getSQLState())
                     && sqlException.getServerErrorMessage() != null
-                    && "uc_customers_name_email_key"
+                    && "uc_customers_tenant_name_email_key"
                             .equals(sqlException.getServerErrorMessage().getConstraint())) {
                 return true;
             }

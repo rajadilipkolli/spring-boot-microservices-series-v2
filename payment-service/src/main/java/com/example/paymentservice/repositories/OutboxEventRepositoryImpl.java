@@ -37,8 +37,8 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     }
 
     /**
-     * Assigns a missing TSID and inserts the event unless its aggregate ID and event type already
-     * exist. Returns the stored event for that pair.
+     * Assigns a missing TSID and inserts the event unless its tenant, aggregate ID, and event type
+     * already exist. Returns the stored event for that key.
      */
     @Override
     @Transactional
@@ -49,13 +49,17 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
         dslContext
                 .insertInto(OUTBOX_EVENTS)
                 .set(event)
-                .onConflict(OUTBOX_EVENTS.AGGREGATE_ID, OUTBOX_EVENTS.EVENT_TYPE)
+                .onConflict(
+                        OUTBOX_EVENTS.TENANT_ID,
+                        OUTBOX_EVENTS.AGGREGATE_ID,
+                        OUTBOX_EVENTS.EVENT_TYPE)
                 .doNothing()
                 .execute();
 
         return dslContext
                 .selectFrom(OUTBOX_EVENTS)
-                .where(OUTBOX_EVENTS.AGGREGATE_ID.eq(event.getAggregateId()))
+                .where(OUTBOX_EVENTS.TENANT_ID.eq(event.getTenantId()))
+                .and(OUTBOX_EVENTS.AGGREGATE_ID.eq(event.getAggregateId()))
                 .and(OUTBOX_EVENTS.EVENT_TYPE.eq(event.getEventType()))
                 .fetchOne();
     }

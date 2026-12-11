@@ -110,7 +110,7 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
                     assertThat(psqlEx.getSQLState()).isEqualTo("23505");
                     assertThat(psqlEx.getServerErrorMessage()).isNotNull();
                     assertThat(psqlEx.getServerErrorMessage().getConstraint())
-                            .isEqualTo("uc_customers_name_email_key");
+                            .isEqualTo("uc_customers_tenant_name_email_key");
                 });
 
         assertThat(customerDAO.findByEmail("duplicate@example.com")).isPresent();

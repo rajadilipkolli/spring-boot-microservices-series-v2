@@ -128,15 +128,16 @@ class CustomerServiceTest {
                         "duplicate id", postgresFailure("23505", "customers_pkey")),
                 new DataIntegrityViolationException(
                         "similar constraint",
-                        postgresFailure("23505", "uc_customers_name_email_key_other")),
+                        postgresFailure("23505", "uc_customers_tenant_name_email_key_other")),
                 new DataIntegrityViolationException(
-                        "check violation", postgresFailure("23514", "uc_customers_name_email_key")),
+                        "check violation",
+                        postgresFailure("23514", "uc_customers_tenant_name_email_key")),
                 new DataIntegrityViolationException(
                         "unknown constraint", postgresFailure("23505", null)),
                 new DataIntegrityViolationException(
                         "no server metadata",
                         new PSQLException(
-                                "uc_customers_name_email_key", PSQLState.UNIQUE_VIOLATION)),
+                                "uc_customers_tenant_name_email_key", PSQLState.UNIQUE_VIOLATION)),
                 new DataAccessResourceFailureException("database unavailable"));
     }
 
