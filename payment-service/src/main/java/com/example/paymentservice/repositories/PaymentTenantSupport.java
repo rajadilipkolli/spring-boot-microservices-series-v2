@@ -3,11 +3,16 @@ package com.example.paymentservice.repositories;
 
 import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.TenantValidator;
 
 final class PaymentTenantSupport {
+
     private PaymentTenantSupport() {}
 
-    static String currentTenant(TenantProperties props) {
-        return TenantContext.getTenantId().orElse(props.getDefaultTenant());
+    static String currentTenant(TenantProperties properties) {
+        String resolved =
+                TenantValidator.resolveAndValidate(
+                        TenantContext.getTenantId().orElse(null), properties);
+        return resolved != null ? resolved : "default";
     }
 }
