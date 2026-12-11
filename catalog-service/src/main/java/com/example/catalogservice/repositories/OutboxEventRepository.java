@@ -32,8 +32,7 @@ public interface OutboxEventRepository
     @Query("SELECT count_catalog_outbox_events_by_status(CAST(:status AS text))")
     Mono<Long> countByStatus(OutboxEventStatus status);
 
-    @Query(
-            "SELECT delete_catalog_outbox_events_created_before(CAST(:status AS text), :time)")
+    @Query("SELECT delete_catalog_outbox_events_created_before(CAST(:status AS text), :time)")
     Mono<Integer> deleteAllByStatusAndCreatedAtBefore(
             OutboxEventStatus status, OffsetDateTime time);
 
@@ -45,8 +44,7 @@ public interface OutboxEventRepository
      * @param time the exclusive cutoff for terminal processing time
      * @return the number of deleted events; database failures are emitted as errors
      */
-    @Query(
-            "SELECT delete_catalog_outbox_events_processed_before(CAST(:status AS text), :time)")
+    @Query("SELECT delete_catalog_outbox_events_processed_before(CAST(:status AS text), :time)")
     Mono<Integer> deleteAllByStatusAndProcessedAtBefore(
             OutboxEventStatus status, OffsetDateTime time);
 }
