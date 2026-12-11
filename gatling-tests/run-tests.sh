@@ -196,6 +196,20 @@ if [ $STATUS -ne 0 ]; then
     exit $STATUS
 fi
 
+if [[ "$TEST_PROFILE" == "quick" ]]; then
+    if [[ -z "$LATEST_REPORT" || ! -f "$LATEST_REPORT/index.html" ]]; then
+        echo "Error: No Gatling report found for the quick profile." >&2
+        exit 1
+    fi
+    # The workflow also calls the comparator directly after uploading the report.
+    if ! touch "$LATEST_REPORT/quick-profile"; then
+        echo "Error: Could not mark the Gatling report as a smoke run." >&2
+        exit 1
+    fi
+    echo "Quick smoke test passed Gatling assertions; skipping the standard load baseline."
+    exit 0
+fi
+
 if [ -n "$LATEST_REPORT" ]; then
     BASELINE_FILE="../docs/baselines/main-baseline.json"
     THRESHOLD=10.0

@@ -102,6 +102,15 @@ PYEOF
 log_info "Current run metrics:"
 echo "${CURRENT_JSON}"
 
+if [[ -f "$(dirname "$LATEST_HTML")/quick-profile" ]]; then
+    if [[ "$CURRENT_JSON" == '{}' ]]; then
+        log_error "Quick smoke report contains no requests."
+        exit 1
+    fi
+    log_info "Quick smoke report; skipping comparison against the standard load baseline."
+    exit 0
+fi
+
 # ─────────────────────────────────────────────────────────────────────────────
 # If no baseline exists yet, save the current run as the new baseline and exit
 # ─────────────────────────────────────────────────────────────────────────────

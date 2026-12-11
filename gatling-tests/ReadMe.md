@@ -101,7 +101,18 @@ chmod +x run-tests.sh
 ./run-tests.sh -n 100 -d 600
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7642a29817ab39cc146af9ad90a7a2b025d5bce458e3e78a795ad5ea8ff861fd -->
+
+The Bash runner's `quick` profile runs the Gatling assertions and generates the usual
+report. Both the runner and the CI comparison step skip the standard load baseline
+for that report because a short smoke run is measured under different load. Standard
+runs still enforce the latency comparison.
+
 ### Using Maven Directly
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 From the project root:
 ```bash
