@@ -31,6 +31,7 @@ public final class TenantSqlSessionHelper {
 
     private static final Pattern SETTING_NAME_PATTERN =
             Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_.]{0,63}$");
+    private static final String UNBOUND_TENANT_SENTINEL = "!unbound!";
 
     private TenantSqlSessionHelper() {}
 
@@ -48,15 +49,15 @@ public final class TenantSqlSessionHelper {
     }
 
     /**
-     * Builds a PostgreSQL {@code SET LOCAL} statement that clears the tenant session setting for
-     * fail-closed RLS when no tenant is bound.
+     * Builds a PostgreSQL {@code SET LOCAL} statement that sets the tenant session setting to a
+     * fail-closed value when no tenant is bound. The sentinel cannot match a validated tenant ID.
      *
      * @param properties multitenancy configuration
-     * @return validated SQL statement resetting the setting to an empty string
+     * @return validated SQL statement setting the sentinel value
      */
     public static String buildResetLocalSql(TenantProperties properties) {
         String settingName = validateSettingName(properties.getRlsSettingName());
-        return "SET LOCAL " + settingName + " = ''";
+        return "SET LOCAL " + settingName + " = '" + UNBOUND_TENANT_SENTINEL + "'";
     }
 
     private static String validateSettingName(String settingName) {
@@ -123,8 +124,8 @@ public final class TenantSqlSessionHelper {
 
     /**
      * Wraps {@code dataSource} so PostgreSQL connections automatically apply {@code SET LOCAL} for
-     * the active {@link TenantContext} (or clear it when unbound) before statement execution inside
-     * non-auto-commit transactions.
+     * the active {@link TenantContext} (or set a fail-closed value when unbound) before statement
+     * execution inside non-auto-commit transactions.
      *
      * @param dataSource target data source
      * @param propertiesSupplier lazy supplier for multitenancy properties

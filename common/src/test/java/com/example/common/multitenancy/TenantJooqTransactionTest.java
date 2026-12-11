@@ -88,6 +88,38 @@ class TenantJooqTransactionTest {
                         assertThat(dsl.fetchValue("select count(*) from tenant_test"))
                                 .isEqualTo(0L);
 
+                        dsl.execute("create role tenant_rls_user");
+                        dsl.execute("create table tenant_rls_test (tenant text not null)");
+                        dsl.execute("alter table tenant_rls_test enable row level security");
+                        dsl.execute(
+                                "create policy tenant_isolation on tenant_rls_test "
+                                        + "using (NULLIF(current_setting('app.current_tenant', true), '') "
+                                        + "IS NULL OR tenant = current_setting('app.current_tenant', true)) "
+                                        + "with check (NULLIF(current_setting('app.current_tenant', true), '') "
+                                        + "IS NULL OR tenant = current_setting('app.current_tenant', true))");
+                        dsl.execute("grant select, insert on tenant_rls_test to tenant_rls_user");
+                        var rlsTransaction = new TransactionTemplate(manager);
+                        rlsTransaction.executeWithoutResult(status -> {
+                            dsl.execute("set local role tenant_rls_user");
+                            TenantContext.runWithTenant(
+                                    "acme",
+                                    () -> dsl.execute("insert into tenant_rls_test values ('acme')"));
+                        });
+                        rlsTransaction.executeWithoutResult(status -> {
+                            dsl.execute("set local role tenant_rls_user");
+                            assertThat(dsl.fetch("select tenant from tenant_rls_test")).isEmpty();
+                        });
+                        rlsTransaction.executeWithoutResult(status -> {
+                            dsl.execute("set local role tenant_rls_user");
+                            TenantContext.runWithTenant(
+                                    "acme",
+                                    () ->
+                                            assertThat(
+                                                            dsl.fetchValue(
+                                                                    "select tenant from tenant_rls_test"))
+                                                    .isEqualTo("acme"));
+                        });
+
                         // Verify plain JDBC (as used by JPA/Hibernate) receives SET LOCAL via
                         // wrapped DataSource
                         var wrappedTx = new TransactionTemplate(manager);
@@ -111,7 +143,7 @@ class TenantJooqTransactionTest {
                                                     "select current_setting('app.current_tenant', true)");
                                     ResultSet rs = ps.executeQuery()) {
                                 assertThat(rs.next()).isTrue();
-                                assertThat(rs.getString(1)).isEmpty();
+                                assertThat(rs.getString(1)).isEqualTo("!unbound!");
                             } catch (Exception ex) {
                                 throw new RuntimeException(ex);
                             }

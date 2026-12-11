@@ -31,6 +31,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisabledInNativeImage
 class TenantSqlSessionHelperTest {
 
+    @Test
+    void resetSqlUsesNonTenantSentinelToFailClosed() {
+        assertThat(TenantSqlSessionHelper.buildResetLocalSql(rlsProperties()))
+                .isEqualTo("SET LOCAL app.current_tenant = '!unbound!'");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void closesConnectionWhenWrapperInitializationFails(boolean withCredentials)
