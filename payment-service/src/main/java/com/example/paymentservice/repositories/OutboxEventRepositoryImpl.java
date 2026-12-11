@@ -146,7 +146,6 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
-                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
@@ -169,7 +168,6 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
-                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
@@ -193,7 +191,6 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
                         .set(OUTBOX_EVENTS.VERSION, OUTBOX_EVENTS.VERSION.plus(1))
                         .set(OUTBOX_EVENTS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(OUTBOX_EVENTS.ID.eq(id))
-                        .and(OUTBOX_EVENTS.TENANT_ID.eq(currentTenant()))
                         .and(OUTBOX_EVENTS.VERSION.eq(expectedVersion))
                         .execute();
         return updated > 0;
