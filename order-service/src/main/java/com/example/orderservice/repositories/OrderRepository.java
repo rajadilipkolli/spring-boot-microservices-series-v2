@@ -91,8 +91,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
      * @param cutoff exclusive cutoff for the last modification time
      */
     @Query(
-            value =
-                    "SELECT id, tenant_id AS \"tenantId\" FROM find_retryable_new_orders(:cutoff)",
+            value = "SELECT id, tenant_id AS \"tenantId\" FROM find_retryable_new_orders(:cutoff)",
             nativeQuery = true)
     List<RetryableOrderReference> findRetryableNewOrders(@Param("cutoff") Instant cutoff);
 }
