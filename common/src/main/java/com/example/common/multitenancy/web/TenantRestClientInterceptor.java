@@ -34,12 +34,8 @@ public class TenantRestClientInterceptor implements ClientHttpRequestInterceptor
             @NonNull ClientHttpRequestExecution execution)
             throws IOException {
         TenantContext.getTenantId()
-                .ifPresent(tenantId -> {
-                    String headerName = properties.getHeaderName();
-                    if (!request.getHeaders().containsHeader(headerName)) {
-                        request.getHeaders().set(headerName, tenantId);
-                    }
-                });
+                .ifPresent(
+                        tenantId -> request.getHeaders().set(properties.getHeaderName(), tenantId));
         return execution.execute(request, body);
     }
 }

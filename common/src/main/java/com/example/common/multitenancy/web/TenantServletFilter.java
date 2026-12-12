@@ -16,20 +16,34 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.jspecify.annotations.NonNull;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Servlet filter that resolves the tenant identifier (preferring a verified JWT claim over the
- * configured HTTP header), validates it, and binds {@link TenantContext} for the request scope.
+ * Servlet filter that resolves the tenant identifier (preferring a verified JWT/OIDC claim over the
+ * configured HTTP header), rejects authenticated tokens missing a tenant claim, and binds {@link
+ * TenantContext} for the request scope.
  */
-public class TenantServletFilter extends OncePerRequestFilter {
+public class TenantServletFilter extends OncePerRequestFilter implements Ordered {
 
     private final TenantProperties properties;
+    private final boolean jwtEnabled;
 
     public TenantServletFilter(TenantProperties properties) {
+        this(properties, false);
+    }
+
+    TenantServletFilter(TenantProperties properties, boolean jwtEnabled) {
         this.properties = properties;
+        this.jwtEnabled = jwtEnabled;
+    }
+
+    @Override
+    public int getOrder() {
+        // Spring Security's FilterChainProxy is ordered at -100.
+        return 0;
     }
 
     @Override
@@ -48,22 +62,24 @@ public class TenantServletFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain)
             throws ServletException, IOException {
-        String jwtTenant =
-                TenantJwtSupport.extractFromServletSecurityContext(properties.getJwtClaimName());
+        TenantJwtSupport.JwtResolution resolution =
+                TenantJwtSupport.resolveServletSecurityContext(properties.getJwtClaimName());
+        if (resolution.authenticatedToken()
+                && (resolution.tenantId() == null || resolution.tenantId().isBlank())) {
+            writeError(response, "Missing required tenant claim");
+            return;
+        }
+
         String candidate =
-                jwtTenant != null ? jwtTenant : request.getHeader(properties.getHeaderName());
+                resolution.authenticatedToken()
+                        ? resolution.tenantId()
+                        : (jwtEnabled ? null : request.getHeader(properties.getHeaderName()));
 
         String tenantId;
         try {
             tenantId = TenantValidator.resolveAndValidate(candidate, properties);
         } catch (TenantException ex) {
-            response.setStatus(HttpStatus.BAD_REQUEST.value());
-            response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-            response.getWriter()
-                    .write(
-                            "{\"title\":\"Invalid Tenant\",\"status\":400,\"detail\":\""
-                                    + ex.getMessage().replace("\"", "\\\"")
-                                    + "\"}");
+            writeError(response, ex.getMessage());
             return;
         }
 
@@ -84,5 +100,26 @@ public class TenantServletFilter extends OncePerRequestFilter {
         } catch (Exception ex) {
             throw new ServletException(ex);
         }
+    }
+
+    private static void writeError(HttpServletResponse response, String detail) throws IOException {
+        response.setStatus(HttpStatus.BAD_REQUEST.value());
+        response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        response.getWriter()
+                .write(
+                        "{\"title\":\"Invalid Tenant\",\"status\":400,\"detail\":\""
+                                + escapeJson(detail)
+                                + "\"}");
+    }
+
+    private static String escapeJson(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 }

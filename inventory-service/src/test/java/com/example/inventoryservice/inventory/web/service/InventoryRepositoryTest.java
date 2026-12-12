@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.SQLException;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,8 +38,8 @@ class InventoryRepositoryTest {
     @Autowired private JdbcClient jdbcClient;
 
     @Test
-    void dataSource() {
-        assertThat(datasource).isNotNull().isInstanceOf(HikariDataSource.class);
+    void dataSource() throws SQLException {
+        assertThat(datasource.unwrap(HikariDataSource.class)).isNotNull();
     }
 
     @Test

@@ -112,6 +112,7 @@ public interface OrderSearchRepository extends Repository<Order, Long> {
             value =
                     """
                     SELECT o.id FROM orders o LEFT JOIN order_items oi ON o.id = oi.order_id WHERE \
+                    o.tenant_id = :tenantId AND \
                     o.deleted = false AND \
                     (:customerId IS NULL OR o.customer_id = :customerId) AND \
                     (:status IS NULL OR cast(o.status as text) = :status) AND \
@@ -131,6 +132,7 @@ public interface OrderSearchRepository extends Repository<Order, Long> {
             countQuery =
                     """
                     SELECT count(DISTINCT o.id) FROM orders o LEFT JOIN order_items oi ON o.id = oi.order_id WHERE \
+                    o.tenant_id = :tenantId AND \
                     o.deleted = false AND \
                     (:customerId IS NULL OR o.customer_id = :customerId) AND \
                     (:status IS NULL OR cast(o.status as text) = :status) AND \
@@ -143,6 +145,7 @@ public interface OrderSearchRepository extends Repository<Order, Long> {
                     similarity(COALESCE(o.delivery_address_country, ''), :term) > :threshold OR similarity(COALESCE(oi.product_code, ''), :term) > :threshold)\
                     """)
     Page<Long> searchOrdersBySimilarity(
+            @Param("tenantId") String tenantId,
             @Param("term") String term,
             @Param("threshold") Double threshold,
             @Param("customerId") Long customerId,

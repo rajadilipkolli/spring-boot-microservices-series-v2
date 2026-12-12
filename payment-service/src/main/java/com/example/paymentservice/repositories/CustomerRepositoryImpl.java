@@ -3,7 +3,7 @@ package com.example.paymentservice.repositories;
 
 import static com.example.paymentservice.jooq.tables.Customers.CUSTOMERS;
 
-import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.exception.CustomerExistsException;
 import com.example.paymentservice.jooq.tables.records.CustomersRecord;
 import java.math.BigDecimal;
@@ -19,6 +19,7 @@ import org.jooq.conf.SettingsTools;
 import org.jooq.exception.DataChangedException;
 import org.jooq.impl.DSL;
 import org.postgresql.util.PSQLException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
@@ -31,6 +32,11 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
 
     private final DSLContext insertDsl;
     private final CustomerDAO customerDAO;
+    private final TenantProperties tenantProperties;
+
+    public CustomerRepositoryImpl(DSLContext dslContext, CustomerDAO customerDAO) {
+        this(dslContext, customerDAO, new TenantProperties());
+    }
 
     /**
      * Creates the repository with database access and record mapping, deriving an insert context
@@ -38,9 +44,13 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
      *
      * @param dslContext the context for database operations
      * @param customerDAO the DAO for customer lookups and versioned updates
+     * @param tenantProperties multitenancy configuration
      */
-    public CustomerRepositoryImpl(DSLContext dslContext, CustomerDAO customerDAO) {
+    @Autowired
+    public CustomerRepositoryImpl(
+            DSLContext dslContext, CustomerDAO customerDAO, TenantProperties tenantProperties) {
         this.customerDAO = customerDAO;
+        this.tenantProperties = tenantProperties;
 
         Settings insertSettings =
                 SettingsTools.clone(dslContext.configuration().settings())
@@ -150,11 +160,12 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
             return List.of();
         }
 
+        String tenantId = PaymentTenantSupport.currentTenant(tenantProperties);
         List<CustomersRecord> customersRecordList = new ArrayList<>(customerList.size());
         for (var customer : customerList) {
             normalizeCustomer(customer);
             CustomersRecord record = insertDsl.newRecord(CUSTOMERS, customer);
-            record.setTenantId(TenantContext.getTenantId().orElse("default"));
+            record.setTenantId(tenantId);
             record.reset(CUSTOMERS.VERSION);
             customersRecordList.add(record);
         }
@@ -171,7 +182,7 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
         Map<Long, CustomersRecord> byId =
                 insertDsl
                         .selectFrom(CUSTOMERS)
-                        .where(CUSTOMERS.ID.in(assignedIds))
+                        .where(CUSTOMERS.ID.in(assignedIds).and(CUSTOMERS.TENANT_ID.eq(tenantId)))
                         .fetchMap(CUSTOMERS.ID, CustomersRecord.class);
         return assignedIds.stream().map(byId::get).toList();
     }
@@ -306,7 +317,7 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
      */
     private CustomersRecord getInsertedCustomersRecord(CustomersRecord requestCustomer) {
         CustomersRecord customersRecord = insertDsl.newRecord(CUSTOMERS, requestCustomer);
-        customersRecord.setTenantId(TenantContext.getTenantId().orElse("default"));
+        customersRecord.setTenantId(PaymentTenantSupport.currentTenant(tenantProperties));
         customersRecord.reset(CUSTOMERS.VERSION);
         try {
             int inserted = customersRecord.insert();
@@ -335,10 +346,12 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
         for (Throwable cause = exception.getCause(); cause != null; cause = cause.getCause()) {
             if (cause instanceof PSQLException sqlException
                     && "23505".equals(sqlException.getSQLState())
-                    && sqlException.getServerErrorMessage() != null
-                    && "uc_customers_name_email_key"
-                            .equals(sqlException.getServerErrorMessage().getConstraint())) {
-                return true;
+                    && sqlException.getServerErrorMessage() != null) {
+                String constraint = sqlException.getServerErrorMessage().getConstraint();
+                if ("uc_customers_tenant_name_email_key".equals(constraint)
+                        || "uc_customers_name_email_key".equals(constraint)) {
+                    return true;
+                }
             }
         }
         return false;

@@ -84,7 +84,8 @@ class OrderServiceTest {
         List<Long> ids = List.of(30L, 10L, 20L);
         Page<Long> page = new PageImpl<>(ids, pageable, 8);
         if ("similarity".equals(mode)) {
-            when(orderSearchRepository.searchOrdersBySimilarity("web", 0.3, null, null, pageable))
+            when(orderSearchRepository.searchOrdersBySimilarity(
+                            "default", "web", 0.3, null, null, pageable))
                     .thenReturn(page);
         } else {
             when(orderSearchRepository.searchOrdersByKeyword("web", null, null, pageable))
