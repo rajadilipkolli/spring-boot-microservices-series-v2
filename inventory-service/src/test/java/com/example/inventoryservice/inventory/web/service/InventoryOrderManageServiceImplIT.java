@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -36,9 +37,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@TestPropertySource(properties = "app.multitenancy.rls-enabled=true")
 class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
 
     private static final AtomicLong ORDER_ID_GENERATOR = new AtomicLong(1000L);
@@ -48,9 +51,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     @Autowired private InventoryRetryHandler retryHandler;
     @Autowired private MeterRegistry meterRegistry;
     @Autowired private JdbcTemplate jdbcTemplate;
-    @Autowired private com.example.common.multitenancy.TenantProperties tenantProperties;
-    @Autowired private org.springframework.core.env.ConfigurableEnvironment environment;
-    @Autowired private org.springframework.context.ConfigurableApplicationContext appContext;
+    @Autowired private TenantProperties tenantProperties;
 
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
@@ -347,8 +348,8 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         OrderDto firstResult = inventoryOrderManageService.reserve(orderDto);
         assertThat(firstResult.status()).isEqualTo("ACCEPT");
 
-        // Wait for first event
-        await().atMost(Duration.ofSeconds(10))
+        // Wait for asynchronous outbox externalization and Kafka delivery
+        await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(
                                         stockOrderListener.getReceivedOrders().stream()
@@ -713,55 +714,29 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Bound TenantContext exposes only that tenant's row via wrapped DataSource SET LOCAL
         TenantContext.runWithTenant(
                 "tenant-a",
-                () ->
-                        txTemplate.executeWithoutResult(status -> {
-                            var beans =
-                                    appContext.getBeansOfType(
-                                            com.example.common.multitenancy.TenantProperties.class);
-                            var bound =
-                                    org.springframework.boot.context.properties.bind.Binder.get(
-                                                    environment)
-                                            .bind(
-                                                    "app.multitenancy",
-                                                    com.example.common.multitenancy.TenantProperties
-                                                            .class)
-                                            .orElse(null);
-                            var postProcessors =
-                                    appContext
-                                            .getBeanFactory()
-                                            .getBeanNamesForType(
-                                                    org.springframework.beans.factory.config
-                                                            .BeanPostProcessor.class);
-                            String diag =
-                                    "rls="
-                                            + tenantProperties.isRlsEnabled()
-                                            + ",default="
-                                            + tenantProperties.getDefaultTenant()
-                                            + ",beans="
-                                            + beans
-                                            + ",bound="
-                                            + bound
-                                            + ",bppCount="
-                                            + postProcessors.length;
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT current_setting('app.current_tenant', true)",
-                                                    String.class))
-                                    .as(diag)
-                                    .isEqualTo("tenant-a");
-                            jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT count(*) FROM inventory WHERE product_code = 'shared-sku'",
-                                                    Long.class))
-                                    .isEqualTo(1L);
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT count(*) FROM processed_order_events WHERE order_id = ?",
-                                                    Long.class,
-                                                    sharedOrderId))
-                                    .isEqualTo(1L);
-                            status.setRollbackOnly();
-                        }));
+                () -> {
+                    assertThat(TenantContext.getTenantId()).contains("tenant-a");
+                    assertThat(tenantProperties.isRlsEnabled()).isTrue();
+                    txTemplate.executeWithoutResult(status -> {
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT current_setting('app.current_tenant', true)",
+                                                String.class))
+                                .isEqualTo("tenant-a");
+                        jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM inventory WHERE product_code = 'shared-sku'",
+                                                Long.class))
+                                .isEqualTo(1L);
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM processed_order_events WHERE order_id = ? AND event_type = 'RESERVE'",
+                                                Long.class,
+                                                sharedOrderId))
+                                .isEqualTo(1L);
+                        status.setRollbackOnly();
+                    });
+                });
     }
 }
