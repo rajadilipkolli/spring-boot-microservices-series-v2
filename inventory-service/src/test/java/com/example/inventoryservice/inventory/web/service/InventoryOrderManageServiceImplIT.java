@@ -348,8 +348,8 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         OrderDto firstResult = inventoryOrderManageService.reserve(orderDto);
         assertThat(firstResult.status()).isEqualTo("ACCEPT");
 
-        // Wait for first event
-        await().atMost(Duration.ofSeconds(10))
+        // Wait for asynchronous outbox externalization and Kafka delivery
+        await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(
                                         stockOrderListener.getReceivedOrders().stream()
