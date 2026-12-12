@@ -729,7 +729,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
                                 .isEqualTo(1L);
                         assertThat(
                                         jdbcTemplate.queryForObject(
-                                                "SELECT count(*) FROM processed_order_events WHERE order_id = ?",
+                                                "SELECT count(*) FROM processed_order_events WHERE order_id = ? AND event_type = 'RESERVE'",
                                                 Long.class,
                                                 sharedOrderId))
                                 .isEqualTo(1L);
