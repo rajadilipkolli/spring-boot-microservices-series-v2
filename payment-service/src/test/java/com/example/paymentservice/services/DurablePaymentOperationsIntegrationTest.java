@@ -762,7 +762,9 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
                                                 OutboxEvents.OUTBOX_EVENTS.LOCKED_AT,
                                                 (OffsetDateTime) null)
                                         .where(
-                                                OutboxEvents.OUTBOX_EVENTS.TENANT_ID.eq(tenantId)
+                                                OutboxEvents.OUTBOX_EVENTS
+                                                        .TENANT_ID
+                                                        .eq(tenantId)
                                                         .and(
                                                                 OutboxEvents.OUTBOX_EVENTS
                                                                         .AGGREGATE_ID.eq(
