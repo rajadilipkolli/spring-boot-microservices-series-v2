@@ -128,6 +128,7 @@ class ProductControllerIT extends AbstractIntegrationTest {
                 .with(csrf())
                 .with(oidcLogin()
                         .clientRegistration(clientRegistration())
+                        .idToken(token -> token.claim("tenant_id", "default"))
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(productRequest)) // Serialize request body to JSON

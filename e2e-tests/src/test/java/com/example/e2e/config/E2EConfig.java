@@ -254,7 +254,7 @@ public final class E2EConfig {
         try {
             Response response =
                     RestAssured.given()
-                            .spec(defaultRequestSpec())
+                            .spec(authenticatedRequestSpec())
                             .header("Idempotency-Key", batchId)
                             .queryParam("batchSize", 1)
                             .when()

@@ -34,9 +34,11 @@ public class TenantWebClientFilter implements ExchangeFilterFunction {
         return Mono.deferContextual(ctx -> {
             String headerName = properties.getHeaderName();
             var tenantId = TenantContext.getFromReactorContext(ctx);
-            if (tenantId.isPresent() && !request.headers().containsHeader(headerName)) {
+            if (tenantId.isPresent()) {
                 ClientRequest mutated =
-                        ClientRequest.from(request).header(headerName, tenantId.get()).build();
+                        ClientRequest.from(request)
+                                .headers(headers -> headers.set(headerName, tenantId.get()))
+                                .build();
                 return next.exchange(mutated);
             }
             return next.exchange(request);

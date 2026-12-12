@@ -6,8 +6,12 @@
 
 package com.example.orderservice.services.search;
 
+import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.TenantValidator;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.repositories.OrderSearchRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -16,9 +20,17 @@ import org.springframework.stereotype.Component;
 public class SimilarityOrderSearchStrategy implements OrderSearchStrategy {
 
     private final OrderSearchRepository orderSearchRepository;
+    private final TenantProperties tenantProperties;
 
     public SimilarityOrderSearchStrategy(OrderSearchRepository orderSearchRepository) {
+        this(orderSearchRepository, new TenantProperties());
+    }
+
+    @Autowired
+    public SimilarityOrderSearchStrategy(
+            OrderSearchRepository orderSearchRepository, TenantProperties tenantProperties) {
         this.orderSearchRepository = orderSearchRepository;
+        this.tenantProperties = tenantProperties;
     }
 
     @Override
@@ -31,7 +43,16 @@ public class SimilarityOrderSearchStrategy implements OrderSearchStrategy {
     public Page<Long> search(
             String term, Long customerId, OrderStatus status, Double threshold, Pageable pageable) {
         double actualThreshold = threshold != null ? threshold : 0.3;
+        String resolved =
+                TenantValidator.resolveAndValidate(
+                        TenantContext.getTenantId().orElse(null), tenantProperties);
+        String tenantId = resolved != null ? resolved : "default";
         return orderSearchRepository.searchOrdersBySimilarity(
-                term, actualThreshold, customerId, status != null ? status.name() : null, pageable);
+                tenantId,
+                term,
+                actualThreshold,
+                customerId,
+                status != null ? status.name() : null,
+                pageable);
     }
 }

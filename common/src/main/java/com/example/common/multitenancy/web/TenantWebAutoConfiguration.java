@@ -8,6 +8,7 @@ package com.example.common.multitenancy.web;
 
 import com.example.common.multitenancy.TenantProperties;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -17,13 +18,18 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.restclient.RestClientCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Auto-configuration for Servlet-based multitenancy filter and {@link RestClient} propagation. */
-@AutoConfiguration
+@AutoConfiguration(
+        afterName = {
+            "org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration",
+            "org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration",
+            "org.springframework.boot.security.oauth2.server.resource.autoconfigure.servlet.OAuth2ResourceServerAutoConfiguration",
+            "org.springframework.boot.security.oauth2.client.autoconfigure.servlet.OAuth2ClientAutoConfiguration"
+        })
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 @ConditionalOnClass({OncePerRequestFilter.class, HttpServletRequest.class})
 @ConditionalOnProperty(
@@ -36,9 +42,10 @@ public class TenantWebAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-    public TenantServletFilter tenantServletFilter(TenantProperties properties) {
-        return new TenantServletFilter(properties);
+    @Order(0)
+    public TenantServletFilter tenantServletFilter(
+            TenantProperties properties, ListableBeanFactory beans) {
+        return new TenantServletFilter(properties, TenantJwtSupport.isServletJwtEnabled(beans));
     }
 
     @Bean

@@ -34,7 +34,7 @@ class GatewayOrchestrationE2ETest {
     void shouldOrchestrateDataGenerationAcrossServices() {
         String idempotencyKey = UUID.randomUUID().toString();
 
-        given().spec(E2EConfig.defaultRequestSpec())
+        given().spec(E2EConfig.authenticatedRequestSpec())
                 .header("Idempotency-Key", idempotencyKey)
                 .queryParam("batchSize", 1)
                 .when()
@@ -53,7 +53,7 @@ class GatewayOrchestrationE2ETest {
     @ValueSource(ints = {0, -1, 10_001})
     @DisplayName("Should reject invalid batch sizes with 400 Bad Request")
     void shouldRejectInvalidBatchSizes(int invalidBatchSize) {
-        given().spec(E2EConfig.defaultRequestSpec())
+        given().spec(E2EConfig.authenticatedRequestSpec())
                 .queryParam("batchSize", invalidBatchSize)
                 .when()
                 .post("/api/v1/generate")

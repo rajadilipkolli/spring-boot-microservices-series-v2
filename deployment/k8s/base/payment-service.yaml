@@ -40,6 +40,11 @@ spec:
               name: config-server-credentials
         - name: SPRING_CONFIG_IMPORT
           value: optional:configserver:http://$(CONFIG_SERVER_USR):$(CONFIG_SERVER_PWD)@config-server:8888/
+        - name: APP_RUNTIME_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: APP_RUNTIME_PASSWORD
+              name: app-runtime-credentials
         - name: SPRING_DATASOURCE_URL
           value: jdbc:postgresql://postgresql:5432/appdb
         - name: SPRING_DATASOURCE_USERNAME

@@ -155,6 +155,8 @@ resource "keycloak_realm_user_profile" "retailstore" {
     display_name = "Tenant ID"
     multi_valued = false
 
+    required_for_roles = ["user"]
+
     permissions {
       view = ["admin", "user"]
       edit = ["admin"]

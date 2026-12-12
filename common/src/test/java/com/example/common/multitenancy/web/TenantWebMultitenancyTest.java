@@ -17,6 +17,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
@@ -40,8 +43,13 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -321,5 +329,145 @@ class TenantWebMultitenancyTest {
                     assertThat(context).hasSingleBean(TenantWebFilter.class);
                     assertThat(context).hasSingleBean(TenantWebClientFilter.class);
                 });
+    }
+
+    @Test
+    void servletFilterRunsAfterSpringSecurityAndExtractsJwtAndOidcClaims() throws Exception {
+        TenantProperties props = new TenantProperties();
+        props.setDefaultTenant("default-tenant");
+        TenantServletFilter filter = new TenantServletFilter(props);
+        assertThat(filter.getOrder()).isGreaterThan(-100);
+
+        Jwt jwt =
+                Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .claims(claims -> claims.put("tenant_id", "jwt-tenant"))
+                        .build();
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken(jwt, null, "ROLE_USER"));
+        try {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/orders");
+            req.addHeader("X-Tenant-Id", "spoofed");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            AtomicReference<String> observed = new AtomicReference<>();
+            filter.doFilter(
+                    req,
+                    res,
+                    (request, response) -> observed.set(TenantContext.getTenantId().orElse(null)));
+            assertThat(observed.get()).isEqualTo("jwt-tenant");
+
+            Jwt missingClaimJwt =
+                    Jwt.withTokenValue("token").header("alg", "none").claim("sub", "user").build();
+            SecurityContextHolder.getContext()
+                    .setAuthentication(
+                            new TestingAuthenticationToken(missingClaimJwt, null, "ROLE_USER"));
+            MockHttpServletResponse missingRes = new MockHttpServletResponse();
+            filter.doFilter(req, missingRes, new MockFilterChain());
+            assertThat(missingRes.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST.value());
+
+            OidcIdToken idToken =
+                    new OidcIdToken(
+                            "id-token",
+                            Instant.now(),
+                            Instant.now().plusSeconds(60),
+                            Map.of("sub", "user", "tenant_id", "oidc-tenant"));
+            DefaultOidcUser oidcUser =
+                    new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), idToken);
+            SecurityContextHolder.getContext()
+                    .setAuthentication(new TestingAuthenticationToken(oidcUser, null, "ROLE_USER"));
+            MockHttpServletResponse oidcRes = new MockHttpServletResponse();
+            AtomicReference<String> oidcObserved = new AtomicReference<>();
+            filter.doFilter(
+                    req,
+                    oidcRes,
+                    (request, response) ->
+                            oidcObserved.set(TenantContext.getTenantId().orElse(null)));
+            assertThat(oidcObserved.get()).isEqualTo("oidc-tenant");
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @DisabledInNativeImage
+    void autoConfiguredServletFilterIgnoresHeadersWhenJwtIsEnabled() {
+        new WebApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(TenantWebAutoConfiguration.class))
+                .withBean(
+                        JwtDecoder.class,
+                        () ->
+                                token -> {
+                                    throw new AssertionError("Decoder not expected");
+                                })
+                .run(context -> {
+                    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/orders");
+                    req.addHeader("X-Tenant-Id", "spoofed-header");
+                    MockHttpServletResponse res = new MockHttpServletResponse();
+                    AtomicReference<String> observed = new AtomicReference<>("unset");
+                    context.getBean(TenantServletFilter.class)
+                            .doFilter(
+                                    req,
+                                    res,
+                                    (request, response) ->
+                                            observed.set(TenantContext.getTenantId().orElse(null)));
+                    assertThat(observed.get()).isNull();
+                });
+    }
+
+    @Test
+    void reactiveFilterSkipsActuatorUnderBasePathAndOverwritesClientHeaders() throws IOException {
+        TenantProperties props = new TenantProperties();
+        props.setStrict(true);
+        TenantWebFilter reactiveFilter = new TenantWebFilter(props);
+
+        var exchange =
+                MockServerWebExchange.from(
+                        MockServerHttpRequest.get("/catalog-service/actuator/health")
+                                .contextPath("/catalog-service")
+                                .build());
+        AtomicReference<Boolean> forwarded = new AtomicReference<>(false);
+        reactiveFilter
+                .filter(
+                        exchange,
+                        ex -> {
+                            forwarded.set(true);
+                            return Mono.empty();
+                        })
+                .block();
+        assertThat(forwarded.get()).isTrue();
+
+        TenantRestClientInterceptor restInterceptor = new TenantRestClientInterceptor(props);
+        MockClientHttpRequest restReq =
+                new MockClientHttpRequest(HttpMethod.GET, "http://localhost/test");
+        restReq.getHeaders().set("X-Tenant-Id", "spoofed");
+        ClientHttpResponse mockResp =
+                new MockClientHttpResponse(new ByteArrayInputStream(new byte[0]), HttpStatus.OK);
+        TenantContext.runWithTenant(
+                "verified",
+                () -> {
+                    try {
+                        restInterceptor.intercept(restReq, new byte[0], (r, b) -> mockResp);
+                    } catch (IOException e) {
+                        throw new RuntimeException(e);
+                    }
+                });
+        assertThat(restReq.getHeaders().getFirst("X-Tenant-Id")).isEqualTo("verified");
+
+        TenantWebClientFilter webClientFilter = new TenantWebClientFilter(props);
+        ClientRequest clientReq =
+                ClientRequest.create(HttpMethod.GET, URI.create("http://localhost/items"))
+                        .header("X-Tenant-Id", "spoofed")
+                        .build();
+        AtomicReference<HttpHeaders> captured = new AtomicReference<>();
+        webClientFilter
+                .filter(
+                        clientReq,
+                        req -> {
+                            captured.set(req.headers());
+                            return Mono.just(ClientResponse.create(HttpStatus.OK).build());
+                        })
+                .contextWrite(TenantContext.withReactorContext("verified"))
+                .block();
+        assertThat(captured.get().getFirst("X-Tenant-Id")).isEqualTo("verified");
     }
 }

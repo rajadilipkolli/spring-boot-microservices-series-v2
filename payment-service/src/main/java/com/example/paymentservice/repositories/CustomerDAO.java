@@ -4,6 +4,7 @@ package com.example.paymentservice.repositories;
 import static com.example.paymentservice.jooq.Tables.CUSTOMERS;
 
 import ch.martinelli.oss.jooqspring.JooqDAO;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.jooq.tables.Customers;
 import com.example.paymentservice.jooq.tables.records.CustomersRecord;
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
 import org.jooq.OrderField;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,13 +20,53 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
 
+    private final TenantProperties tenantProperties;
+
+    public CustomerDAO(DSLContext dslContext) {
+        this(dslContext, new TenantProperties());
+    }
+
     /**
-     * Constructs a new JooqRepository with the specified DSLContext and table.
+     * Constructs a new JooqRepository with the specified DSLContext and multitenancy settings.
      *
      * @param dslContext the DSLContext to be used for database operations
+     * @param tenantProperties multitenancy configuration
      */
-    public CustomerDAO(DSLContext dslContext) {
+    @Autowired
+    public CustomerDAO(DSLContext dslContext, TenantProperties tenantProperties) {
         super(dslContext, CUSTOMERS);
+        this.tenantProperties = tenantProperties;
+    }
+
+    private String currentTenant() {
+        return PaymentTenantSupport.currentTenant(tenantProperties);
+    }
+
+    @Override
+    public Optional<CustomersRecord> findById(Long id) {
+        return dslContext
+                .selectFrom(table)
+                .where(CUSTOMERS.ID.eq(id).and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
+                .fetchOptional();
+    }
+
+    @Override
+    public List<CustomersRecord> findAll(int offset, int limit, List<OrderField<?>> orderFields) {
+        return findAll(CUSTOMERS.TENANT_ID.eq(currentTenant()), offset, limit, orderFields);
+    }
+
+    @Override
+    public int count() {
+        return count(CUSTOMERS.TENANT_ID.eq(currentTenant()));
+    }
+
+    @Override
+    @Transactional
+    public int deleteById(Long id) {
+        return dslContext
+                .deleteFrom(table)
+                .where(CUSTOMERS.ID.eq(id).and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
+                .execute();
     }
 
     /**
@@ -37,7 +79,12 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
     public Optional<CustomersRecord> findActiveById(Long id) {
         return dslContext
                 .selectFrom(table)
-                .where(CUSTOMERS.ID.eq(id).and(CUSTOMERS.DELETED.isFalse()))
+                .where(
+                        CUSTOMERS
+                                .ID
+                                .eq(id)
+                                .and(CUSTOMERS.DELETED.isFalse())
+                                .and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
                 .fetchOptional();
     }
 
@@ -51,12 +98,16 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
      */
     public List<CustomersRecord> findActiveAll(
             int offset, int limit, List<OrderField<?>> orderFields) {
-        return findAll(CUSTOMERS.DELETED.isFalse(), offset, limit, orderFields);
+        return findAll(
+                CUSTOMERS.DELETED.isFalse().and(CUSTOMERS.TENANT_ID.eq(currentTenant())),
+                offset,
+                limit,
+                orderFields);
     }
 
     /** Returns the total number of active customers. */
     public int countActive() {
-        return count(CUSTOMERS.DELETED.isFalse());
+        return count(CUSTOMERS.DELETED.isFalse().and(CUSTOMERS.TENANT_ID.eq(currentTenant())));
     }
 
     /**
@@ -68,7 +119,12 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
     public Optional<CustomersRecord> findByName(String name) {
         return dslContext
                 .selectFrom(table)
-                .where(CUSTOMERS.NAME.eq(name).and(CUSTOMERS.DELETED.isFalse()))
+                .where(
+                        CUSTOMERS
+                                .NAME
+                                .eq(name)
+                                .and(CUSTOMERS.DELETED.isFalse())
+                                .and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
                 .fetchOptional();
     }
 
@@ -81,7 +137,12 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
     public Optional<CustomersRecord> findByEmail(String normalizedEmail) {
         return dslContext
                 .selectFrom(table)
-                .where(CUSTOMERS.EMAIL.eq(normalizedEmail).and(CUSTOMERS.DELETED.isFalse()))
+                .where(
+                        CUSTOMERS
+                                .EMAIL
+                                .eq(normalizedEmail)
+                                .and(CUSTOMERS.DELETED.isFalse())
+                                .and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
                 .fetchOptional();
     }
 
@@ -98,7 +159,12 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
                 .update(CUSTOMERS)
                 .set(CUSTOMERS.DELETED, true)
                 .set(CUSTOMERS.VERSION, CUSTOMERS.VERSION.plus(1))
-                .where(CUSTOMERS.ID.eq(id).and(CUSTOMERS.DELETED.isFalse()))
+                .where(
+                        CUSTOMERS
+                                .ID
+                                .eq(id)
+                                .and(CUSTOMERS.DELETED.isFalse())
+                                .and(CUSTOMERS.TENANT_ID.eq(currentTenant())))
                 .execute();
     }
 
@@ -109,17 +175,21 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
      * @throws org.springframework.dao.DataAccessException if the database query fails
      */
     public boolean existsByEmail(String email) {
-        return dslContext.fetchExists(table, CUSTOMERS.EMAIL.eq(email));
+        return dslContext.fetchExists(
+                table, CUSTOMERS.EMAIL.eq(email).and(CUSTOMERS.TENANT_ID.eq(currentTenant())));
     }
 
     /**
-     * Deletes all customers.
+     * Deletes all customers for the active tenant.
      *
      * @return the number of deleted customer rows
      */
     @Transactional
     public int deleteAll() {
-        return dslContext.deleteFrom(table).execute();
+        return dslContext
+                .deleteFrom(table)
+                .where(CUSTOMERS.TENANT_ID.eq(currentTenant()))
+                .execute();
     }
 
     /**
@@ -142,6 +212,7 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
                                 Customers.CUSTOMERS.AMOUNT_RESERVED.add(amount))
                         .set(Customers.CUSTOMERS.VERSION, Customers.CUSTOMERS.VERSION.plus(1))
                         .where(Customers.CUSTOMERS.ID.eq(customerId))
+                        .and(Customers.CUSTOMERS.TENANT_ID.eq(currentTenant()))
                         .and(Customers.CUSTOMERS.AMOUNT_AVAILABLE.ge(amount))
                         .and(Customers.CUSTOMERS.DELETED.isFalse())
                         .execute();
@@ -164,6 +235,7 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
                                 Customers.CUSTOMERS.AMOUNT_RESERVED.subtract(amount))
                         .set(Customers.CUSTOMERS.VERSION, Customers.CUSTOMERS.VERSION.plus(1))
                         .where(Customers.CUSTOMERS.ID.eq(customerId))
+                        .and(Customers.CUSTOMERS.TENANT_ID.eq(currentTenant()))
                         .and(Customers.CUSTOMERS.AMOUNT_RESERVED.ge(amount))
                         .execute();
         return updated > 0;
@@ -188,6 +260,7 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
                                 Customers.CUSTOMERS.AMOUNT_AVAILABLE.add(amount))
                         .set(Customers.CUSTOMERS.VERSION, Customers.CUSTOMERS.VERSION.plus(1))
                         .where(Customers.CUSTOMERS.ID.eq(customerId))
+                        .and(Customers.CUSTOMERS.TENANT_ID.eq(currentTenant()))
                         .and(Customers.CUSTOMERS.AMOUNT_RESERVED.ge(amount))
                         .execute();
         return updated > 0;

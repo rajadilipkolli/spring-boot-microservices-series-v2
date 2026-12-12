@@ -71,8 +71,17 @@ public class CommonRuntimeHints implements RuntimeHintsRegistrar {
         hints.reflection()
                 .registerTypeIfPresent(classLoader, "org.springframework.security.oauth2.jwt.Jwt")
                 .registerTypeIfPresent(
+                        classLoader, "org.springframework.security.oauth2.jwt.JwtDecoder")
+                .registerTypeIfPresent(
+                        classLoader, "org.springframework.security.oauth2.jwt.ReactiveJwtDecoder")
+                .registerTypeIfPresent(
+                        classLoader, "org.springframework.security.oauth2.core.oidc.user.OidcUser")
+                .registerTypeIfPresent(
                         classLoader,
-                        "org.springframework.security.core.context.SecurityContextHolder");
+                        "org.springframework.security.core.context.SecurityContextHolder")
+                .registerTypeIfPresent(
+                        classLoader,
+                        "org.springframework.security.core.context.ReactiveSecurityContextHolder");
         if (ClassUtils.isPresent(
                 "org.apache.kafka.clients.producer.ProducerInterceptor", classLoader)) {
             hints.reflection()

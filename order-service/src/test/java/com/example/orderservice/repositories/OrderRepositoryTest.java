@@ -10,6 +10,7 @@ import static com.example.orderservice.utils.AppConstants.PROFILE_TEST;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.orderservice.common.OrderServicePostGreSQLContainer;
 import com.example.orderservice.config.AuditConfiguration;
@@ -38,6 +39,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @ActiveProfiles({PROFILE_TEST})
 @Import({OrderServicePostGreSQLContainer.class, AuditConfiguration.class})
@@ -49,6 +55,7 @@ class OrderRepositoryTest {
     @Autowired private OrderSearchRepository orderSearchRepository;
     @Autowired private OrderItemRepository orderItemRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() {
@@ -281,7 +288,7 @@ class OrderRepositoryTest {
             // A full page forces the count query; exact matches may appear in either order.
             Page<Long> firstPage =
                     orderSearchRepository.searchOrdersBySimilarity(
-                            "SomeWeb", threshold, null, null, PageRequest.of(0, 2));
+                            "default", "SomeWeb", threshold, null, null, PageRequest.of(0, 2));
             assertThat(firstPage.getContent())
                     .containsExactlyInAnyOrder(orders.get(0).getId(), orders.get(1).getId());
             assertThat(firstPage.getTotalElements()).isEqualTo(expectedCount);
@@ -289,7 +296,7 @@ class OrderRepositoryTest {
             // The partial match qualifies through either cutoff, but not when both exclude it.
             Page<Long> nextPage =
                     orderSearchRepository.searchOrdersBySimilarity(
-                            "SomeWeb", threshold, null, null, PageRequest.of(1, 2));
+                            "default", "SomeWeb", threshold, null, null, PageRequest.of(1, 2));
             List<Long> expectedRemainingIds =
                     expectedCount == 3 ? List.of(orders.get(2).getId()) : List.of();
             assertThat(nextPage.getContent()).containsExactlyElementsOf(expectedRemainingIds);
@@ -297,7 +304,7 @@ class OrderRepositoryTest {
 
             Page<Long> beyondLastPage =
                     orderSearchRepository.searchOrdersBySimilarity(
-                            "SomeWeb", threshold, null, null, PageRequest.of(2, 2));
+                            "default", "SomeWeb", threshold, null, null, PageRequest.of(2, 2));
             assertThat(beyondLastPage.getContent()).isEmpty();
             assertThat(beyondLastPage.getTotalElements()).isEqualTo(expectedCount);
         }
@@ -315,12 +322,12 @@ class OrderRepositoryTest {
 
             Page<Long> results =
                     orderSearchRepository.searchOrdersBySimilarity(
-                            "SomeWeb", 0.3, null, null, PageRequest.of(0, 10));
+                            "default", "SomeWeb", 0.3, null, null, PageRequest.of(0, 10));
             assertThat(results.getContent()).containsExactly(order1.getId());
 
             results =
                     orderSearchRepository.searchOrdersBySimilarity(
-                            "NoMatchHere", 0.3, null, null, PageRequest.of(0, 10));
+                            "default", "NoMatchHere", 0.3, null, null, PageRequest.of(0, 10));
             assertThat(results.getContent()).isEmpty();
         }
 
@@ -404,6 +411,93 @@ class OrderRepositoryTest {
                             OrderStatus.NEW, cutoff);
 
             assertThat(result).extracting(Order::getId).containsExactly(1001L, 1002L);
+        }
+
+        @Test
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        void similaritySearchAndRlsIsolateTenantsUnderAppRuntime() {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            Runnable cleanup =
+                    () ->
+                            tx.executeWithoutResult(status -> {
+                                jdbcTemplate.update(
+                                        "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE source = 'TenantSearchMatch')");
+                                jdbcTemplate.update(
+                                        "DELETE FROM orders WHERE source = 'TenantSearchMatch'");
+                            });
+            cleanup.run();
+            try {
+                TenantContext.runWithTenant(
+                        "tenant-a",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Order orderA =
+                                            TestData.getOrder().setSource("TenantSearchMatch");
+                                    orderRepository.saveAndFlush(orderA);
+                                }));
+                TenantContext.runWithTenant(
+                        "tenant-b",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Order orderB =
+                                            TestData.getOrder().setSource("TenantSearchMatch");
+                                    orderRepository.saveAndFlush(orderB);
+                                }));
+
+                TenantContext.runWithTenant(
+                        "tenant-a",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Page<Long> pageA =
+                                            orderSearchRepository.searchOrdersBySimilarity(
+                                                    "tenant-a",
+                                                    "TenantSearchMatch",
+                                                    0.3,
+                                                    null,
+                                                    null,
+                                                    PageRequest.of(0, 10));
+                                    assertThat(pageA.getTotalElements()).isEqualTo(1L);
+                                }));
+
+                TenantContext.runWithTenant(
+                        "tenant-b",
+                        () ->
+                                tx.executeWithoutResult(status -> {
+                                    Page<Long> pageB =
+                                            orderSearchRepository.searchOrdersBySimilarity(
+                                                    "tenant-b",
+                                                    "TenantSearchMatch",
+                                                    0.3,
+                                                    null,
+                                                    null,
+                                                    PageRequest.of(0, 10));
+                                    assertThat(pageB.getTotalElements()).isEqualTo(1L);
+                                }));
+
+                tx.executeWithoutResult(status -> {
+                    jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                    assertThat(
+                                    jdbcTemplate.queryForObject(
+                                            "SELECT count(*) FROM orders WHERE source = 'TenantSearchMatch'",
+                                            Long.class))
+                            .isZero();
+                });
+
+                tx.executeWithoutResult(status -> {
+                    jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                    TenantContext.runWithTenant(
+                            "tenant-a",
+                            () ->
+                                    assertThat(
+                                                    jdbcTemplate.queryForObject(
+                                                            "SELECT count(*) FROM orders WHERE source = 'TenantSearchMatch'",
+                                                            Long.class))
+                                            .isEqualTo(1L));
+                });
+            } finally {
+                cleanup.run();
+            }
         }
     }
 }

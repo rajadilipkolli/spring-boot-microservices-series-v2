@@ -1,6 +1,8 @@
 /*** Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli. ***/
 package com.example.paymentservice.config;
 
+import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.jooq.tables.records.CustomersRecord;
 import com.example.paymentservice.repositories.CustomerRepository;
 import java.math.BigDecimal;
@@ -10,6 +12,7 @@ import java.util.List;
 import net.datafaker.Faker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -20,9 +23,17 @@ class Initializer implements CommandLineRunner {
     private static final Logger log = LoggerFactory.getLogger(Initializer.class);
 
     private final CustomerRepository customerRepository;
+    private final TenantProperties tenantProperties;
 
     public Initializer(final CustomerRepository customerRepository) {
+        this(customerRepository, new TenantProperties());
+    }
+
+    @Autowired
+    public Initializer(
+            final CustomerRepository customerRepository, final TenantProperties tenantProperties) {
         this.customerRepository = customerRepository;
+        this.tenantProperties = tenantProperties;
     }
 
     /**
@@ -36,6 +47,13 @@ class Initializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
         log.info("Running Initializer.....");
+        String defaultTenant = tenantProperties.getDefaultTenant();
+        String tenantId =
+                (defaultTenant == null || defaultTenant.isBlank()) ? "default" : defaultTenant;
+        TenantContext.runWithTenant(tenantId, this::seedCustomers);
+    }
+
+    private void seedCustomers() {
         SecureRandom secureRandom = new SecureRandom();
         Faker faker = new Faker();
         List<CustomersRecord> customersRecordList = new ArrayList<>();

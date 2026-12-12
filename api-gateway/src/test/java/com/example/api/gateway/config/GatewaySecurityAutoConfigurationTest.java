@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Date;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -30,6 +31,8 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.we
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.runner.ReactiveWebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -67,11 +70,22 @@ class GatewaySecurityAutoConfigurationTest {
                     WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
                     client.get().uri("/").exchange().expectStatus().isOk();
                     client.get().uri("/actuator/health").exchange().expectStatus().isOk();
+                    assertProbesArePublic(client);
                     client.get()
                             .uri("/catalog-service/actuator/health")
                             .exchange()
                             .expectStatus()
                             .isOk();
+                    client.get()
+                            .uri("/catalog-service/actuator/env")
+                            .exchange()
+                            .expectStatus()
+                            .isUnauthorized();
+                    client.post()
+                            .uri("/api/v1/generate")
+                            .exchange()
+                            .expectStatus()
+                            .isUnauthorized();
                     client.get().uri("/order-service/v3/api-docs").exchange().expectStatus().isOk();
                     client.post().uri("/private").exchange().expectStatus().isUnauthorized();
                 });
@@ -97,11 +111,22 @@ class GatewaySecurityAutoConfigurationTest {
         try {
             var signer = new RSASSASigner(signingKey);
             contextRunner
-                    .withPropertyValues(
-                            "spring.security.oauth2.resourceserver.jwt.issuer-uri=" + issuer,
-                            "spring.security.oauth2.resourceserver.jwt.jwk-set-uri=http://127.0.0.1:"
-                                    + server.getAddress().getPort()
-                                    + "/keys")
+                    .withInitializer(context -> {
+                        String name = StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME;
+                        context.getEnvironment()
+                                .getPropertySources()
+                                .replace(
+                                        name,
+                                        new SystemEnvironmentPropertySource(
+                                                name,
+                                                Map.of(
+                                                        "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI",
+                                                        issuer,
+                                                        "SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWKSETURI",
+                                                        "http://127.0.0.1:"
+                                                                + server.getAddress().getPort()
+                                                                + "/keys")));
+                    })
                     .run(context -> {
                         assertThat(context).hasSingleBean(ReactiveJwtDecoder.class);
                         WebTestClient client =
@@ -153,13 +178,38 @@ class GatewaySecurityAutoConfigurationTest {
     }
 
     @Test
-    void permitsNonPublicExchangesWhenNoDecoderIsConfigured() {
+    void failsClosedWhenNoDecoderIsConfiguredByDefault() {
         contextRunner.run(context -> {
             assertThat(context).doesNotHaveBean(ReactiveJwtDecoder.class);
             assertThat(context).hasSingleBean(SecurityWebFilterChain.class);
             WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
-            client.post().uri("/private").exchange().expectStatus().isOk();
+            client.post().uri("/private").exchange().expectStatus().isUnauthorized();
+            client.get().uri("/").exchange().expectStatus().isUnauthorized();
+            client.get().uri("/actuator/health").exchange().expectStatus().isUnauthorized();
+            client.post()
+                    .uri("/actuator/health/liveness")
+                    .exchange()
+                    .expectStatus()
+                    .isUnauthorized();
+            assertProbesArePublic(client);
         });
+    }
+
+    @Test
+    void permitsNonPublicExchangesWhenExplicitlyOptedInWithoutDecoder() {
+        contextRunner
+                .withPropertyValues("app.security.permit-all-when-unconfigured=true")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(ReactiveJwtDecoder.class);
+                    assertThat(context).hasSingleBean(SecurityWebFilterChain.class);
+                    WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
+                    client.post().uri("/private").exchange().expectStatus().isOk();
+                });
+    }
+
+    private static void assertProbesArePublic(WebTestClient client) {
+        client.get().uri("/actuator/health/liveness").exchange().expectStatus().isOk();
+        client.get().uri("/actuator/health/readiness").exchange().expectStatus().isOk();
     }
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -171,6 +221,8 @@ class GatewaySecurityAutoConfigurationTest {
             return RouterFunctions.route()
                     .GET("/", _ -> ServerResponse.ok().build())
                     .GET("/actuator/health", _ -> ServerResponse.ok().build())
+                    .GET("/actuator/health/liveness", _ -> ServerResponse.ok().build())
+                    .GET("/actuator/health/readiness", _ -> ServerResponse.ok().build())
                     .GET("/catalog-service/actuator/health", _ -> ServerResponse.ok().build())
                     .GET("/order-service/v3/api-docs", _ -> ServerResponse.ok().build())
                     .POST("/private", _ -> ServerResponse.ok().build())

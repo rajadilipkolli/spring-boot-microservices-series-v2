@@ -14,6 +14,8 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -34,7 +36,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
+@TestPropertySource(properties = "app.multitenancy.rls-enabled=true")
 class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
 
     private static final AtomicLong ORDER_ID_GENERATOR = new AtomicLong(1000L);
@@ -43,10 +50,14 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     @Autowired private InventoryMapper inventoryMapper;
     @Autowired private InventoryRetryHandler retryHandler;
     @Autowired private MeterRegistry meterRegistry;
+    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private TenantProperties tenantProperties;
 
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
     void setUp() {
+        tenantProperties.setRlsEnabled(true);
+
         // Clear existing processed events and inventory
         processedOrderEventRepository.deleteAllInBatch();
         inventoryRepository.deleteAll();
@@ -339,8 +350,8 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         OrderDto firstResult = inventoryOrderManageService.reserve(orderDto);
         assertThat(firstResult.status()).isEqualTo("ACCEPT");
 
-        // Wait for first event
-        await().atMost(Duration.ofSeconds(10))
+        // Wait for asynchronous outbox externalization and Kafka delivery
+        await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() ->
                         assertThat(
                                         stockOrderListener.getReceivedOrders().stream()
@@ -405,7 +416,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Verify result_status in DB is REJECT
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .contains("REJECT");
 
         // Redelivery with blank attempt should skip and keep stock unchanged
@@ -502,7 +513,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Exactly one RESERVE marker
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .contains("ACCEPT");
     }
 
@@ -536,7 +547,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // The RESERVE marker should have been rolled back
         assertThat(
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderId))
+                                "default", orderId))
                 .isEmpty();
 
         assertThat(
@@ -617,5 +628,116 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
                 inventoryJOOQRepository.findById(product1.getId()).orElseThrow();
         assertThat(afterRollback.getQuantity()).isEqualTo(110);
         assertThat(afterRollback.getReservedItems()).isEqualTo(30);
+    }
+
+    @Test
+    void collidingOrderIdAcrossTenants_ReservesIndependentlyAndEnforcesRls() {
+        Long sharedOrderId = ORDER_ID_GENERATOR.incrementAndGet();
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        txTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.update(
+                    "DELETE FROM processed_order_events WHERE order_id = ?", sharedOrderId);
+            jdbcTemplate.update("DELETE FROM inventory WHERE product_code = 'shared-sku'");
+        });
+        TenantContext.runWithTenant(
+                "tenant-a",
+                () -> {
+                    inventoryRepository.save(
+                            new Inventory()
+                                    .setProductCode("shared-sku")
+                                    .setAvailableQuantity(20)
+                                    .setReservedItems(0));
+                    OrderDto resA =
+                            inventoryOrderManageService.reserve(
+                                    new OrderDto(
+                                            sharedOrderId,
+                                            1L,
+                                            "NEW",
+                                            "ORDER",
+                                            List.of(
+                                                    new OrderDto.OrderItemDto(
+                                                            1L, "shared-sku", 5, BigDecimal.TEN)),
+                                            "att-1"));
+                    assertThat(resA.status()).isEqualTo("ACCEPT");
+                });
+
+        TenantContext.runWithTenant(
+                "tenant-b",
+                () -> {
+                    inventoryRepository.save(
+                            new Inventory()
+                                    .setProductCode("shared-sku")
+                                    .setAvailableQuantity(15)
+                                    .setReservedItems(0));
+                    OrderDto resB =
+                            inventoryOrderManageService.reserve(
+                                    new OrderDto(
+                                            sharedOrderId,
+                                            2L,
+                                            "NEW",
+                                            "ORDER",
+                                            List.of(
+                                                    new OrderDto.OrderItemDto(
+                                                            1L, "shared-sku", 3, BigDecimal.TEN)),
+                                            "att-1"));
+                    assertThat(resB.status()).isEqualTo("ACCEPT");
+                });
+
+        assertThat(
+                        processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
+                                "tenant-a", sharedOrderId))
+                .contains("ACCEPT");
+        assertThat(
+                        processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
+                                "tenant-b", sharedOrderId))
+                .contains("ACCEPT");
+
+        txTemplate.executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+            // Unbound TenantContext fails closed under app_runtime
+            assertThat(
+                            jdbcTemplate.queryForObject(
+                                    "SELECT count(*) FROM processed_order_events WHERE order_id = ?",
+                                    Long.class,
+                                    sharedOrderId))
+                    .isZero();
+            status.setRollbackOnly();
+        });
+
+        // Verify both tenants persisted their own row with the expected tenant_id
+        List<String> persistedTenants =
+                txTemplate.execute(status ->
+                        jdbcTemplate.queryForList(
+                                "SELECT tenant_id FROM inventory WHERE product_code = 'shared-sku'",
+                                String.class));
+        assertThat(persistedTenants).containsExactlyInAnyOrder("tenant-a", "tenant-b");
+
+        // Bound TenantContext exposes only that tenant's row via wrapped DataSource SET LOCAL
+        TenantContext.runWithTenant(
+                "tenant-a",
+                () -> {
+                    assertThat(TenantContext.getTenantId()).contains("tenant-a");
+                    txTemplate.executeWithoutResult(status -> {
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT current_setting('app.current_tenant', true)",
+                                                String.class))
+                                .isEqualTo("tenant-a");
+                        jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM inventory WHERE product_code = 'shared-sku'",
+                                                Long.class))
+                                .isEqualTo(1L);
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM processed_order_events WHERE order_id = ? AND event_type = 'RESERVE'",
+                                                Long.class,
+                                                sharedOrderId))
+                                .isEqualTo(1L);
+                        status.setRollbackOnly();
+                    });
+                });
     }
 }

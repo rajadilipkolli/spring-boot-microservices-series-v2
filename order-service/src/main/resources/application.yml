@@ -9,6 +9,9 @@ server:
 spring:
   application:
     name: order-service
+  liquibase:
+    parameters:
+      app_runtime_password: ${APP_RUNTIME_PASSWORD:${spring.datasource.password}}
   cloud:
     refresh:
       enabled: false
@@ -91,3 +94,4 @@ jobrunr:
 app:
   multitenancy:
     default-tenant: default
+    rls-enabled: true
