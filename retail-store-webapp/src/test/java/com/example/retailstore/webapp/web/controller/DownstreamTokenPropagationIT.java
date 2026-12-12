@@ -25,6 +25,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -113,8 +115,9 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .withHeader("X-Tenant-Id", equalTo("default")));
     }
 
-    @Test
-    void shouldPropagateBearerTokenForAdminInventoryRequest() {
+    @ParameterizedTest
+    @ValueSource(strings = {"default", "tenant-a"})
+    void shouldPropagateBearerTokenForAdminInventoryRequest(String tenantId) {
         String tokenValue = "admin-inventory-token-67890";
         OAuth2AccessToken token = knownToken(tokenValue);
         ClientRegistration registration = clientRegistration();
@@ -137,7 +140,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                         .idToken(idToken -> idToken.claim("sub", "admin-sub")
                                 .claim("preferred_username", "adminuser")
-                                .claim("tenant_id", "default")
+                                .claim("tenant_id", tenantId)
                                 .claim("email", "admin@example.com")))
                 .with(oauth2Client(REGISTRATION_ID)
                         .clientRegistration(registration)
@@ -150,7 +153,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                 1,
                 getRequestedFor(urlEqualTo("/inventory-service/api/inventory?pageNo=0"))
                         .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
-                        .withHeader("X-Tenant-Id", equalTo("default")));
+                        .withHeader("X-Tenant-Id", equalTo(tenantId)));
     }
 
     @Test
