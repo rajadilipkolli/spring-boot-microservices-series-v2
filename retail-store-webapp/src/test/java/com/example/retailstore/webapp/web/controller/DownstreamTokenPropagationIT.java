@@ -91,6 +91,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .clientRegistration(registration)
                         .idToken(idToken -> idToken.claim("sub", "order-user-sub")
                                 .claim("preferred_username", "orderuser")
+                                .claim("tenant_id", "default")
                                 .claim("email", "orderuser@example.com")))
                 .with(oauth2Client(REGISTRATION_ID)
                         .clientRegistration(registration)
@@ -102,12 +103,14 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
         gatewayServiceMock.verify(
                 1,
                 getRequestedFor(urlEqualTo("/payment-service/api/customers/by-email?email=orderuser%40example.com"))
-                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue)));
+                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
+                        .withHeader("X-Tenant-Id", equalTo("default")));
 
         gatewayServiceMock.verify(
                 1,
                 getRequestedFor(urlEqualTo("/order-service/api/orders/customer/10"))
-                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue)));
+                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
+                        .withHeader("X-Tenant-Id", equalTo("default")));
     }
 
     @Test
@@ -134,6 +137,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                         .idToken(idToken -> idToken.claim("sub", "admin-sub")
                                 .claim("preferred_username", "adminuser")
+                                .claim("tenant_id", "default")
                                 .claim("email", "admin@example.com")))
                 .with(oauth2Client(REGISTRATION_ID)
                         .clientRegistration(registration)
@@ -145,7 +149,8 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
         gatewayServiceMock.verify(
                 1,
                 getRequestedFor(urlEqualTo("/inventory-service/api/inventory?pageNo=0"))
-                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue)));
+                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
+                        .withHeader("X-Tenant-Id", equalTo("default")));
     }
 
     @Test
@@ -174,6 +179,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                         .idToken(idToken -> idToken.claim("sub", "admin-catalog-sub")
                                 .claim("preferred_username", "admincatalog")
+                                .claim("tenant_id", "default")
                                 .claim("email", "admincatalog@example.com")))
                 .with(oauth2Client(REGISTRATION_ID)
                         .clientRegistration(registration)
@@ -187,7 +193,8 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
         gatewayServiceMock.verify(
                 1,
                 postRequestedFor(urlEqualTo("/catalog-service/api/catalog"))
-                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue)));
+                        .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
+                        .withHeader("X-Tenant-Id", equalTo("default")));
     }
 
     @Test
