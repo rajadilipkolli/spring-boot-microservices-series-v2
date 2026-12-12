@@ -15,6 +15,7 @@ import static org.mockito.Mockito.mock;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -35,6 +36,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -48,9 +51,9 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     @Autowired private InventoryRetryHandler retryHandler;
     @Autowired private MeterRegistry meterRegistry;
     @Autowired private JdbcTemplate jdbcTemplate;
-    @Autowired private com.example.common.multitenancy.TenantProperties tenantProperties;
-    @Autowired private org.springframework.core.env.ConfigurableEnvironment environment;
-    @Autowired private org.springframework.context.ConfigurableApplicationContext appContext;
+    @Autowired private TenantProperties tenantProperties;
+    @Autowired private ConfigurableEnvironment environment;
+    @Autowired private ConfigurableApplicationContext appContext;
 
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
