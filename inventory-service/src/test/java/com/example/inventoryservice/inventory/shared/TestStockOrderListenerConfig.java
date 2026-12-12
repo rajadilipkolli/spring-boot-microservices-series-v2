@@ -64,6 +64,8 @@ public class TestStockOrderListenerConfig {
             topics = "stock-orders",
             groupId = "inventory",
             properties = {
+                // Capture replies produced before the test consumer is assigned a partition.
+                "auto.offset.reset=earliest",
                 "spring.deserializer.value.delegate.class=org.apache.kafka.common.serialization.ByteArrayDeserializer"
             })
     public void onOrderEvent(ConsumerRecord<String, byte[]> record) {
