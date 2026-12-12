@@ -31,7 +31,6 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -630,7 +629,6 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled("Disabled until multi-tenant RLS is fully implemented and tested")
     void collidingOrderIdAcrossTenants_ReservesIndependentlyAndEnforcesRls() {
         Long sharedOrderId = ORDER_ID_GENERATOR.incrementAndGet();
         TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
