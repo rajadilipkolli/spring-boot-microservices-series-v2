@@ -9,13 +9,11 @@ package com.example.inventoryservice.inventory.web.service;
 import static com.example.inventoryservice.inventory.utils.AppConstants.PROFILE_TEST;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
-import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
 import com.example.inventoryservice.inventory.shared.NonSQLContainersConfig;
 import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import com.example.inventoryservice.inventory.shared.TestStockOrderListenerConfig;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -35,7 +33,6 @@ import tools.jackson.databind.json.JsonMapper;
             TestStockOrderListenerConfig.class
         })
 @AutoConfigureMockMvc
-@ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 public abstract class AbstractIntegrationTest {
 
     @Autowired protected MockMvc mockMvc;
