@@ -73,7 +73,10 @@ public class InternalLedgerAdapter implements PaymentProviderPort {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ProviderResult execute(String downstreamKey, ProviderCommand command) {
         setTimeouts();
-        dslContext.fetch("select pg_advisory_xact_lock(hashtextextended(?, 0))", downstreamKey);
+        String tenantId = TenantContext.getTenantId().orElse("default");
+        dslContext.fetch(
+                "select pg_advisory_xact_lock(hashtextextended(?, 0))",
+                tenantId + ":" + downstreamKey);
 
         Optional<LedgerEntriesRecord> existing =
                 ledgerRepository.findByDownstreamKey(downstreamKey);

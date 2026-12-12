@@ -112,7 +112,8 @@ public class OutboxPublisher {
         } catch (Exception e) {
             log.error("Failed to publish outbox event {}", event.getId(), e);
             try {
-                handleFailure(event, e.getMessage());
+                TenantContext.runWithTenant(
+                        event.getTenantId(), () -> handleFailure(event, e.getMessage()));
             } catch (RuntimeException failure) {
                 log.error(
                         "Failed to record publication failure for outbox event {}",
@@ -123,7 +124,13 @@ public class OutboxPublisher {
         }
 
         try {
-            if (outboxEventRepository.markPublished(event.getId(), event.getVersion())) {
+            boolean marked =
+                    TenantContext.callWithTenant(
+                            event.getTenantId(),
+                            () ->
+                                    outboxEventRepository.markPublished(
+                                            event.getId(), event.getVersion()));
+            if (marked) {
                 publishedCounter.increment();
                 log.debug("Successfully published outbox event {}", event.getId());
             } else {
@@ -139,8 +146,11 @@ public class OutboxPublisher {
                     event.getId(),
                     e);
             try {
-                outboxEventRepository.returnToPending(
-                        event.getId(), event.getVersion(), e.getMessage());
+                TenantContext.runWithTenant(
+                        event.getTenantId(),
+                        () ->
+                                outboxEventRepository.returnToPending(
+                                        event.getId(), event.getVersion(), e.getMessage()));
             } catch (RuntimeException requeueFailure) {
                 e.addSuppressed(requeueFailure);
                 log.error(
