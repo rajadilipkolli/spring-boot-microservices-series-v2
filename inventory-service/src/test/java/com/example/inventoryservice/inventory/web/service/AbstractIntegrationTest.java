@@ -28,6 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles({PROFILE_TEST})
 @SpringBootTest(
         webEnvironment = RANDOM_PORT,
+        properties = {"app.multitenancy.enabled=true", "app.multitenancy.rls-enabled=true"},
         classes = {
             SQLContainersConfig.class,
             NonSQLContainersConfig.class,
