@@ -36,8 +36,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,8 +50,6 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     @Autowired private MeterRegistry meterRegistry;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private TenantProperties tenantProperties;
-    @Autowired private ConfigurableEnvironment environment;
-    @Autowired private ConfigurableApplicationContext appContext;
 
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
@@ -716,55 +712,29 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
         // Bound TenantContext exposes only that tenant's row via wrapped DataSource SET LOCAL
         TenantContext.runWithTenant(
                 "tenant-a",
-                () ->
-                        txTemplate.executeWithoutResult(status -> {
-                            var beans =
-                                    appContext.getBeansOfType(
-                                            com.example.common.multitenancy.TenantProperties.class);
-                            var bound =
-                                    org.springframework.boot.context.properties.bind.Binder.get(
-                                                    environment)
-                                            .bind(
-                                                    "app.multitenancy",
-                                                    com.example.common.multitenancy.TenantProperties
-                                                            .class)
-                                            .orElse(null);
-                            var postProcessors =
-                                    appContext
-                                            .getBeanFactory()
-                                            .getBeanNamesForType(
-                                                    org.springframework.beans.factory.config
-                                                            .BeanPostProcessor.class);
-                            String diag =
-                                    "rls="
-                                            + tenantProperties.isRlsEnabled()
-                                            + ",default="
-                                            + tenantProperties.getDefaultTenant()
-                                            + ",beans="
-                                            + beans
-                                            + ",bound="
-                                            + bound
-                                            + ",bppCount="
-                                            + postProcessors.length;
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT current_setting('app.current_tenant', true)",
-                                                    String.class))
-                                    .as(diag)
-                                    .isEqualTo("tenant-a");
-                            jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT count(*) FROM inventory WHERE product_code = 'shared-sku'",
-                                                    Long.class))
-                                    .isEqualTo(1L);
-                            assertThat(
-                                            jdbcTemplate.queryForObject(
-                                                    "SELECT count(*) FROM processed_order_events WHERE order_id = ?",
-                                                    Long.class,
-                                                    sharedOrderId))
-                                    .isEqualTo(1L);
-                            status.setRollbackOnly();
-                        }));
+                () -> {
+                    assertThat(TenantContext.getTenantId()).contains("tenant-a");
+                    assertThat(tenantProperties.isRlsEnabled()).isTrue();
+                    txTemplate.executeWithoutResult(status -> {
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT current_setting('app.current_tenant', true)",
+                                                String.class))
+                                .isEqualTo("tenant-a");
+                        jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM inventory WHERE product_code = 'shared-sku'",
+                                                Long.class))
+                                .isEqualTo(1L);
+                        assertThat(
+                                        jdbcTemplate.queryForObject(
+                                                "SELECT count(*) FROM processed_order_events WHERE order_id = ?",
+                                                Long.class,
+                                                sharedOrderId))
+                                .isEqualTo(1L);
+                        status.setRollbackOnly();
+                    });
+                });
     }
 }
