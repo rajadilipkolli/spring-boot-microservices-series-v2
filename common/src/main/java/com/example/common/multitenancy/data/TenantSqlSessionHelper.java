@@ -31,6 +31,7 @@ public final class TenantSqlSessionHelper {
 
     private static final Pattern SETTING_NAME_PATTERN =
             Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_.]{0,63}$");
+    private static final String UNBOUND_TENANT_SENTINEL = "!unbound!";
 
     private TenantSqlSessionHelper() {}
 
@@ -48,15 +49,15 @@ public final class TenantSqlSessionHelper {
     }
 
     /**
-     * Builds a PostgreSQL {@code SET LOCAL} statement that clears the tenant session setting for
-     * fail-closed RLS when no tenant is bound.
+     * Builds a PostgreSQL {@code SET LOCAL} statement that sets the tenant session setting to a
+     * fail-closed value when no tenant is bound. The sentinel cannot match a validated tenant ID.
      *
      * @param properties multitenancy configuration
-     * @return validated SQL statement resetting the setting to an empty string
+     * @return validated SQL statement setting the sentinel value
      */
     public static String buildResetLocalSql(TenantProperties properties) {
         String settingName = validateSettingName(properties.getRlsSettingName());
-        return "SET LOCAL " + settingName + " = ''";
+        return "SET LOCAL " + settingName + " = '" + UNBOUND_TENANT_SENTINEL + "'";
     }
 
     private static String validateSettingName(String settingName) {
@@ -123,8 +124,8 @@ public final class TenantSqlSessionHelper {
 
     /**
      * Wraps {@code dataSource} so PostgreSQL connections automatically apply {@code SET LOCAL} for
-     * the active {@link TenantContext} (or clear it when unbound) before statement execution inside
-     * non-auto-commit transactions.
+     * the active {@link TenantContext} (or set a fail-closed value when unbound) before statement
+     * execution inside non-auto-commit transactions.
      *
      * @param dataSource target data source
      * @param propertiesSupplier lazy supplier for multitenancy properties
@@ -158,12 +159,25 @@ public final class TenantSqlSessionHelper {
 
         @Override
         public Connection getConnection() throws SQLException {
-            return wrapIfApplicable(super.getConnection());
+            return wrapOrClose(super.getConnection());
         }
 
         @Override
         public Connection getConnection(String username, String password) throws SQLException {
-            return wrapIfApplicable(super.getConnection(username, password));
+            return wrapOrClose(super.getConnection(username, password));
+        }
+
+        private Connection wrapOrClose(Connection connection) throws SQLException {
+            try {
+                return wrapIfApplicable(connection);
+            } catch (SQLException | RuntimeException | Error failure) {
+                try {
+                    connection.close();
+                } catch (SQLException | RuntimeException | Error closeFailure) {
+                    suppressCleanupFailure(failure, closeFailure);
+                }
+                throw failure;
+            }
         }
 
         private Connection wrapIfApplicable(Connection connection) throws SQLException {
@@ -229,7 +243,10 @@ public final class TenantSqlSessionHelper {
                             || "prepareStatement".equals(name)
                             || "prepareCall".equals(name))) {
                 applyCurrentTenantIfInTransaction();
-            } else if ("commit".equals(name) || "rollback".equals(name) || "close".equals(name)) {
+            } else if ("commit".equals(name)
+                    || "rollback".equals(name)
+                    || "close".equals(name)
+                    || "setAutoCommit".equals(name)) {
                 lastAppliedTenant = null;
             }
             try {
@@ -261,28 +278,45 @@ public final class TenantSqlSessionHelper {
         }
     }
 
+    private static void suppressCleanupFailure(Throwable failure, Throwable cleanupFailure) {
+        if (failure != cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
     record LocalTransaction(Connection connection) {
 
         void finish(boolean success) throws SQLException {
+            Throwable failure = null;
             try {
                 if (success) {
                     try {
                         connection.commit();
-                    } catch (SQLException ex) {
+                    } catch (SQLException | RuntimeException | Error ex) {
                         try {
                             connection.rollback();
-                        } catch (SQLException rollbackEx) {
-                            ex.addSuppressed(rollbackEx);
+                        } catch (SQLException | RuntimeException | Error rollbackEx) {
+                            suppressCleanupFailure(ex, rollbackEx);
                         }
                         throw ex;
                     }
                 } else {
                     connection.rollback();
                 }
+            } catch (SQLException | RuntimeException | Error ex) {
+                failure = ex;
+                throw ex;
             } finally {
                 // Switching back to auto-commit can implicitly commit, so do so only after a
                 // commit or rollback attempt.
-                connection.setAutoCommit(true);
+                try {
+                    connection.setAutoCommit(true);
+                } catch (SQLException | RuntimeException | Error restoreFailure) {
+                    if (failure == null) {
+                        throw restoreFailure;
+                    }
+                    suppressCleanupFailure(failure, restoreFailure);
+                }
             }
         }
     }

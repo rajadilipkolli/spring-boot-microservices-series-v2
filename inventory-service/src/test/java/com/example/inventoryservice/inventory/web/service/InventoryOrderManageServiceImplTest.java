@@ -103,7 +103,9 @@ class InventoryOrderManageServiceImplTest {
                         .setAvailableQuantity(25)
                         .setReservedItems(0);
 
-        given(processedOrderEventRepository.claim(eq(1L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(1L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(1);
         given(
                         inventoryJOOQRepository.findByProductCodeInAndDeletedFalse(
@@ -131,7 +133,8 @@ class InventoryOrderManageServiceImplTest {
             }
         }
         verify(eventPublisher, times(1)).publishEvent(any(InventoryProcessedEvent.class));
-        verify(processedOrderEventRepository, times(1)).updateResultStatus(1L, "RESERVE", "ACCEPT");
+        verify(processedOrderEventRepository, times(1))
+                .updateResultStatus("default", 1L, "RESERVE", "ACCEPT");
     }
 
     /**
@@ -146,7 +149,9 @@ class InventoryOrderManageServiceImplTest {
         orderItems.add(new OrderDto.OrderItemDto(2L, "product2", 20, BigDecimal.TEN));
         OrderDto orderDto = new OrderDto(1L, 2L, "NEW", "TEST", orderItems);
 
-        given(processedOrderEventRepository.claim(eq(1L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(1L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(1);
         given(
                         inventoryJOOQRepository.findByProductCodeInAndDeletedFalse(
@@ -162,7 +167,8 @@ class InventoryOrderManageServiceImplTest {
         assertThat(result.source()).isEqualTo("INVENTORY");
         verify(inventoryRepository, never()).saveAll(anyCollection());
         verify(eventPublisher, times(1)).publishEvent(any(InventoryProcessedEvent.class));
-        verify(processedOrderEventRepository, times(1)).updateResultStatus(1L, "RESERVE", "REJECT");
+        verify(processedOrderEventRepository, times(1))
+                .updateResultStatus("default", 1L, "RESERVE", "REJECT");
         verify(inventoryJOOQRepository, times(1))
                 .findByProductCodeInAndDeletedFalse(List.of("product1", "product2"));
     }
@@ -198,7 +204,9 @@ class InventoryOrderManageServiceImplTest {
                         .setAvailableQuantity(25)
                         .setReservedItems(0);
 
-        given(processedOrderEventRepository.claim(eq(1L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(1L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(1);
         given(
                         inventoryJOOQRepository.findByProductCodeInAndDeletedFalse(
@@ -215,7 +223,8 @@ class InventoryOrderManageServiceImplTest {
         assertThat(result.source()).isEqualTo("INVENTORY");
         verify(inventoryRepository, never()).saveAll(anyCollection());
         verify(eventPublisher, times(1)).publishEvent(any(InventoryProcessedEvent.class));
-        verify(processedOrderEventRepository, times(1)).updateResultStatus(1L, "RESERVE", "REJECT");
+        verify(processedOrderEventRepository, times(1))
+                .updateResultStatus("default", 1L, "RESERVE", "REJECT");
         verify(inventoryJOOQRepository, times(1))
                 .findByProductCodeInAndDeletedFalse(List.of("product1", "product2"));
     }
@@ -246,7 +255,9 @@ class InventoryOrderManageServiceImplTest {
     void reserve_DuplicateOrder_WithoutAttemptId_DropsDuplicate() {
         // Arrange
         OrderDto orderDto = new OrderDto(1L, 2L, "NEW", "TEST", new ArrayList<>());
-        given(processedOrderEventRepository.claim(eq(1L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(1L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(0);
 
         // Act
@@ -255,7 +266,7 @@ class InventoryOrderManageServiceImplTest {
         // Assert
         assertThat(result).isEqualTo(orderDto);
         verify(processedOrderEventRepository, times(1))
-                .claim(eq(1L), eq("RESERVE"), any(Instant.class));
+                .claim(eq("default"), eq(1L), eq("RESERVE"), any(Instant.class));
         verifyNoMoreInteractions(processedOrderEventRepository);
         verifyNoInteractions(inventoryRepository, inventoryJOOQRepository, eventPublisher);
     }
@@ -296,7 +307,7 @@ class InventoryOrderManageServiceImplTest {
 
         given(
                         processedOrderEventRepository.claim(
-                                eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class)))
+                                eq("default"), eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class)))
                 .willReturn(1);
         given(inventoryJOOQRepository.findByProductCodeIn(List.of("product1", "product2")))
                 .willReturn(List.of(rec1, rec2));
@@ -327,7 +338,7 @@ class InventoryOrderManageServiceImplTest {
         OrderDto orderDto = new OrderDto(1L, 2L, "CONFIRMED", "TEST", List.of());
         given(
                         processedOrderEventRepository.claim(
-                                eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class)))
+                                eq("default"), eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class)))
                 .willReturn(0);
 
         // Act
@@ -335,7 +346,7 @@ class InventoryOrderManageServiceImplTest {
 
         // Assert
         verify(processedOrderEventRepository, times(1))
-                .claim(eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class));
+                .claim(eq("default"), eq(1L), eq("CONFIRM_CONFIRMED"), any(Instant.class));
         verifyNoMoreInteractions(processedOrderEventRepository);
         verifyNoInteractions(inventoryRepository, inventoryJOOQRepository, eventPublisher);
     }
@@ -373,7 +384,7 @@ class InventoryOrderManageServiceImplTest {
 
         given(
                         processedOrderEventRepository.claim(
-                                eq(1L), eq("CONFIRM_ROLLBACK"), any(Instant.class)))
+                                eq("default"), eq(1L), eq("CONFIRM_ROLLBACK"), any(Instant.class)))
                 .willReturn(1);
         given(inventoryJOOQRepository.findByProductCodeIn(List.of("product1", "product2")))
                 .willReturn(List.of(rec1, rec2));
@@ -420,7 +431,7 @@ class InventoryOrderManageServiceImplTest {
 
         given(
                         processedOrderEventRepository.claim(
-                                eq(1L), eq("CONFIRM_ROLLBACK"), any(Instant.class)))
+                                eq("default"), eq(1L), eq("CONFIRM_ROLLBACK"), any(Instant.class)))
                 .willReturn(1);
         given(inventoryJOOQRepository.findByProductCodeIn(List.of("product1")))
                 .willReturn(List.of(rec1));
@@ -446,13 +457,20 @@ class InventoryOrderManageServiceImplTest {
     void reserve_DuplicateOrder_WithAttemptId_ReplaysStoredOutcome() {
         // Arrange
         OrderDto orderDto = new OrderDto(100L, 1L, "NEW", "ORDER", List.of(), "attempt-2");
-        given(processedOrderEventRepository.claim(eq(100L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(100L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(0);
         given(
                         processedOrderEventRepository.claim(
-                                eq(100L), eq("RESERVE_REPLY:attempt-2"), any(Instant.class)))
+                                eq("default"),
+                                eq(100L),
+                                eq("RESERVE_REPLY:attempt-2"),
+                                any(Instant.class)))
                 .willReturn(1);
-        given(processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(100L))
+        given(
+                        processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
+                                "default", 100L))
                 .willReturn(Optional.of("ACCEPT"));
 
         // Act
@@ -470,13 +488,20 @@ class InventoryOrderManageServiceImplTest {
     void reserve_DuplicateOrder_WithAttemptId_MissingStoredOutcome_SkipsReplay() {
         // Arrange
         OrderDto orderDto = new OrderDto(100L, 1L, "NEW", "ORDER", List.of(), "attempt-3");
-        given(processedOrderEventRepository.claim(eq(100L), eq("RESERVE"), any(Instant.class)))
+        given(
+                        processedOrderEventRepository.claim(
+                                eq("default"), eq(100L), eq("RESERVE"), any(Instant.class)))
                 .willReturn(0);
         given(
                         processedOrderEventRepository.claim(
-                                eq(100L), eq("RESERVE_REPLY:attempt-3"), any(Instant.class)))
+                                eq("default"),
+                                eq(100L),
+                                eq("RESERVE_REPLY:attempt-3"),
+                                any(Instant.class)))
                 .willReturn(1);
-        given(processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(100L))
+        given(
+                        processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
+                                "default", 100L))
                 .willReturn(Optional.empty());
 
         // Act

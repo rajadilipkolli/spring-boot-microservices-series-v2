@@ -17,8 +17,9 @@ interface ProcessedOrderEventRepository
         extends JpaRepository<ProcessedOrderEvent, ProcessedOrderEventId> {
 
     /**
-     * Atomically claims an event for an order using ON CONFLICT DO NOTHING.
+     * Atomically claims an event for a tenant and order using ON CONFLICT DO NOTHING.
      *
+     * @param tenantId active tenant identifier
      * @param orderId unique order identifier
      * @param eventType event category marker
      * @param processedAt timestamp of processing
@@ -28,19 +29,21 @@ interface ProcessedOrderEventRepository
     @Query(
             value =
                     """
-                    INSERT INTO processed_order_events (order_id, event_type, processed_at)
-                    VALUES (:orderId, :eventType, :processedAt)
-                    ON CONFLICT (order_id, event_type) DO NOTHING
+                    INSERT INTO processed_order_events (tenant_id, order_id, event_type, processed_at)
+                    VALUES (:tenantId, :orderId, :eventType, :processedAt)
+                    ON CONFLICT (tenant_id, order_id, event_type) DO NOTHING
                     """,
             nativeQuery = true)
     int claim(
+            @Param("tenantId") String tenantId,
             @Param("orderId") Long orderId,
             @Param("eventType") String eventType,
             @Param("processedAt") Instant processedAt);
 
     /**
-     * Updates the reservation outcome status for a claimed event.
+     * Updates the reservation outcome status for a claimed event scoped to the tenant.
      *
+     * @param tenantId active tenant identifier
      * @param orderId unique order identifier
      * @param eventType event category marker
      * @param resultStatus outcome status (e.g. ACCEPT, REJECT)
@@ -52,17 +55,19 @@ interface ProcessedOrderEventRepository
                     """
                     UPDATE processed_order_events
                     SET result_status = :resultStatus
-                    WHERE order_id = :orderId AND event_type = :eventType
+                    WHERE tenant_id = :tenantId AND order_id = :orderId AND event_type = :eventType
                     """,
             nativeQuery = true)
     int updateResultStatus(
+            @Param("tenantId") String tenantId,
             @Param("orderId") Long orderId,
             @Param("eventType") String eventType,
             @Param("resultStatus") String resultStatus);
 
     /**
-     * Reads the stored reservation outcome status for an order's RESERVE event.
+     * Reads the stored reservation outcome status for a tenant order's RESERVE event.
      *
+     * @param tenantId active tenant identifier
      * @param orderId unique order identifier
      * @return the result status, or empty if the reservation record is absent or its status is null
      */
@@ -71,8 +76,9 @@ interface ProcessedOrderEventRepository
                     """
                     SELECT result_status
                     FROM processed_order_events
-                    WHERE order_id = :orderId AND event_type = 'RESERVE'
+                    WHERE tenant_id = :tenantId AND order_id = :orderId AND event_type = 'RESERVE'
                     """,
             nativeQuery = true)
-    Optional<String> findResultStatusByOrderIdAndReserveEventType(@Param("orderId") Long orderId);
+    Optional<String> findResultStatusByOrderIdAndReserveEventType(
+            @Param("tenantId") String tenantId, @Param("orderId") Long orderId);
 }

@@ -3,6 +3,7 @@ package com.example.paymentservice.repositories;
 
 import static com.example.paymentservice.jooq.tables.PaymentOperations.PAYMENT_OPERATIONS;
 
+import com.example.common.multitenancy.TenantProperties;
 import com.example.paymentservice.jooq.tables.records.PaymentOperationsRecord;
 import io.hypersistence.tsid.TSID;
 import java.time.OffsetDateTime;
@@ -10,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Note: jOOQ's {@code RecordListener} SPI only intercepts active-record CRUD operations (such as
  * {@code UpdatableRecord.insert()}). Because this repository uses fluent DSL queries with {@code
- * onDuplicateKeyIgnore()} (e.g. {@code dslContext.insertInto(...).set(record)...}), {@code
+ * onConflict(...).doNothing()} (e.g. {@code dslContext.insertInto(...).set(record)...}), {@code
  * RecordListener} lifecycle events like {@code insertStart()} are not triggered. Therefore, missing
  * TSID primary keys must be assigned explicitly via {@link TSID.Factory} prior to statement
  * execution.
@@ -28,30 +30,55 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
 
     private final DSLContext dslContext;
     private final TSID.Factory tsidFactory;
+    private final TenantProperties tenantProperties;
 
     /**
      * Creates an operation repository with database access and a factory for missing operation IDs.
      */
     public PaymentOperationRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
-        this.dslContext = dslContext;
-        this.tsidFactory = tsidFactory;
+        this(dslContext, tsidFactory, new TenantProperties());
     }
 
     /**
-     * Assigns a missing TSID and inserts an operation, ignoring unique-key conflicts. Returns the
-     * stored operation for its operation key, or null if absent.
+     * Creates an operation repository with database access and a factory for missing operation IDs.
+     */
+    @Autowired
+    public PaymentOperationRepositoryImpl(
+            DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
+        this.dslContext = dslContext;
+        this.tsidFactory = tsidFactory;
+        this.tenantProperties = tenantProperties;
+    }
+
+    private String currentTenant() {
+        return PaymentTenantSupport.currentTenant(tenantProperties);
+    }
+
+    /**
+     * Assigns a missing TSID and inserts an operation, ignoring tenant unique-key conflicts.
+     * Returns the stored operation for its tenant and operation key, or null if absent.
      */
     @Override
     @Transactional
     public PaymentOperationsRecord insertOrGet(PaymentOperationsRecord record) {
+        String tenantId = currentTenant();
+        if (record.getTenantId() == null || record.getTenantId().isBlank()) {
+            record.setTenantId(tenantId);
+        }
         if (record.getId() == null) {
             record.setId(tsidFactory.generate().toLong());
         }
-        dslContext.insertInto(PAYMENT_OPERATIONS).set(record).onDuplicateKeyIgnore().execute();
+        dslContext
+                .insertInto(PAYMENT_OPERATIONS)
+                .set(record)
+                .onConflict(PAYMENT_OPERATIONS.TENANT_ID, PAYMENT_OPERATIONS.OPERATION_KEY)
+                .doNothing()
+                .execute();
 
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(record.getOperationKey()))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(record.getTenantId()))
+                .and(PAYMENT_OPERATIONS.OPERATION_KEY.eq(record.getOperationKey()))
                 .fetchOne();
     }
 
@@ -60,7 +87,11 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     public Optional<PaymentOperationsRecord> findById(Long id) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ID.eq(id))
+                .where(
+                        PAYMENT_OPERATIONS
+                                .ID
+                                .eq(id)
+                                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant())))
                 .fetchOptional();
     }
 
@@ -69,7 +100,8 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     public Optional<PaymentOperationsRecord> findByOperationKey(String operationKey) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.OPERATION_KEY.eq(operationKey))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
+                .and(PAYMENT_OPERATIONS.OPERATION_KEY.eq(operationKey))
                 .fetchOptional();
     }
 
@@ -82,7 +114,8 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
             Long orderId, String operationType) {
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ORDER_ID.eq(orderId))
+                .where(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
+                .and(PAYMENT_OPERATIONS.ORDER_ID.eq(orderId))
                 .and(PAYMENT_OPERATIONS.OPERATION_TYPE.eq(operationType))
                 .fetchOptional();
     }
@@ -97,6 +130,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
         return dslContext
                 .selectFrom(PAYMENT_OPERATIONS)
                 .where(PAYMENT_OPERATIONS.ID.eq(id))
+                .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                 .forUpdate()
                 .fetchOptional();
     }
@@ -124,6 +158,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                                 PAYMENT_OPERATIONS.ATTEMPT_COUNT.plus(1))
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .and(PAYMENT_OPERATIONS.STATUS.in("RECEIVED", "IN_FLIGHT"))
                         .execute();
@@ -144,6 +179,7 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                         .set(PAYMENT_OPERATIONS.RESULT, result)
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .execute();
         return updated > 0;
@@ -164,72 +200,30 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
                         .set(PAYMENT_OPERATIONS.NEXT_RECONCILE_AT, nextReconcileAt)
                         .set(PAYMENT_OPERATIONS.UPDATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
                         .where(PAYMENT_OPERATIONS.ID.eq(id))
+                        .and(PAYMENT_OPERATIONS.TENANT_ID.eq(currentTenant()))
                         .and(PAYMENT_OPERATIONS.FENCING_TOKEN.eq(expectedFencingToken))
                         .execute();
         return updated > 0;
     }
 
     /**
-     * Claims the oldest received, expired in-flight, or due unknown operations, skipping locked
-     * rows. Sets owner and lease and increments fencing tokens and attempts in one transaction.
-     * Returns the updated records.
+     * Claims the oldest received, expired in-flight, or due unknown operations across tenants via
+     * the SECURITY DEFINER function, skipping locked rows. Sets owner and lease and increments
+     * fencing tokens and attempts in one transaction. Returns the updated records.
      */
     @Override
     @Transactional
     public List<PaymentOperationsRecord> claimBatchForReconciliation(
             String ownerId, OffsetDateTime leaseUntil, int limit) {
-        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        List<Long> claimedIds =
-                dslContext
-                        .select(PAYMENT_OPERATIONS.ID)
-                        .from(PAYMENT_OPERATIONS)
-                        .where(
-                                PAYMENT_OPERATIONS
-                                        .STATUS
-                                        .eq("RECEIVED")
-                                        .or(
-                                                PAYMENT_OPERATIONS
-                                                        .STATUS
-                                                        .eq("IN_FLIGHT")
-                                                        .and(
-                                                                PAYMENT_OPERATIONS.LEASE_UNTIL.lt(
-                                                                        now)))
-                                        .or(
-                                                PAYMENT_OPERATIONS
-                                                        .STATUS
-                                                        .eq("UNKNOWN")
-                                                        .and(
-                                                                PAYMENT_OPERATIONS
-                                                                        .NEXT_RECONCILE_AT
-                                                                        .isNull()
-                                                                        .or(
-                                                                                PAYMENT_OPERATIONS
-                                                                                        .NEXT_RECONCILE_AT
-                                                                                        .le(now)))))
-                        .orderBy(PAYMENT_OPERATIONS.CREATED_AT.asc())
-                        .limit(limit)
-                        .forUpdate()
-                        .skipLocked()
-                        .fetch(PAYMENT_OPERATIONS.ID);
-
-        if (claimedIds.isEmpty()) {
+        if (limit <= 0) {
             return List.of();
         }
-
-        dslContext
-                .update(PAYMENT_OPERATIONS)
-                .set(PAYMENT_OPERATIONS.STATUS, "IN_FLIGHT")
-                .set(PAYMENT_OPERATIONS.OWNER_ID, ownerId)
-                .set(PAYMENT_OPERATIONS.LEASE_UNTIL, leaseUntil)
-                .set(PAYMENT_OPERATIONS.FENCING_TOKEN, PAYMENT_OPERATIONS.FENCING_TOKEN.plus(1))
-                .set(PAYMENT_OPERATIONS.ATTEMPT_COUNT, PAYMENT_OPERATIONS.ATTEMPT_COUNT.plus(1))
-                .set(PAYMENT_OPERATIONS.UPDATED_AT, now)
-                .where(PAYMENT_OPERATIONS.ID.in(claimedIds))
-                .execute();
-
         return dslContext
-                .selectFrom(PAYMENT_OPERATIONS)
-                .where(PAYMENT_OPERATIONS.ID.in(claimedIds))
-                .fetch();
+                .fetch(
+                        "SELECT * FROM payment.claim_reconciliation_batch(?, CAST(? AS timestamptz), ?)",
+                        ownerId,
+                        leaseUntil,
+                        limit)
+                .into(PAYMENT_OPERATIONS);
     }
 }

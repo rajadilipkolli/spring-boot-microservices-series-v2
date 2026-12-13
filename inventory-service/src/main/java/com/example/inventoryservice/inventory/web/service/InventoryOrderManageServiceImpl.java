@@ -8,6 +8,9 @@ package com.example.inventoryservice.inventory.web.service;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.TenantValidator;
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
@@ -23,6 +26,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +44,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
     private final ProcessedOrderEventRepository processedOrderEventRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final List<OrderStockActionStrategy> stockActionStrategies;
+    private final TenantProperties tenantProperties;
     private final Counter inventoryReservationsCounter;
     private final Counter inventoryFailuresCounter;
 
@@ -62,14 +67,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 eventPublisher,
                 List.of(
                         new ConfirmedOrderStockActionStrategy(),
-                        new RollbackOrderStockActionStrategy()));
+                        new RollbackOrderStockActionStrategy()),
+                new TenantProperties());
     }
 
-    /**
-     * Creates the service with the supplied stock actions. A null list selects the confirmation and
-     * rollback defaults; an empty list selects no actions.
-     */
-    @org.springframework.beans.factory.annotation.Autowired
     public InventoryOrderManageServiceImpl(
             InventoryRepository inventoryRepository,
             InventoryJOOQRepository inventoryJOOQRepository,
@@ -79,6 +80,33 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             MeterRegistry meterRegistry,
             ApplicationEventPublisher eventPublisher,
             List<OrderStockActionStrategy> stockActionStrategies) {
+        this(
+                inventoryRepository,
+                inventoryJOOQRepository,
+                inventoryMapper,
+                retryHandler,
+                processedOrderEventRepository,
+                meterRegistry,
+                eventPublisher,
+                stockActionStrategies,
+                new TenantProperties());
+    }
+
+    /**
+     * Creates the service with the supplied stock actions. A null list selects the confirmation and
+     * rollback defaults; an empty list selects no actions.
+     */
+    @Autowired
+    public InventoryOrderManageServiceImpl(
+            InventoryRepository inventoryRepository,
+            InventoryJOOQRepository inventoryJOOQRepository,
+            InventoryMapper inventoryMapper,
+            InventoryRetryHandler retryHandler,
+            ProcessedOrderEventRepository processedOrderEventRepository,
+            MeterRegistry meterRegistry,
+            ApplicationEventPublisher eventPublisher,
+            List<OrderStockActionStrategy> stockActionStrategies,
+            TenantProperties tenantProperties) {
         this.inventoryRepository = inventoryRepository;
         this.inventoryJOOQRepository = inventoryJOOQRepository;
         this.inventoryMapper = inventoryMapper;
@@ -91,8 +119,16 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                                 new ConfirmedOrderStockActionStrategy(),
                                 new RollbackOrderStockActionStrategy())
                         : List.copyOf(stockActionStrategies);
+        this.tenantProperties = tenantProperties;
         this.inventoryReservationsCounter = meterRegistry.counter("inventory_reservations");
         this.inventoryFailuresCounter = meterRegistry.counter("inventory_failures");
+    }
+
+    private String resolveTenant() {
+        String resolved =
+                TenantValidator.resolveAndValidate(
+                        TenantContext.getTenantId().orElse(null), tenantProperties);
+        return resolved != null ? resolved : "default";
     }
 
     /**
@@ -124,10 +160,12 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             return orderDto;
         }
 
+        String tenantId = resolveTenant();
+
         if (orderDto.orderId() != null) {
             int claimed =
                     processedOrderEventRepository.claim(
-                            orderDto.orderId(), "RESERVE", Instant.now());
+                            tenantId, orderDto.orderId(), "RESERVE", Instant.now());
             if (claimed == 0) {
                 // Duplicate reserve event path
                 if (orderDto.attemptId() == null || orderDto.attemptId().isBlank()) {
@@ -140,6 +178,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
 
                 int replyClaimed =
                         processedOrderEventRepository.claim(
+                                tenantId,
                                 orderDto.orderId(),
                                 "RESERVE_REPLY:" + orderDto.attemptId(),
                                 Instant.now());
@@ -154,7 +193,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
 
                 var storedOutcomeOpt =
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
-                                orderDto.orderId());
+                                tenantId, orderDto.orderId());
                 if (storedOutcomeOpt.isEmpty() || storedOutcomeOpt.get() == null) {
                     LOGGER.warn(
                             "Order {} reserve outcome is not available. Skipping replay.",
@@ -197,9 +236,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryFailuresCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "REJECT");
+                        tenantId, orderDto.orderId(), "RESERVE", "REJECT");
                 if (orderDto.attemptId() != null && !orderDto.attemptId().isBlank()) {
                     processedOrderEventRepository.claim(
+                            tenantId,
                             orderDto.orderId(),
                             "RESERVE_REPLY:" + orderDto.attemptId(),
                             Instant.now());
@@ -243,7 +283,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryFailuresCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "REJECT");
+                        tenantId, orderDto.orderId(), "RESERVE", "REJECT");
             }
         } else {
             // Phase 2: Mutation pass - safe to persist
@@ -261,7 +301,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
             this.inventoryReservationsCounter.increment();
             if (orderDto.orderId() != null) {
                 processedOrderEventRepository.updateResultStatus(
-                        orderDto.orderId(), "RESERVE", "ACCEPT");
+                        tenantId, orderDto.orderId(), "RESERVE", "ACCEPT");
             }
             LOGGER.info(
                     "Setting status as ACCEPT for OrderId : {}, inventoryIds updated : {}",
@@ -275,7 +315,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 && orderDto.attemptId() != null
                 && !orderDto.attemptId().isBlank()) {
             processedOrderEventRepository.claim(
-                    orderDto.orderId(), "RESERVE_REPLY:" + orderDto.attemptId(), Instant.now());
+                    tenantId,
+                    orderDto.orderId(),
+                    "RESERVE_REPLY:" + orderDto.attemptId(),
+                    Instant.now());
         }
         eventPublisher.publishEvent(InventoryProcessedEvent.withCurrentTenant(orderWithSource));
         LOGGER.info(
@@ -306,11 +349,12 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
     private void confirmAttempt(OrderDto orderDto) {
         LOGGER.info("Confirming Order in Inventory Service {}", orderDto);
 
+        String tenantId = resolveTenant();
         String eventType = "CONFIRM_" + orderDto.status();
         if (orderDto.orderId() != null) {
             int claimed =
                     processedOrderEventRepository.claim(
-                            orderDto.orderId(), eventType, Instant.now());
+                            tenantId, orderDto.orderId(), eventType, Instant.now());
             if (claimed == 0) {
                 LOGGER.warn(
                         "Order {} confirm ({}) event has already been processed. Skipping"

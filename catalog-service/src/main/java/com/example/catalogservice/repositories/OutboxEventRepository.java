@@ -10,7 +10,6 @@ import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import java.time.OffsetDateTime;
 import java.util.UUID;
-import org.springframework.data.r2dbc.repository.Modifying;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import reactor.core.publisher.Mono;
@@ -27,32 +26,13 @@ public interface OutboxEventRepository
      * @param maxRetries the retry count at which an event is marked failed
      * @return the number of updated events; database failures are emitted as errors
      */
-    @Modifying
-    @Query(
-            """
-            UPDATE outbox_events
-            SET status = CASE
-                WHEN retry_count + 1 >= :maxRetries THEN 'FAILED'
-                ELSE 'PENDING'
-            END,
-            processed_at = CASE
-                WHEN retry_count + 1 >= :maxRetries THEN CURRENT_TIMESTAMP
-                ELSE processed_at
-            END,
-            locked_at = NULL,
-            retry_count = retry_count + 1,
-            version = version + 1,
-            error_message = CASE
-                WHEN retry_count + 1 >= :maxRetries
-                    THEN 'Exceeded max retries while reaping orphaned event'
-                ELSE error_message
-            END
-            WHERE status = 'PROCESSING' AND locked_at < :threshold
-            """)
+    @Query("SELECT reap_catalog_outbox_events(:threshold, :maxRetries)")
     Mono<Long> reapOrphanedEvents(OffsetDateTime threshold, int maxRetries);
 
+    @Query("SELECT count_catalog_outbox_events_by_status(CAST(:status AS text))")
     Mono<Long> countByStatus(OutboxEventStatus status);
 
+    @Query("SELECT delete_catalog_outbox_events_created_before(CAST(:status AS text), :time)")
     Mono<Integer> deleteAllByStatusAndCreatedAtBefore(
             OutboxEventStatus status, OffsetDateTime time);
 
@@ -64,6 +44,7 @@ public interface OutboxEventRepository
      * @param time the exclusive cutoff for terminal processing time
      * @return the number of deleted events; database failures are emitted as errors
      */
+    @Query("SELECT delete_catalog_outbox_events_processed_before(CAST(:status AS text), :time)")
     Mono<Integer> deleteAllByStatusAndProcessedAtBefore(
             OutboxEventStatus status, OffsetDateTime time);
 }

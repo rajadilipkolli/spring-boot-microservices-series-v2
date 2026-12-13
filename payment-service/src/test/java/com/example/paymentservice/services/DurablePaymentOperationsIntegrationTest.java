@@ -40,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
 
@@ -674,6 +675,110 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
         paymentOperationEngine.processSettlement(existingOrder, "CAPTURE");
         CustomersRecord settled = customerRepository.findById(activeCust.getId()).orElseThrow();
         assertThat(settled.getAmountReserved()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void collidingOrderIdAndEmailAcrossTenantsWorkIndependentlyAndEnforceRls() {
+        Long sharedOrderId = 7777L;
+        String sharedName = "Shared Customer";
+        String sharedEmail = "shared@example.com";
+
+        CustomersRecord customerA =
+                TenantContext.callWithTenant(
+                        "tenant-a",
+                        () -> {
+                            CustomersRecord rec = new CustomersRecord();
+                            rec.setName(sharedName);
+                            rec.setEmail(sharedEmail);
+                            rec.setPhone("1234567890");
+                            rec.setAddressLine1("Street A");
+                            rec.setCity("City");
+                            rec.setState("State");
+                            rec.setZipCode("12345");
+                            rec.setCountry("Country");
+                            rec.setAmountAvailable(BigDecimal.valueOf(100.00));
+                            rec.setAmountReserved(BigDecimal.ZERO);
+                            CustomersRecord saved = customerRepository.saveCustomer(rec);
+                            OrderDto res =
+                                    paymentOperationEngine.processReserve(
+                                            new OrderDto(
+                                                    sharedOrderId,
+                                                    saved.getId(),
+                                                    "NEW",
+                                                    "INVENTORY",
+                                                    List.of(
+                                                            new OrderDto.OrderItemDto(
+                                                                    1L, "p1", 1, BigDecimal.TEN)),
+                                                    "att-shared"));
+                            assertThat(res.status()).isEqualTo("ACCEPT");
+                            return saved;
+                        });
+
+        CustomersRecord customerB =
+                TenantContext.callWithTenant(
+                        "tenant-b",
+                        () -> {
+                            CustomersRecord rec = new CustomersRecord();
+                            rec.setName(sharedName);
+                            rec.setEmail(sharedEmail);
+                            rec.setPhone("1234567890");
+                            rec.setAddressLine1("Street B");
+                            rec.setCity("City");
+                            rec.setState("State");
+                            rec.setZipCode("12345");
+                            rec.setCountry("Country");
+                            rec.setAmountAvailable(BigDecimal.valueOf(50.00));
+                            rec.setAmountReserved(BigDecimal.ZERO);
+                            CustomersRecord saved = customerRepository.saveCustomer(rec);
+                            OrderDto res =
+                                    paymentOperationEngine.processReserve(
+                                            new OrderDto(
+                                                    sharedOrderId,
+                                                    saved.getId(),
+                                                    "NEW",
+                                                    "INVENTORY",
+                                                    List.of(
+                                                            new OrderDto.OrderItemDto(
+                                                                    1L, "p1", 1, BigDecimal.TEN)),
+                                                    "att-shared"));
+                            assertThat(res.status()).isEqualTo("ACCEPT");
+                            return saved;
+                        });
+
+        assertThat(customerA.getId()).isNotEqualTo(customerB.getId());
+
+        // Verify fail-closed RLS under app_runtime and cross-tenant worker claim helper
+        var txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.executeWithoutResult(status -> {
+            for (String tenantId : List.of("tenant-a", "tenant-b")) {
+                TenantContext.runWithTenant(
+                        tenantId,
+                        () ->
+                                dslContext
+                                        .update(OutboxEvents.OUTBOX_EVENTS)
+                                        .set(OutboxEvents.OUTBOX_EVENTS.STATUS, "PENDING")
+                                        .set(OutboxEvents.OUTBOX_EVENTS.LOCKED_BY, (String) null)
+                                        .set(
+                                                OutboxEvents.OUTBOX_EVENTS.LOCKED_AT,
+                                                (OffsetDateTime) null)
+                                        .where(
+                                                OutboxEvents.OUTBOX_EVENTS
+                                                        .TENANT_ID
+                                                        .eq(tenantId)
+                                                        .and(
+                                                                OutboxEvents.OUTBOX_EVENTS
+                                                                        .AGGREGATE_ID.eq(
+                                                                        sharedOrderId.toString())))
+                                        .execute());
+            }
+            dslContext.execute("SET LOCAL ROLE app_runtime");
+            assertThat(dslContext.fetch(PaymentOperations.PAYMENT_OPERATIONS)).isEmpty();
+            TenantContext.runWithTenant(
+                    "tenant-a",
+                    () -> assertThat(customerRepository.findById(customerB.getId())).isEmpty());
+            assertThat(outboxEventRepository.claimPendingEvents(10, "worker-rls")).hasSize(2);
+            status.setRollbackOnly();
+        });
     }
 
     /**

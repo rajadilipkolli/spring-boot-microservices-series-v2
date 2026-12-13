@@ -9,6 +9,8 @@ package com.example.inventoryservice.inventory.web.service;
 import static com.example.inventoryservice.inventory.jooq.tables.Inventory.INVENTORY;
 
 import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.TenantValidator;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -20,7 +22,7 @@ import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.SortField;
 import org.jooq.TableField;
-import org.jooq.impl.DSL;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -34,17 +36,24 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
 
-    private static final org.jooq.Field<String> TENANT_ID_FIELD =
-            DSL.field(DSL.name("tenant_id"), String.class);
-
     private final DSLContext dslContext;
+    private final TenantProperties tenantProperties;
 
-    public InventoryJOOQRepositoryImpl(DSLContext dslContext) {
-        this.dslContext = dslContext;
+    InventoryJOOQRepositoryImpl(DSLContext dslContext) {
+        this(dslContext, new TenantProperties());
     }
 
-    private static Condition currentTenantCondition() {
-        return TENANT_ID_FIELD.eq(TenantContext.getTenantId().orElse("default"));
+    @Autowired
+    public InventoryJOOQRepositoryImpl(DSLContext dslContext, TenantProperties tenantProperties) {
+        this.dslContext = dslContext;
+        this.tenantProperties = tenantProperties;
+    }
+
+    private Condition currentTenantCondition() {
+        String resolved =
+                TenantValidator.resolveAndValidate(
+                        TenantContext.getTenantId().orElse(null), tenantProperties);
+        return INVENTORY.TENANT_ID.eq(resolved != null ? resolved : "default");
     }
 
     /**

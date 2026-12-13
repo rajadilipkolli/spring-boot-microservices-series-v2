@@ -298,9 +298,20 @@ UNINSTALL_ENVOY_GATEWAY=true ./undeploy.sh dev
 
 ## CI Workflow Validation Locally
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:62678ed4b8e254b318ba054a27f891ce167dc06ae4559b176239a950e24f53aa -->
+
 The repository-level [Kubernetes E2E workflow](../.github/workflows/k8s-e2e.yml)
-proves that a fresh Kind cluster can run and serve the stack. Reproduce its
-sequence locally as follows:
+proves that a fresh Kind cluster can run and serve the stack.
+
+The CI overlay configures gateway JWT validation with the public Keycloak issuer
+and an in-cluster signing key endpoint. The gateway's liveness and readiness
+GET probes require no credentials, even if decoder configuration is missing.
+
+Reproduce the workflow locally as follows:
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 1. Create Kind with `deployment/k8s/kind-config.yaml`, including port mappings for 80 and 443.
 2. Pull and load every published `dockertmt/mmv2-<service>:0.0.1-SNAPSHOT` image with `kind load docker-image`.

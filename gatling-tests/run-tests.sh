@@ -44,6 +44,8 @@ while [[ $# -gt 0 ]]; do
             echo "  -d, --duration  Duration of the test in seconds (default: 300)"
             echo "  -h, --help      Display this help message"
             echo ""
+            echo "Set WARMUP_CA_CERT to a PEM CA bundle for a gateway using a private CA."
+            echo ""
             echo "Profiles:"
             echo "  quick      ~1-2 minutes, minimal load for smoke testing"
             echo "  standard   ~3-5 minutes, balanced load for regular verification"
@@ -74,6 +76,11 @@ if [[ "${GITHUB_ACTIONS:-}" == "true" && -z "${KEYCLOAK_URL:-}" ]]; then
     fi
 fi
 
+GATEWAY_TLS_ARGS=()
+if [[ -n "${WARMUP_CA_CERT:-}" ]]; then
+    GATEWAY_TLS_ARGS=(--cacert "$WARMUP_CA_CERT")
+fi
+
 # Function to check service health
 check_health() {
     local service_url=$1
@@ -83,7 +90,7 @@ check_health() {
 
     echo "Checking health for $service_url..."
     while [ $attempt -le $max_attempts ]; do
-        status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL$service_url")
+        status=$(curl -s -o /dev/null -w "%{http_code}" "${GATEWAY_TLS_ARGS[@]}" "$BASE_URL$service_url")
         if [ "$status" == "200" ]; then
             echo "Service $service_url is UP!"
             return 0
@@ -110,7 +117,7 @@ echo "All services are healthy. Proceeding with tests."
 echo "Warming up services via API Gateway /api/v1/generate endpoint..."
 BATCH_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "$(date +%s)-$RANDOM")
 KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:9191}"
-WARMUP_TOKEN=$(curl -s -f -X POST "${KEYCLOAK_URL}/realms/retailstore/protocol/openid-connect/token" \
+WARMUP_TOKEN=$(curl -sS -f --connect-timeout 5 --max-time 15 -X POST "${KEYCLOAK_URL}/realms/retailstore/protocol/openid-connect/token" \
     -d "grant_type=password" \
     -d "client_id=retailstore-webapp" \
     -d "client_secret=${TF_VAR_webapp_client_secret:-demo-throwaway-oauth-secret}" \
@@ -121,7 +128,7 @@ WARMUP_AUTH_ARGS=()
 if [ -n "${WARMUP_TOKEN}" ]; then
     WARMUP_AUTH_ARGS=(-H "Authorization: Bearer ${WARMUP_TOKEN}")
 fi
-if ! curl -v -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 -k -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
+if ! curl -sS -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 "${GATEWAY_TLS_ARGS[@]}" -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
     echo "WARNING: Warm-up request failed or timed out. Proceeding with tests anyway."
 fi
 echo "Sleeping for 10 sec for warmup processing to complete..."
