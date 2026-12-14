@@ -90,7 +90,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(baseTree.getSha()).thenReturn("base-tree-sha");
         when(repo.createTree()).thenReturn(treeBuilder);
         when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
-        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
         when(treeBuilder.create()).thenReturn(newTree);
         when(newTree.getSha()).thenReturn("new-tree-sha");
         when(repo.createCommit()).thenReturn(commitBuilder);
@@ -194,8 +194,8 @@ class GitHubPublisherAndSummaryWriterTest {
         assertThat(result.correctionPrUrl()).isEqualTo("https://github.com/owner/repo/pull/100");
         assertThat(result.commentUpdated()).isTrue();
 
-        verify(treeBuilder).textEntry("catalog-service/README.md", "# updated readme", false);
-        verify(treeBuilder).textEntry("api-gateway/ReadMe.md", "# updated gateway", false);
+        verify(treeBuilder).add("catalog-service/README.md", "# updated readme", false);
+        verify(treeBuilder).add("api-gateway/ReadMe.md", "# updated gateway", false);
         verify(commitBuilder, times(1)).create();
         verify(repo).createRef("refs/heads/self-healing-docs/fix-pr-99-abcdef1", "commit-sha-1");
         verify(autoMerge).enableAutoMerge("tok", "PR_node_123", MergeMethod.SQUASH);
@@ -232,7 +232,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(baseTree.getSha()).thenReturn("base-tree-sha");
         when(repo.createTree()).thenReturn(treeBuilder);
         when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
-        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
         when(treeBuilder.create()).thenReturn(newTree);
         when(newTree.getSha()).thenReturn("new-tree-sha");
         when(repo.createCommit()).thenReturn(commitBuilder);
@@ -313,6 +313,69 @@ class GitHubPublisherAndSummaryWriterTest {
         verify(autoMerge).enableAutoMerge("tok", "PR_existing_100", MergeMethod.SQUASH);
         verify(originalPr)
                 .comment(ArgumentMatchers.contains("https://github.com/owner/repo/pull/100"));
+    }
+
+    @Test
+    void shouldSkipCorrectionPrWhenPatchedTreeMatchesBaseTree() throws Exception {
+        SelfHealingProperties props = new SelfHealingProperties();
+        GitHub github = mock(GitHub.class);
+        GHRepository repo = mock(GHRepository.class);
+        GHCommit headCommit = mock(GHCommit.class);
+        GHTree baseTree = mock(GHTree.class);
+        GHTreeBuilder treeBuilder = mock(GHTreeBuilder.class);
+        GHTree newTree = mock(GHTree.class);
+
+        when(github.getRepository("owner/repo")).thenReturn(repo);
+        when(repo.getCommit("abcdef1234567")).thenReturn(headCommit);
+        when(headCommit.getTree()).thenReturn(baseTree);
+        when(baseTree.getSha()).thenReturn("base-tree-sha");
+        when(repo.createTree()).thenReturn(treeBuilder);
+        when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.create()).thenReturn(newTree);
+        when(newTree.getSha()).thenReturn("base-tree-sha");
+
+        Map<String, String> env =
+                Map.of(
+                        "GITHUB_TOKEN", "tok",
+                        "GITHUB_REPOSITORY", "owner/repo");
+        GitHubPublisher publisher =
+                new GitHubPublisher(
+                        props, jsonMapper, t -> github, mock(AutoMergeClient.class), env::get);
+        GitEventContext ctx =
+                new GitEventContext(
+                        "abcdef1234567",
+                        "abcdef1234567",
+                        null,
+                        true,
+                        false,
+                        "alice",
+                        "main",
+                        null,
+                        null,
+                        "owner/repo");
+        List<RepairDecision> autoFixOnlyDecisions =
+                List.of(
+                        new RepairDecision(
+                                "c1",
+                                "sec-1",
+                                "README.md",
+                                DecisionOutcome.AUTO_FIX,
+                                0.92,
+                                true,
+                                0.1,
+                                List.of(),
+                                "Updated documentation",
+                                "patched",
+                                "# updated readme",
+                                ""));
+
+        PublishResult result = publisher.publish(ctx, autoFixOnlyDecisions, "");
+
+        assertThat(result.correctionPrUrl()).isEmpty();
+        verify(headCommit).getTree();
+        verify(repo, never()).createCommit();
+        verify(repo, never()).createPullRequest(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -411,7 +474,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(baseTree.getSha()).thenReturn("base-tree-sha");
         when(repo.createTree()).thenReturn(treeBuilder);
         when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
-        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
         when(treeBuilder.create()).thenReturn(newTree);
         when(newTree.getSha()).thenReturn("new-tree-sha");
         when(repo.createCommit()).thenReturn(commitBuilder);
@@ -558,7 +621,7 @@ class GitHubPublisherAndSummaryWriterTest {
         when(baseTree.getSha()).thenReturn("base-tree-sha");
         when(repo.createTree()).thenReturn(treeBuilder);
         when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
-        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
         when(treeBuilder.create()).thenReturn(newTree);
         when(newTree.getSha()).thenReturn("new-tree-sha");
         when(repo.createCommit()).thenReturn(commitBuilder);
