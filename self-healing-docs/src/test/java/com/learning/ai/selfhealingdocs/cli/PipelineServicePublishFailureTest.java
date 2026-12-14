@@ -180,7 +180,7 @@ class PipelineServicePublishFailureTest {
         when(baseTree.getSha()).thenReturn("base-tree-sha");
         when(repo.createTree()).thenReturn(treeBuilder);
         when(treeBuilder.baseTree("base-tree-sha")).thenReturn(treeBuilder);
-        when(treeBuilder.textEntry(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
+        when(treeBuilder.add(anyString(), anyString(), anyBoolean())).thenReturn(treeBuilder);
         when(treeBuilder.create()).thenReturn(newTree);
         when(newTree.getSha()).thenReturn("new-tree-sha");
         when(repo.createCommit()).thenReturn(commitBuilder);
