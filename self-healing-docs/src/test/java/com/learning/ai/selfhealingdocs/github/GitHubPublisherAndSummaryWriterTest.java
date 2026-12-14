@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
@@ -317,13 +318,10 @@ class GitHubPublisherAndSummaryWriterTest {
     @Test
     void shouldRespectForkAndBotAndBranchPrefixGuards() throws Exception {
         SelfHealingProperties props = new SelfHealingProperties();
+        GitHub github = mock(GitHub.class);
+        AutoMergeClient autoMerge = mock(AutoMergeClient.class);
         GitHubPublisher publisher =
-                new GitHubPublisher(
-                        props,
-                        jsonMapper,
-                        t -> mock(GitHub.class),
-                        mock(AutoMergeClient.class),
-                        k -> "tok");
+                new GitHubPublisher(props, jsonMapper, t -> github, autoMerge, k -> "tok");
 
         var botCtx =
                 new GitEventContext(
@@ -359,6 +357,7 @@ class GitHubPublisherAndSummaryWriterTest {
         PublishResult forkRes = publisher.publish(forkCtx, List.of(), "");
         assertThat(forkRes.skippedByGuard()).isTrue();
         assertThat(forkRes.forkSummaryOnly()).isTrue();
+        verifyNoInteractions(github, autoMerge);
     }
 
     @Test

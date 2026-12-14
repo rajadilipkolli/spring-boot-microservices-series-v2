@@ -1,6 +1,6 @@
 /***
-    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
-***/
+ Licensed under MIT License Copyright (c) 2026 Raja Kolli.
+ ***/
 package com.learning.ai.selfhealingdocs.github;
 
 import com.learning.ai.selfhealingdocs.config.SelfHealingProperties;
@@ -230,6 +230,10 @@ public class GitHubPublisher {
             filesToCommit.put(decision.filePath(), decision.patchedFileContent());
         }
 
+        if (filesToCommit.isEmpty()) {
+            return "";
+        }
+
         String baseSha =
                 hasText(context.headSha())
                         ? context.headSha()
@@ -239,19 +243,26 @@ public class GitHubPublisher {
                 context.prNumber() != null
                         ? CORRECTION_BRANCH_PREFIX + "fix-pr-" + context.prNumber() + "-" + shortSha
                         : CORRECTION_BRANCH_PREFIX
-                                + "fix-"
-                                + StableIdFactory.contentHash(targetBranch)
-                                + "-"
-                                + shortSha;
+                        + "fix-"
+                        + StableIdFactory.contentHash(targetBranch)
+                        + "-"
+                        + shortSha;
         String targetLabel =
                 context.prNumber() != null ? "PR #" + context.prNumber() : targetBranch;
 
         GHCommit headCommit = repo.getCommit(baseSha);
         GHTreeBuilder treeBuilder = repo.createTree().baseTree(headCommit.getTree().getSha());
         for (Map.Entry<String, String> entry : filesToCommit.entrySet()) {
-            treeBuilder.textEntry(entry.getKey(), entry.getValue(), false);
+            treeBuilder.add(entry.getKey(), entry.getValue(), false);
         }
         GHTree tree = treeBuilder.create();
+        if (headCommit.getTree().getSha().equals(tree.getSha())) {
+            LOGGER.info(
+                    "Skipping correction PR for {} because patched content matches base tree {}",
+                    targetLabel,
+                    headCommit.getTree().getSha());
+            return "";
+        }
 
         GHCommit commit =
                 repo.createCommit()
