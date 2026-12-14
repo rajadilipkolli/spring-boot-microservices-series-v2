@@ -46,7 +46,9 @@ class KafkaStreamsConfigTest {
         when(repository.findById(1L)).thenReturn(Optional.of(persisted));
         var registry = new SimpleMeterRegistry();
         try {
-            var config = new KafkaStreamsConfig(new OrderManageService(repository, registry));
+            var config =
+                    new KafkaStreamsConfig(
+                            new OrderManageService(repository, registry), new TenantProperties());
             var builder = new StreamsBuilder();
             try (var serde = config.orderDtoSerde()) {
                 config.stream(builder, serde);
@@ -97,7 +99,7 @@ class KafkaStreamsConfigTest {
     @Test
     void joinsOnlyMatchingAttemptsAndRestoresOrderKey() {
         var manager = mock(OrderManageService.class);
-        var config = new KafkaStreamsConfig(manager);
+        var config = new KafkaStreamsConfig(manager, new TenantProperties());
         var builder = new StreamsBuilder();
         try (var serde = config.orderDtoSerde()) {
             config.stream(builder, serde);
@@ -267,7 +269,7 @@ class KafkaStreamsConfigTest {
 
     @Test
     void usesExplicitInternalNamesIsolatedFromLegacyOrderDtoTopology() {
-        var config = new KafkaStreamsConfig(mock(OrderManageService.class));
+        var config = new KafkaStreamsConfig(mock(OrderManageService.class), new TenantProperties());
         var builder = new StreamsBuilder();
         try (var serde = config.orderDtoSerde()) {
             config.stream(builder, serde);

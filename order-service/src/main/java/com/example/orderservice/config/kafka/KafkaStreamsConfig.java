@@ -49,7 +49,6 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -73,11 +72,6 @@ class KafkaStreamsConfig {
     private final OrderManageService orderManageService;
     private final TenantProperties tenantProperties;
 
-    KafkaStreamsConfig(OrderManageService orderManageService) {
-        this(orderManageService, new TenantProperties());
-    }
-
-    @Autowired
     KafkaStreamsConfig(OrderManageService orderManageService, TenantProperties tenantProperties) {
         this.orderManageService = orderManageService;
         this.tenantProperties = tenantProperties;
@@ -193,8 +187,8 @@ class KafkaStreamsConfig {
     /**
      * Drops null orders, missing order IDs, and null or blank attempt IDs, captures each record's
      * validated tenant header into {@link TenantOrder}, and repartitions the stream by {@code
-     * orderId:attemptId} into an explicitly named topic so {@link TenantOrder} records stay
-     * isolated from legacy {@link OrderDto}-formatted internal topics.
+     * tenantId:orderId:attemptId} into an explicitly named topic so {@link TenantOrder} records
+     * stay isolated from legacy {@link OrderDto}-formatted internal topics.
      */
     private KStream<String, TenantOrder> correlateByAttempt(
             KStream<String, OrderDto> stream,
@@ -209,7 +203,11 @@ class KafkaStreamsConfig {
                 .processValues(TenantExtractingProcessor::new)
                 .filter((key, tenantOrder) -> tenantOrder != null)
                 .selectKey((key, tenantOrder) ->
-                        tenantOrder.order().orderId() + ":" + tenantOrder.order().attemptId())
+                        (tenantOrder.tenantId() != null ? tenantOrder.tenantId() : "")
+                                + ":"
+                                + tenantOrder.order().orderId()
+                                + ":"
+                                + tenantOrder.order().attemptId())
                 .repartition(
                         Repartitioned.with(Serdes.String(), tenantOrderSerde)
                                 .withName(branchName + "-by-attempt-tenant"));

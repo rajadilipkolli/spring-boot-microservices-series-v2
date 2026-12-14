@@ -11,7 +11,6 @@ import com.example.common.multitenancy.TenantProperties;
 import com.example.common.multitenancy.TenantValidator;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.repositories.OrderSearchRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -22,11 +21,6 @@ public class SimilarityOrderSearchStrategy implements OrderSearchStrategy {
     private final OrderSearchRepository orderSearchRepository;
     private final TenantProperties tenantProperties;
 
-    public SimilarityOrderSearchStrategy(OrderSearchRepository orderSearchRepository) {
-        this(orderSearchRepository, new TenantProperties());
-    }
-
-    @Autowired
     public SimilarityOrderSearchStrategy(
             OrderSearchRepository orderSearchRepository, TenantProperties tenantProperties) {
         this.orderSearchRepository = orderSearchRepository;

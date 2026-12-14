@@ -11,7 +11,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,14 +34,6 @@ public class PaymentOperationRepositoryImpl implements PaymentOperationRepositor
     /**
      * Creates an operation repository with database access and a factory for missing operation IDs.
      */
-    public PaymentOperationRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
-        this(dslContext, tsidFactory, new TenantProperties());
-    }
-
-    /**
-     * Creates an operation repository with database access and a factory for missing operation IDs.
-     */
-    @Autowired
     public PaymentOperationRepositoryImpl(
             DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
         this.dslContext = dslContext;

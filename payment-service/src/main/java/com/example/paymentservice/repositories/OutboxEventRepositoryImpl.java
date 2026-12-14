@@ -11,7 +11,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.jooq.DSLContext;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,12 +31,7 @@ public class OutboxEventRepositoryImpl implements OutboxEventRepository {
     private final TSID.Factory tsidFactory;
     private final TenantProperties tenantProperties;
 
-    public OutboxEventRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
-        this(dslContext, tsidFactory, new TenantProperties());
-    }
-
     /** Creates an outbox repository with database access and a factory for missing event IDs. */
-    @Autowired
     public OutboxEventRepositoryImpl(
             DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
         this.dslContext = dslContext;

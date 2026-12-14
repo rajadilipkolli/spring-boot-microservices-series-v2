@@ -10,19 +10,38 @@ import com.example.common.multitenancy.TenantContext;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Result;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.r2dbc.connection.DelegatingConnectionFactory;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-/** Binds the subscriber's tenant on every checkout, including reuse of a pooled connection. */
+/**
+ * Binds the subscriber's tenant on every checkout, including reuse of a pooled connection, and
+ * resets the session tenant setting when closing the connection back to the pool.
+ */
 @Component
 class TenantConnectionFactory implements BeanPostProcessor {
 
+    private static final String SET_CONFIG_SQL =
+            "SELECT set_config('app.current_tenant', $1, false)";
+
+    private final boolean tenantBindingEnabled;
+
+    TenantConnectionFactory(Environment environment) {
+        Binder binder = Binder.get(environment);
+        this.tenantBindingEnabled =
+                binder.bind("app.multitenancy.enabled", Boolean.class).orElse(true)
+                        && binder.bind("app.multitenancy.rls-enabled", Boolean.class).orElse(false);
+    }
+
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
-        if (!(bean instanceof ConnectionFactory factory)) {
+        if (!tenantBindingEnabled || !(bean instanceof ConnectionFactory factory)) {
             return bean;
         }
         return new DelegatingConnectionFactory(factory) {
@@ -33,19 +52,41 @@ class TenantConnectionFactory implements BeanPostProcessor {
                     return Mono.usingWhen(
                             super.create(),
                             connection ->
-                                    Flux.from(
-                                                    connection
-                                                            .createStatement(
-                                                                    "SELECT set_config('app.current_tenant', $1, false)")
-                                                            .bind(0, tenant)
-                                                            .execute())
-                                            .flatMap(Result::getRowsUpdated)
-                                            .then(Mono.just(connection)),
+                                    applyTenant(connection, tenant)
+                                            .thenReturn(wrapForResetOnClose(connection)),
                             connection -> Mono.empty(), // The caller now owns this checkout.
-                            (connection, error) -> Mono.from(connection.close()),
-                            connection -> Mono.from(connection.close()));
+                            (connection, error) -> resetAndClose(connection),
+                            TenantConnectionFactory::resetAndClose);
                 });
             }
         };
+    }
+
+    private static Mono<Void> applyTenant(Connection connection, String tenant) {
+        return Flux.from(connection.createStatement(SET_CONFIG_SQL).bind(0, tenant).execute())
+                .flatMap(Result::getRowsUpdated)
+                .then();
+    }
+
+    private static Mono<Void> resetAndClose(Connection connection) {
+        return applyTenant(connection, "").onErrorComplete().then(Mono.from(connection.close()));
+    }
+
+    private static Connection wrapForResetOnClose(Connection delegate) {
+        return (Connection)
+                Proxy.newProxyInstance(
+                        Connection.class.getClassLoader(),
+                        new Class<?>[] {Connection.class},
+                        (proxy, method, args) -> {
+                            if ("close".equals(method.getName())
+                                    && (args == null || args.length == 0)) {
+                                return resetAndClose(delegate);
+                            }
+                            try {
+                                return method.invoke(delegate, args);
+                            } catch (InvocationTargetException ex) {
+                                throw ex.getCause();
+                            }
+                        });
     }
 }

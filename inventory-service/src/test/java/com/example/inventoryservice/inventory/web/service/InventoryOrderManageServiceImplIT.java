@@ -37,11 +37,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@TestPropertySource(properties = "app.multitenancy.rls-enabled=true")
 class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
 
     private static final AtomicLong ORDER_ID_GENERATOR = new AtomicLong(1000L);
@@ -538,7 +536,11 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
                         retryHandler,
                         processedOrderEventRepository,
                         meterRegistry,
-                        failingPublisher);
+                        failingPublisher,
+                        List.of(
+                                new ConfirmedOrderStockActionStrategy(),
+                                new RollbackOrderStockActionStrategy()),
+                        tenantProperties);
 
         assertThatThrownBy(() -> failingService.reserve(orderDto))
                 .isInstanceOf(RuntimeException.class)

@@ -1,6 +1,6 @@
 /***
 <p>
-    Licensed under MIT License Copyright (c) 2023-2025 Raja Kolli.
+    Licensed under MIT License Copyright (c) 2023-2026 Raja Kolli.
 </p>
 ***/
 
@@ -9,20 +9,25 @@ package com.example.orderservice.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.data.TenantCurrentIdentifierResolver;
 import com.example.orderservice.model.request.OrderRequest;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -30,9 +35,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class OrderGeneratorServiceTest {
 
     @Mock private OrderService orderService;
-    @InjectMocks private OrderGeneratorService orderGeneratorService;
+    private final TenantProperties tenantProperties = new TenantProperties();
+    private OrderGeneratorService orderGeneratorService;
 
     @Captor private ArgumentCaptor<List<OrderRequest>> orderRequestsCaptor;
+
+    @BeforeEach
+    void setUp() {
+        orderGeneratorService =
+                new OrderGeneratorService(
+                        orderService, new TenantCurrentIdentifierResolver(tenantProperties));
+    }
 
     @Test
     void shouldGenerateOrdersInBatches() {
@@ -180,5 +193,27 @@ class OrderGeneratorServiceTest {
         // triggered
         int expectedBatches = 10_000 / 100;
         verify(orderService, times(expectedBatches)).saveBatchOrders(anyList());
+    }
+
+    @Test
+    void shouldPropagateTenantContextAndScopeIdempotencyPerTenant() {
+        List<String> observedTenants = new CopyOnWriteArrayList<>();
+        doAnswer(
+                        invocation -> {
+                            observedTenants.add(TenantContext.getTenantId().orElse("unbound"));
+                            return null;
+                        })
+                .when(orderService)
+                .saveBatchOrders(anyList());
+
+        tenantProperties.setDefaultTenant("tenant-a");
+        orderGeneratorService.generateOrders("shared-key", 101);
+        orderGeneratorService.generateOrders("shared-key", 1, "tenant-a");
+        orderGeneratorService.generateOrders("shared-key", 1, " ");
+        orderGeneratorService.generateOrders("shared-key", 1, "tenant-b");
+        TenantContext.runWithTenant(
+                "tenant-b", () -> orderGeneratorService.generateOrders("shared-key", 1, null));
+
+        assertThat(observedTenants).containsExactly("tenant-a", "tenant-a", "tenant-b");
     }
 }

@@ -22,10 +22,6 @@ public class CustomerDAO extends JooqDAO<Customers, CustomersRecord, Long> {
 
     private final TenantProperties tenantProperties;
 
-    public CustomerDAO(DSLContext dslContext) {
-        this(dslContext, new TenantProperties());
-    }
-
     /**
      * Constructs a new JooqRepository with the specified DSLContext and multitenancy settings.
      *

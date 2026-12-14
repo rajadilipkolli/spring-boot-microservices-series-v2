@@ -11,6 +11,7 @@ import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.kafka.CatalogKafkaProducer;
 import com.example.catalogservice.repositories.OutboxEventRepository;
+import com.example.common.multitenancy.TenantContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.OffsetDateTime;
@@ -127,8 +128,7 @@ public class OutboxPublisher {
     private Mono<OutboxEvent> handleSuccess(OutboxEvent event) {
         event.setStatus(OutboxEventStatus.PUBLISHED)
                 .setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC));
-        return outboxEventRepository
-                .save(event)
+        return saveWithEventTenant(event)
                 .doOnSuccess(_ -> publishedEventCounter.increment())
                 .onErrorResume(
                         OptimisticLockingFailureException.class,
@@ -164,8 +164,7 @@ public class OutboxPublisher {
             event.setStatus(OutboxEventStatus.FAILED)
                     .setProcessedAt(OffsetDateTime.now(ZoneOffset.UTC))
                     .setErrorMessage(error);
-            return outboxEventRepository
-                    .save(event)
+            return saveWithEventTenant(event)
                     .doOnSuccess(saved -> failedEventCounter.increment())
                     .onErrorResume(
                             OptimisticLockingFailureException.class,
@@ -176,8 +175,7 @@ public class OutboxPublisher {
                                 return Mono.empty();
                             });
         }
-        return outboxEventRepository
-                .save(event)
+        return saveWithEventTenant(event)
                 .onErrorResume(
                         OptimisticLockingFailureException.class,
                         ex -> {
@@ -186,5 +184,14 @@ public class OutboxPublisher {
                                     event.getId());
                             return Mono.empty();
                         });
+    }
+
+    private Mono<OutboxEvent> saveWithEventTenant(OutboxEvent event) {
+        Mono<OutboxEvent> saveMono = outboxEventRepository.save(event);
+        String tenantId = event.getTenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return saveMono;
+        }
+        return saveMono.contextWrite(TenantContext.withReactorContext(tenantId));
     }
 }

@@ -22,7 +22,6 @@ import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.SortField;
 import org.jooq.TableField;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -39,11 +38,6 @@ class InventoryJOOQRepositoryImpl implements InventoryJOOQRepository {
     private final DSLContext dslContext;
     private final TenantProperties tenantProperties;
 
-    InventoryJOOQRepositoryImpl(DSLContext dslContext) {
-        this(dslContext, new TenantProperties());
-    }
-
-    @Autowired
     public InventoryJOOQRepositoryImpl(DSLContext dslContext, TenantProperties tenantProperties) {
         this.dslContext = dslContext;
         this.tenantProperties = tenantProperties;
