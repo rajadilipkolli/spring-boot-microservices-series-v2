@@ -658,6 +658,87 @@ class GitDiffServiceAndChangeDetectionTest {
     }
 
     @Test
+    void shouldDistinguishEventHeadFromSyntheticMergeCheckoutWithBaseOnlyMarkdownEdit(
+            @TempDir Path tempDir) throws Exception {
+        Path repoDir = tempDir.resolve("repo-synthetic-merge");
+        Files.createDirectories(repoDir.resolve("svc/src/main/java/com/example"));
+        String prCodeRel = "svc/src/main/java/com/example/PrFeature.java";
+        String baseDocRel = "svc/README.md";
+
+        try (Git git = Git.init().setDirectory(repoDir.toFile()).call()) {
+            Files.writeString(
+                    repoDir.resolve(baseDocRel),
+                    "# Service\n\n## Overview\n\nOriginal base docs.\n");
+            git.add().addFilepattern(".").call();
+            RevCommit ancestor = git.commit().setMessage("ancestor").call();
+            String baseBranch = git.getRepository().getBranch();
+
+            git.checkout().setCreateBranch(true).setName("feat/pr-head").call();
+            Files.createDirectories(repoDir.resolve(prCodeRel).getParent());
+            Files.writeString(
+                    repoDir.resolve(prCodeRel),
+                    "package com.example; public class PrFeature { public void run() {} }");
+            git.add().addFilepattern(".").call();
+            RevCommit prHead = git.commit().setMessage("pr feature").call();
+
+            git.checkout().setName(baseBranch).call();
+            Files.writeString(
+                    repoDir.resolve(baseDocRel),
+                    "# Service\n\n## Overview\n\nBase-only Markdown edit on main.\n");
+            git.add().addFilepattern(".").call();
+            RevCommit baseTip = git.commit().setMessage("base-only doc edit").call();
+
+            // Simulate GitHub Actions refs/pull/<n>/merge synthetic checkout
+            git.checkout()
+                    .setCreateBranch(true)
+                    .setName("refs-pull-merge")
+                    .setStartPoint(baseTip)
+                    .call();
+            Files.createDirectories(repoDir.resolve(prCodeRel).getParent());
+            Files.writeString(
+                    repoDir.resolve(prCodeRel),
+                    "package com.example; public class PrFeature { public void run() {} }");
+            git.add().addFilepattern(".").call();
+            RevCommit syntheticMergeHead = git.commit().setMessage("synthetic merge").call();
+
+            assertThat(syntheticMergeHead.getName()).isNotEqualTo(prHead.getName());
+            assertThat(ancestor.getName()).isNotEqualTo(baseTip.getName());
+
+            Path eventFile = tempDir.resolve("pr-event.json");
+            Files.writeString(
+                    eventFile,
+                    """
+                    {
+                      "pull_request": {
+                        "number": 77,
+                        "base": {"sha": "%s", "ref": "master", "repo": {"full_name": "owner/repo"}},
+                        "head": {"sha": "%s", "ref": "feat/pr-head", "repo": {"full_name": "owner/repo"}}
+                      },
+                      "sender": {"login": "developer"}
+                    }
+                    """
+                            .formatted(baseTip.getName(), prHead.getName()));
+
+            SelfHealingProperties props = new SelfHealingProperties();
+            props.setMode(ScanMode.PR);
+            Map<String, String> env =
+                    Map.of(
+                            "GITHUB_EVENT_PATH",
+                            eventFile.toString(),
+                            "GITHUB_EVENT_NAME",
+                            "pull_request");
+            GitDiffService diffService = new GitDiffService(props, jsonMapper, env::get);
+
+            GitDiffSnapshot snapshot = diffService.captureDiff(repoDir, Set.of());
+            assertThat(snapshot.eventContext().headSha()).isEqualTo(prHead.getName());
+            assertThat(snapshot.changedFiles())
+                    .extracting(ChangedFile::newPath)
+                    .containsExactly(prCodeRel);
+            assertThat(snapshot.headMarkdownBlobs()).doesNotContainKey(baseDocRel);
+        }
+    }
+
+    @Test
     void shouldResolveConfigDefaultsAcrossAllModuleSourcesWhileRetainingChangedExcerpt(
             @TempDir Path tempDir) throws Exception {
         Path repoDir = tempDir.resolve("repo-config-merge");
