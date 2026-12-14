@@ -1,8 +1,8 @@
 /***
-<p>
-    Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
-</p>
-***/
+ <p>
+ Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
+ </p>
+ ***/
 
 package com.example.inventoryservice.inventory.web.service;
 
@@ -26,7 +26,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
@@ -48,55 +47,10 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
     private final Counter inventoryReservationsCounter;
     private final Counter inventoryFailuresCounter;
 
-    /** Creates the service and obtains reservation and failure counters from the registry. */
-    public InventoryOrderManageServiceImpl(
-            InventoryRepository inventoryRepository,
-            InventoryJOOQRepository inventoryJOOQRepository,
-            InventoryMapper inventoryMapper,
-            InventoryRetryHandler retryHandler,
-            ProcessedOrderEventRepository processedOrderEventRepository,
-            MeterRegistry meterRegistry,
-            ApplicationEventPublisher eventPublisher) {
-        this(
-                inventoryRepository,
-                inventoryJOOQRepository,
-                inventoryMapper,
-                retryHandler,
-                processedOrderEventRepository,
-                meterRegistry,
-                eventPublisher,
-                List.of(
-                        new ConfirmedOrderStockActionStrategy(),
-                        new RollbackOrderStockActionStrategy()),
-                new TenantProperties());
-    }
-
-    public InventoryOrderManageServiceImpl(
-            InventoryRepository inventoryRepository,
-            InventoryJOOQRepository inventoryJOOQRepository,
-            InventoryMapper inventoryMapper,
-            InventoryRetryHandler retryHandler,
-            ProcessedOrderEventRepository processedOrderEventRepository,
-            MeterRegistry meterRegistry,
-            ApplicationEventPublisher eventPublisher,
-            List<OrderStockActionStrategy> stockActionStrategies) {
-        this(
-                inventoryRepository,
-                inventoryJOOQRepository,
-                inventoryMapper,
-                retryHandler,
-                processedOrderEventRepository,
-                meterRegistry,
-                eventPublisher,
-                stockActionStrategies,
-                new TenantProperties());
-    }
-
     /**
      * Creates the service with the supplied stock actions. A null list selects the confirmation and
      * rollback defaults; an empty list selects no actions.
      */
-    @Autowired
     public InventoryOrderManageServiceImpl(
             InventoryRepository inventoryRepository,
             InventoryJOOQRepository inventoryJOOQRepository,
@@ -116,8 +70,8 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
         this.stockActionStrategies =
                 stockActionStrategies == null
                         ? List.of(
-                                new ConfirmedOrderStockActionStrategy(),
-                                new RollbackOrderStockActionStrategy())
+                        new ConfirmedOrderStockActionStrategy(),
+                        new RollbackOrderStockActionStrategy())
                         : List.copyOf(stockActionStrategies);
         this.tenantProperties = tenantProperties;
         this.inventoryReservationsCounter = meterRegistry.counter("inventory_reservations");
@@ -194,7 +148,7 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 var storedOutcomeOpt =
                         processedOrderEventRepository.findResultStatusByOrderIdAndReserveEventType(
                                 tenantId, orderDto.orderId());
-                if (storedOutcomeOpt.isEmpty() || storedOutcomeOpt.get() == null) {
+                if (storedOutcomeOpt.isEmpty()) {
                     LOGGER.warn(
                             "Order {} reserve outcome is not available. Skipping replay.",
                             orderDto.orderId());

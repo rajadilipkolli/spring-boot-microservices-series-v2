@@ -16,7 +16,6 @@ import java.util.concurrent.CountDownLatch;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.annotation.BackOff;
 import org.springframework.kafka.annotation.DltHandler;
 import org.springframework.kafka.annotation.EnableKafka;
@@ -44,20 +43,9 @@ public class KafkaListenerConfig {
     private final CountDownLatch deadLetterLatch = new CountDownLatch(1);
 
     /**
-     * Creates the listener with payment processing, JSON deserialization, and payload validation.
-     */
-    public KafkaListenerConfig(
-            PaymentOrderManageService paymentOrderManageService,
-            JsonMapper jsonMapper,
-            Validator validator) {
-        this(paymentOrderManageService, jsonMapper, validator, new TenantProperties());
-    }
-
-    /**
      * Creates the listener with payment processing, JSON deserialization, validation, and
      * multitenancy configuration.
      */
-    @Autowired
     public KafkaListenerConfig(
             PaymentOrderManageService paymentOrderManageService,
             JsonMapper jsonMapper,

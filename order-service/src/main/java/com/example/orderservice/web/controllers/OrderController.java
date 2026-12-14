@@ -9,6 +9,7 @@ package com.example.orderservice.web.controllers;
 import com.example.common.dto.PagedResult;
 import com.example.common.logging.LogSanitizer;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.exception.OrderNotFoundException;
 import com.example.orderservice.model.request.OrderPaginationRequest;
@@ -141,7 +142,8 @@ public class OrderController implements OrderApi {
                     @Min(1)
                     @Max(OrderGeneratorService.MAX_GENERATION_BATCH_SIZE)
                     Integer batchSize) {
-        orderGeneratorService.generateOrders(idempotencyKey, batchSize);
+        orderGeneratorService.generateOrders(
+                idempotencyKey, batchSize, TenantContext.getTenantId().orElse(null));
         return new GenericResponse(true);
     }
 

@@ -19,7 +19,6 @@ import org.jooq.conf.SettingsTools;
 import org.jooq.exception.DataChangedException;
 import org.jooq.impl.DSL;
 import org.postgresql.util.PSQLException;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
@@ -34,10 +33,6 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
     private final CustomerDAO customerDAO;
     private final TenantProperties tenantProperties;
 
-    public CustomerRepositoryImpl(DSLContext dslContext, CustomerDAO customerDAO) {
-        this(dslContext, customerDAO, new TenantProperties());
-    }
-
     /**
      * Creates the repository with database access and record mapping, deriving an insert context
      * with optimistic locking disabled.
@@ -46,7 +41,6 @@ public class CustomerRepositoryImpl implements CustomerRepository, CustomerBalan
      * @param customerDAO the DAO for customer lookups and versioned updates
      * @param tenantProperties multitenancy configuration
      */
-    @Autowired
     public CustomerRepositoryImpl(
             DSLContext dslContext, CustomerDAO customerDAO, TenantProperties tenantProperties) {
         this.customerDAO = customerDAO;

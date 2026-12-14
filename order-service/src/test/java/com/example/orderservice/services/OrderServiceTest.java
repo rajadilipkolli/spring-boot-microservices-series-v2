@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.example.common.dto.PagedResult;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.orderservice.entities.Order;
 import com.example.orderservice.mapper.OrderMapper;
 import com.example.orderservice.model.response.OrderResponse;
@@ -57,7 +58,8 @@ class OrderServiceTest {
                         meterRegistry,
                         List.of(
                                 new KeywordOrderSearchStrategy(orderSearchRepository),
-                                new SimilarityOrderSearchStrategy(orderSearchRepository)));
+                                new SimilarityOrderSearchStrategy(
+                                        orderSearchRepository, new TenantProperties())));
     }
 
     @Test

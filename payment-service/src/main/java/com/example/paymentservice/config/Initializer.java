@@ -12,7 +12,6 @@ import java.util.List;
 import net.datafaker.Faker;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
@@ -25,11 +24,6 @@ class Initializer implements CommandLineRunner {
     private final CustomerRepository customerRepository;
     private final TenantProperties tenantProperties;
 
-    public Initializer(final CustomerRepository customerRepository) {
-        this(customerRepository, new TenantProperties());
-    }
-
-    @Autowired
     public Initializer(
             final CustomerRepository customerRepository, final TenantProperties tenantProperties) {
         this.customerRepository = customerRepository;

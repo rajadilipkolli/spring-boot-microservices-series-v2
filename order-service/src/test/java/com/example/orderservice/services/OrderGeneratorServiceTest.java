@@ -1,6 +1,6 @@
 /***
 <p>
-    Licensed under MIT License Copyright (c) 2023-2025 Raja Kolli.
+    Licensed under MIT License Copyright (c) 2023-2026 Raja Kolli.
 </p>
 ***/
 
@@ -9,12 +9,15 @@ package com.example.orderservice.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.example.common.multitenancy.TenantContext;
 import com.example.orderservice.model.request.OrderRequest;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -180,5 +183,22 @@ class OrderGeneratorServiceTest {
         // triggered
         int expectedBatches = 10_000 / 100;
         verify(orderService, times(expectedBatches)).saveBatchOrders(anyList());
+    }
+
+    @Test
+    void shouldPropagateTenantContextAndScopeIdempotencyPerTenant() {
+        List<String> observedTenants = new CopyOnWriteArrayList<>();
+        doAnswer(
+                        invocation -> {
+                            observedTenants.add(TenantContext.getTenantId().orElse("unbound"));
+                            return null;
+                        })
+                .when(orderService)
+                .saveBatchOrders(anyList());
+
+        orderGeneratorService.generateOrders("shared-key", 1, "tenant-a");
+        orderGeneratorService.generateOrders("shared-key", 1, "tenant-b");
+
+        assertThat(observedTenants).containsExactlyInAnyOrder("tenant-a", "tenant-b");
     }
 }

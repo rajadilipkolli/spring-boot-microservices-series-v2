@@ -7,6 +7,7 @@
 package com.example.orderservice.services;
 
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
 import com.example.orderservice.model.Address;
 import com.example.orderservice.model.request.OrderItemRequest;
 import com.example.orderservice.model.request.OrderRequest;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
@@ -39,8 +41,15 @@ public class OrderGeneratorService {
 
     @Async
     public void generateOrders(String idempotencyKey, Integer batchSize) {
+        generateOrders(idempotencyKey, batchSize, TenantContext.getTenantId().orElse(null));
+    }
+
+    @Async
+    public void generateOrders(
+            String idempotencyKey, Integer batchSize, @Nullable String tenantId) {
         validateBatchSize(batchSize);
-        if (!processedIdempotencyKeys.add(idempotencyKey)) {
+        String scopedKey = (tenantId != null ? tenantId : "") + ":" + idempotencyKey;
+        if (!processedIdempotencyKeys.add(scopedKey)) {
             return;
         }
 
@@ -70,7 +79,12 @@ public class OrderGeneratorService {
                                                         "country" + customerId));
                                     })
                                     .toList();
-                    orderService.saveBatchOrders(orderRequests);
+                    if (tenantId != null && !tenantId.isBlank()) {
+                        TenantContext.runWithTenant(
+                                tenantId, () -> orderService.saveBatchOrders(orderRequests));
+                    } else {
+                        orderService.saveBatchOrders(orderRequests);
+                    }
                 });
     }
 

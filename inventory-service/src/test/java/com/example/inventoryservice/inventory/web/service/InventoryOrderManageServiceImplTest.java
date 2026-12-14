@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.example.common.dto.OrderDto;
+import com.example.common.multitenancy.TenantProperties;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -46,18 +47,18 @@ class InventoryOrderManageServiceImplTest {
     @Mock private InventoryMapper inventoryMapper;
     @Mock private ProcessedOrderEventRepository processedOrderEventRepository;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private TenantProperties tenantProperties;
 
     @Mock(answer = Answers.RETURNS_DEEP_STUBS)
     private MeterRegistry meterRegistry;
 
     @Captor ArgumentCaptor<Collection<Inventory>> argumentCaptor;
 
-    private InventoryRetryHandler retryHandler;
     private InventoryOrderManageServiceImpl inventoryOrderManageServiceImpl;
 
     @BeforeEach
     void setUp() {
-        retryHandler = new InventoryRetryHandler();
+        InventoryRetryHandler retryHandler = new InventoryRetryHandler();
         inventoryOrderManageServiceImpl =
                 new InventoryOrderManageServiceImpl(
                         inventoryRepository,
@@ -66,7 +67,9 @@ class InventoryOrderManageServiceImplTest {
                         retryHandler,
                         processedOrderEventRepository,
                         meterRegistry,
-                        eventPublisher);
+                        eventPublisher,
+                        List.of(),
+                        tenantProperties);
     }
 
     /**

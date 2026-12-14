@@ -8,7 +8,6 @@ import com.example.paymentservice.jooq.tables.records.LedgerEntriesRecord;
 import io.hypersistence.tsid.TSID;
 import java.util.Optional;
 import org.jooq.DSLContext;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,12 +28,7 @@ public class LedgerRepositoryImpl implements LedgerRepository {
     private final TSID.Factory tsidFactory;
     private final TenantProperties tenantProperties;
 
-    public LedgerRepositoryImpl(DSLContext dslContext, TSID.Factory tsidFactory) {
-        this(dslContext, tsidFactory, new TenantProperties());
-    }
-
     /** Creates a ledger repository with database access and a factory for missing record IDs. */
-    @Autowired
     public LedgerRepositoryImpl(
             DSLContext dslContext, TSID.Factory tsidFactory, TenantProperties tenantProperties) {
         this.dslContext = dslContext;
