@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.jspecify.annotations.Nullable;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
@@ -34,21 +35,28 @@ public class OrderGeneratorService {
     private final Set<String> processedIdempotencyKeys = ConcurrentHashMap.newKeySet();
 
     private final OrderService orderService;
+    private final CurrentTenantIdentifierResolver<String> tenantResolver;
 
-    public OrderGeneratorService(OrderService orderService) {
+    public OrderGeneratorService(
+            OrderService orderService, CurrentTenantIdentifierResolver<String> tenantResolver) {
         this.orderService = orderService;
+        this.tenantResolver = tenantResolver;
     }
 
     @Async
     public void generateOrders(String idempotencyKey, Integer batchSize) {
-        generateOrders(idempotencyKey, batchSize, TenantContext.getTenantId().orElse(null));
+        generateOrders(idempotencyKey, batchSize, null);
     }
 
     @Async
     public void generateOrders(
             String idempotencyKey, Integer batchSize, @Nullable String tenantId) {
         validateBatchSize(batchSize);
-        String scopedKey = (tenantId != null ? tenantId : "") + ":" + idempotencyKey;
+        String effectiveTenant =
+                tenantId != null && !tenantId.isBlank()
+                        ? tenantId
+                        : tenantResolver.resolveCurrentTenantIdentifier();
+        String scopedKey = effectiveTenant + ":" + idempotencyKey;
         if (!processedIdempotencyKeys.add(scopedKey)) {
             return;
         }
@@ -79,12 +87,8 @@ public class OrderGeneratorService {
                                                         "country" + customerId));
                                     })
                                     .toList();
-                    if (tenantId != null && !tenantId.isBlank()) {
-                        TenantContext.runWithTenant(
-                                tenantId, () -> orderService.saveBatchOrders(orderRequests));
-                    } else {
-                        orderService.saveBatchOrders(orderRequests);
-                    }
+                    TenantContext.runWithTenant(
+                            effectiveTenant, () -> orderService.saveBatchOrders(orderRequests));
                 });
     }
 

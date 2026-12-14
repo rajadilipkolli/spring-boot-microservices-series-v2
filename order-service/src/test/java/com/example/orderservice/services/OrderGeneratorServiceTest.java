@@ -15,17 +15,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import com.example.common.multitenancy.TenantContext;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.common.multitenancy.data.TenantCurrentIdentifierResolver;
 import com.example.orderservice.model.request.OrderRequest;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -33,9 +35,17 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class OrderGeneratorServiceTest {
 
     @Mock private OrderService orderService;
-    @InjectMocks private OrderGeneratorService orderGeneratorService;
+    private final TenantProperties tenantProperties = new TenantProperties();
+    private OrderGeneratorService orderGeneratorService;
 
     @Captor private ArgumentCaptor<List<OrderRequest>> orderRequestsCaptor;
+
+    @BeforeEach
+    void setUp() {
+        orderGeneratorService =
+                new OrderGeneratorService(
+                        orderService, new TenantCurrentIdentifierResolver(tenantProperties));
+    }
 
     @Test
     void shouldGenerateOrdersInBatches() {
@@ -196,9 +206,14 @@ class OrderGeneratorServiceTest {
                 .when(orderService)
                 .saveBatchOrders(anyList());
 
+        tenantProperties.setDefaultTenant("tenant-a");
+        orderGeneratorService.generateOrders("shared-key", 101);
         orderGeneratorService.generateOrders("shared-key", 1, "tenant-a");
+        orderGeneratorService.generateOrders("shared-key", 1, " ");
         orderGeneratorService.generateOrders("shared-key", 1, "tenant-b");
+        TenantContext.runWithTenant(
+                "tenant-b", () -> orderGeneratorService.generateOrders("shared-key", 1, null));
 
-        assertThat(observedTenants).containsExactlyInAnyOrder("tenant-a", "tenant-b");
+        assertThat(observedTenants).containsExactly("tenant-a", "tenant-a", "tenant-b");
     }
 }

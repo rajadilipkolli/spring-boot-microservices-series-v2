@@ -7,14 +7,14 @@
 package com.example.catalogservice.config;
 
 import com.example.common.multitenancy.TenantContext;
-import com.example.common.multitenancy.TenantProperties;
 import io.r2dbc.spi.Connection;
 import io.r2dbc.spi.ConnectionFactory;
 import io.r2dbc.spi.Result;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.Environment;
 import org.springframework.r2dbc.connection.DelegatingConnectionFactory;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
@@ -30,26 +30,24 @@ class TenantConnectionFactory implements BeanPostProcessor {
     private static final String SET_CONFIG_SQL =
             "SELECT set_config('app.current_tenant', $1, false)";
 
-    private final ObjectProvider<TenantProperties> propertiesProvider;
+    private final boolean tenantBindingEnabled;
 
-    TenantConnectionFactory(ObjectProvider<TenantProperties> propertiesProvider) {
-        this.propertiesProvider = propertiesProvider;
+    TenantConnectionFactory(Environment environment) {
+        Binder binder = Binder.get(environment);
+        this.tenantBindingEnabled =
+                binder.bind("app.multitenancy.enabled", Boolean.class).orElse(true)
+                        && binder.bind("app.multitenancy.rls-enabled", Boolean.class).orElse(false);
     }
 
     @Override
     public Object postProcessAfterInitialization(Object bean, String beanName) {
-        if (!(bean instanceof ConnectionFactory factory)) {
+        if (!tenantBindingEnabled || !(bean instanceof ConnectionFactory factory)) {
             return bean;
         }
         return new DelegatingConnectionFactory(factory) {
             @Override
             public Mono<? extends Connection> create() {
                 return Mono.deferContextual(ctx -> {
-                    TenantProperties properties = propertiesProvider.getIfAvailable();
-                    if (properties != null
-                            && (!properties.isEnabled() || !properties.isRlsEnabled())) {
-                        return super.create();
-                    }
                     String tenant = TenantContext.getFromReactorContext(ctx).orElse("");
                     return Mono.usingWhen(
                             super.create(),

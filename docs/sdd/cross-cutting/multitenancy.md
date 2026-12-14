@@ -61,7 +61,15 @@ flowchart LR
 
 <!-- coderabbit-ai-generated-section:v1:2c0e50eb5ce79fd317b661f9c82fcd055bd9213737bd53205f776b3fa9389c7f -->
 
-Catalog binds the Reactor tenant on every database connection checkout. With no tenant, product reads return no rows and writes are denied for roles subject to RLS. The outbox worker can still claim rows across tenants. New catalog events explicitly store the subscriber’s tenant (or `default` when absent); publication uses that stored value for the Kafka tenant header.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ea5db342ed6360c86905e24da36f104ee173ddb583aa67503adf0398fd611af1 -->
+
+Catalog binds the Reactor tenant on each database connection checkout only when both `app.multitenancy.enabled` and `app.multitenancy.rls-enabled` are enabled. With no tenant, product reads return no rows and writes are denied for roles subject to RLS. The outbox worker can still claim rows across tenants. New catalog events explicitly store the subscriber’s tenant (or `default` when absent); publication uses that stored value for the Kafka tenant header.
+
+Order generation claims each idempotency key per effective persistence tenant. An omitted tenant and an explicit tenant share a claim when they resolve to the same tenant, and each batch is saved with that tenant bound.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 <!-- coderabbit-ai-generated:v1 -->
 
