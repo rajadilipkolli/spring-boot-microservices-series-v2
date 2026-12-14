@@ -1,8 +1,8 @@
 /***
- <p>
- Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
- </p>
- ***/
+<p>
+    Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
+</p>
+***/
 
 package com.example.inventoryservice.inventory.web.service;
 
@@ -70,8 +70,8 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
         this.stockActionStrategies =
                 stockActionStrategies == null
                         ? List.of(
-                        new ConfirmedOrderStockActionStrategy(),
-                        new RollbackOrderStockActionStrategy())
+                                new ConfirmedOrderStockActionStrategy(),
+                                new RollbackOrderStockActionStrategy())
                         : List.copyOf(stockActionStrategies);
         this.tenantProperties = tenantProperties;
         this.inventoryReservationsCounter = meterRegistry.counter("inventory_reservations");

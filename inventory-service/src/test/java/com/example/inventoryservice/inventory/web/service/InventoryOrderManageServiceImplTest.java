@@ -68,7 +68,9 @@ class InventoryOrderManageServiceImplTest {
                         processedOrderEventRepository,
                         meterRegistry,
                         eventPublisher,
-                        List.of(),
+                        List.of(
+                                new ConfirmedOrderStockActionStrategy(),
+                                new RollbackOrderStockActionStrategy()),
                         tenantProperties);
     }
 
