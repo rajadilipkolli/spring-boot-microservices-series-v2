@@ -86,17 +86,33 @@ public class IdempotencyAutoConfiguration {
             InMemoryIdempotencyStore store,
             ObjectProvider<TaskScheduler> schedulers,
             @Value("${app.idempotency.cleanup-interval:PT1M}") String cleanupInterval) {
+        return scheduleCleanup(store::evictExpired, schedulers, cleanupInterval);
+    }
+
+    @Bean
+    @ConditionalOnBean(JdbcIdempotencyStore.class)
+    public DisposableBean jdbcIdempotencyCleanup(
+            JdbcIdempotencyStore store,
+            ObjectProvider<TaskScheduler> schedulers,
+            @Value("${app.idempotency.cleanup-interval:PT1M}") String cleanupInterval) {
+        return scheduleCleanup(store::evictExpired, schedulers, cleanupInterval);
+    }
+
+    private DisposableBean scheduleCleanup(
+            Runnable cleanupTask,
+            ObjectProvider<TaskScheduler> schedulers,
+            String cleanupInterval) {
         Duration interval = DurationStyle.detectAndParse(cleanupInterval);
         var scheduler = schedulers.getIfUnique();
         if (scheduler != null) {
-            var task = scheduler.scheduleWithFixedDelay(store::evictExpired, interval);
+            var task = scheduler.scheduleWithFixedDelay(cleanupTask, interval);
             return () -> task.cancel(false);
         }
         var local = new ThreadPoolTaskScheduler();
         local.setThreadNamePrefix("idempotency-cleanup-");
         local.initialize();
         try {
-            local.scheduleWithFixedDelay(store::evictExpired, interval);
+            local.scheduleWithFixedDelay(cleanupTask, interval);
         } catch (RuntimeException e) {
             local.shutdown();
             throw e;

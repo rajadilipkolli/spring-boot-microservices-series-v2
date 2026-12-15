@@ -86,8 +86,8 @@ public class KafkaListenerConfig {
                 OperationConflictException.class,
                 IllegalArgumentException.class
             },
-            retryTopicSuffix = "-retry-payment",
-            dltTopicSuffix = "-dlt-payment",
+            retryTopicSuffix = ".retry",
+            dltTopicSuffix = ".dlt",
             topicSuffixingStrategy = TopicSuffixingStrategy.SUFFIX_WITH_INDEX_VALUE)
     @KafkaListener(id = "payment-orders", topics = AppConstants.ORDERS_TOPIC, groupId = "payment")
     public void onRecord(ConsumerRecord<String, String> record) throws JacksonException {

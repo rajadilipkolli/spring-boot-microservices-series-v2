@@ -138,7 +138,11 @@ public interface OrderApi {
                                     schema = @Schema(implementation = ProblemDetail.class))
                         })
             })
-    ResponseEntity<OrderResponse> createOrder(@RequestBody @Valid OrderRequest orderRequest);
+    ResponseEntity<OrderResponse> createOrder(
+            @Parameter(name = "Idempotency-Key", description = "Optional idempotency key")
+                    @RequestHeader(name = "Idempotency-Key", required = false)
+                    String idempotencyKey,
+            @RequestBody @Valid OrderRequest orderRequest);
 
     /**
      * Updates an order's customer, delivery address, and items and saves the result. Persistence
