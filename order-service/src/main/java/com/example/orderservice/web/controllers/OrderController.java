@@ -104,8 +104,12 @@ public class OrderController implements OrderApi {
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @Override
     public ResponseEntity<OrderResponse> createOrder(
+            @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody @Valid OrderRequest orderRequest) {
-        OrderResponse orderResponse = orderService.saveOrder(orderRequest);
+        OrderResponse orderResponse =
+                idempotencyKey == null || idempotencyKey.isBlank()
+                        ? orderService.saveOrder(orderRequest)
+                        : orderService.saveOrder(orderRequest, idempotencyKey.strip());
         return ResponseEntity.created(URI.create("/api/orders/" + orderResponse.orderId()))
                 .body(orderResponse);
     }

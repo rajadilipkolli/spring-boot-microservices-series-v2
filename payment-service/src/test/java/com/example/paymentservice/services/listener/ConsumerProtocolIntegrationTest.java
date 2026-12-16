@@ -37,12 +37,15 @@ class ConsumerProtocolIntegrationTest extends AbstractIntegrationTest {
                                 .isIn(GroupState.STABLE, GroupState.COMPLETING_REBALANCE);
 
                         Collection<GroupListing> listings = admin.listGroups().all().get();
-                        assertThat(listings)
-                                .filteredOn(group -> group.groupId().startsWith("payment-"))
-                                .isNotEmpty()
-                                .allSatisfy(group -> {
-                                    assertThat(group.type()).hasValue(GroupType.CONSUMER);
-                                });
+                        for (String groupId :
+                                Set.of("payment.retry-0", "payment.retry-1", "payment.dlt")) {
+                            assertThat(listings)
+                                    .filteredOn(group -> group.groupId().equals(groupId))
+                                    .as("consumer group %s", groupId)
+                                    .singleElement()
+                                    .satisfies(group ->
+                                            assertThat(group.type()).hasValue(GroupType.CONSUMER));
+                        }
                     });
         }
     }

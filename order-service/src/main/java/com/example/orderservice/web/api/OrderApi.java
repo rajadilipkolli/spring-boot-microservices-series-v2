@@ -110,7 +110,8 @@ public interface OrderApi {
     /**
      * Checks requested product codes against the catalog, saves the order, and publishes its
      * persisted representation as an event. Catalog request, persistence, and event publication
-     * failures propagate.
+     * failures propagate. Reusing a key within the same tenant returns the original creation
+     * response, even if the order has since changed. Omit the key for independent creations.
      *
      * @return HTTP 201 with the saved order and its resource URI in the Location header
      * @throws com.example.orderservice.exception.ProductNotFoundException if the catalog reports
@@ -138,7 +139,14 @@ public interface OrderApi {
                                     schema = @Schema(implementation = ProblemDetail.class))
                         })
             })
-    ResponseEntity<OrderResponse> createOrder(@RequestBody @Valid OrderRequest orderRequest);
+    ResponseEntity<OrderResponse> createOrder(
+            @Parameter(
+                            name = "Idempotency-Key",
+                            description =
+                                    "Optional tenant-scoped key. Reuse returns the original creation response.")
+                    @RequestHeader(name = "Idempotency-Key", required = false)
+                    String idempotencyKey,
+            @RequestBody @Valid OrderRequest orderRequest);
 
     /**
      * Updates an order's customer, delivery address, and items and saves the result. Persistence

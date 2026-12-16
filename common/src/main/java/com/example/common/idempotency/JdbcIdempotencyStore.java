@@ -50,6 +50,9 @@ public class JdbcIdempotencyStore implements IdempotencyStore {
     private static final String RELEASE_LOCK_SQL =
             "DELETE FROM processed_messages WHERE message_key = ? AND status = ? AND result = ?";
 
+    private static final String DELETE_EXPIRED_SQL =
+            "DELETE FROM processed_messages WHERE expires_at <= ?";
+
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcIdempotencyStore(JdbcTemplate jdbcTemplate) {
@@ -127,5 +130,14 @@ public class JdbcIdempotencyStore implements IdempotencyStore {
     @Override
     public void releaseLock(String key, String owner) {
         jdbcTemplate.update(RELEASE_LOCK_SQL, key, STATUS_PROCESSING, owner);
+    }
+
+    /** Deletes expired idempotency records from {@code processed_messages}. */
+    public int evictExpired() {
+        int deleted = jdbcTemplate.update(DELETE_EXPIRED_SQL, Timestamp.from(Instant.now()));
+        if (deleted > 0) {
+            log.debug("Evicted {} expired idempotency records from processed_messages", deleted);
+        }
+        return deleted;
     }
 }

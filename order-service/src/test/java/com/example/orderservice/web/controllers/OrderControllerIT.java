@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,6 +42,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -191,6 +195,50 @@ class OrderControllerIT extends AbstractIntegrationTest {
     @Nested
     @DisplayName("save methods")
     class SaveOrder extends AbstractIntegrationTest {
+
+        @Test
+        void concurrentCreationsWithSameKeyReturnOriginalResponse() throws Exception {
+            String key = UUID.randomUUID().toString();
+            OrderRequest request =
+                    new OrderRequest(
+                            1L,
+                            List.of(new OrderItemRequest("Product10", 10, BigDecimal.TEN)),
+                            new Address("Line 1", "Line 2", "city", "state", "zipCode", "country"));
+            String body = jsonMapper.writeValueAsString(request);
+            mockProductsExistsRequest(true, "PRODUCT10");
+            long before = orderRepository.count();
+
+            Callable<MvcResult> create =
+                    () ->
+                            mockMvc.perform(
+                                            post("/api/orders")
+                                                    .header("Idempotency-Key", key)
+                                                    .contentType(MediaType.APPLICATION_JSON)
+                                                    .content(body))
+                                    .andExpect(status().isCreated())
+                                    .andReturn();
+
+            MvcResult original;
+            try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                var first = executor.submit(create);
+                var second = executor.submit(create);
+                original = first.get(30, SECONDS);
+                assertThat(second.get(30, SECONDS).getResponse().getContentAsString())
+                        .isEqualTo(original.getResponse().getContentAsString());
+            }
+            assertThat(orderRepository.count()).isEqualTo(before + 1);
+
+            String location = original.getResponse().getHeader(HttpHeaders.LOCATION);
+            mockMvc.perform(delete(location)).andExpect(status().isAccepted());
+            mockMvc.perform(
+                            post("/api/orders")
+                                    .header("Idempotency-Key", key)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(body))
+                    .andExpect(status().isCreated())
+                    .andExpect(header().string(HttpHeaders.LOCATION, location))
+                    .andExpect(content().json(original.getResponse().getContentAsString()));
+        }
 
         /**
          * Verifies that order creation returns the initial order details with a string customer ID.
