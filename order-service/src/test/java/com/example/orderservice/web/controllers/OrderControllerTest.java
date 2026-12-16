@@ -437,6 +437,34 @@ class OrderControllerTest {
                     .andExpect(jsonPath("$.deliveryAddress.country", is("country")));
         }
 
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", "\t"})
+        void shouldTreatBlankIdempotencyKeyAsAbsent(String idempotencyKey) throws Exception {
+            OrderRequest orderRequest =
+                    new OrderRequest(
+                            1L,
+                            List.of(new OrderItemRequest("Product1", 1, BigDecimal.TEN)),
+                            new Address(
+                                    "Junit Address1",
+                                    "AddressLine2",
+                                    "city",
+                                    "state",
+                                    "zipCode",
+                                    "country"));
+            given(orderService.saveOrder(any(OrderRequest.class)))
+                    .willReturn(OrderResponse.emptyResponse(1L));
+
+            mockMvc.perform(
+                            post("/api/orders")
+                                    .header("Idempotency-Key", idempotencyKey)
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonMapper.writeValueAsString(orderRequest)))
+                    .andExpect(status().isCreated());
+
+            verify(orderService).saveOrder(any(OrderRequest.class));
+            verifyNoMoreInteractions(orderService);
+        }
+
         @Test
         void shouldFailCreatingNewOrder() throws Exception {
 
