@@ -23,7 +23,7 @@
         <java.version>25</java.version>
         <spring-ai.version>2.1.0</spring-ai.version>
 
-        <javaparser.version>3.28.2</javaparser.version>
+        <javaparser.version>3.29.0</javaparser.version>
         <commonmark.version>0.33.0</commonmark.version>
         <jgit.version>8.0.0.202612020050-r</jgit.version>
         <github-api.version>1.330</github-api.version>
