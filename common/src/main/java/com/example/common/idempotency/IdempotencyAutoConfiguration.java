@@ -55,7 +55,7 @@ public class IdempotencyAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(IdempotencyStore.class)
         @ConditionalOnProperty(prefix = "app.idempotency", name = "store", havingValue = "jdbc")
-        public IdempotencyStore jdbcIdempotencyStore(JdbcTemplate jdbcTemplate) {
+        public JdbcIdempotencyStore jdbcIdempotencyStore(JdbcTemplate jdbcTemplate) {
             return new JdbcIdempotencyStore(jdbcTemplate);
         }
 
@@ -69,7 +69,7 @@ public class IdempotencyAutoConfiguration {
                 havingValue = "jdbc",
                 matchIfMissing = true)
         @ConditionalOnBean(DataSource.class)
-        public IdempotencyStore fallbackJdbcIdempotencyStore(JdbcTemplate jdbcTemplate) {
+        public JdbcIdempotencyStore fallbackJdbcIdempotencyStore(JdbcTemplate jdbcTemplate) {
             return new JdbcIdempotencyStore(jdbcTemplate);
         }
     }

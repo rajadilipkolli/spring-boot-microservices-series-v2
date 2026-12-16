@@ -106,7 +106,10 @@ public class OrderController implements OrderApi {
     public ResponseEntity<OrderResponse> createOrder(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody @Valid OrderRequest orderRequest) {
-        OrderResponse orderResponse = orderService.saveOrder(orderRequest);
+        OrderResponse orderResponse =
+                idempotencyKey == null
+                        ? orderService.saveOrder(orderRequest)
+                        : orderService.saveOrder(orderRequest, idempotencyKey);
         return ResponseEntity.created(URI.create("/api/orders/" + orderResponse.orderId()))
                 .body(orderResponse);
     }

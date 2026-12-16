@@ -1,3 +1,7 @@
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:ddc9da4613c589e13d4230c6362d88f1b7cfac5f4a657c6d8c2c94c4d87aaf19 -->
+
 # Operational Runbook: Payment Failure and Elevated Order Rejection Rate
 
 ## 1. Symptoms
@@ -31,10 +35,10 @@
    curl -i http://api-gateway:8765/payment-service/api/customers/1
    ```
 4. **Check Dead Letter Queues**:
-   Check if failed payment events landed on `orders-dlt-payment`:
+   Check if failed payment events landed on `orders.dlt`:
    ```bash
    kubectl exec -it <kafka-pod> -n retailstore -- /opt/kafka/bin/kafka-run-class.sh \
-     kafka.tools.GetOffsetShell --bootstrap-server localhost:9092 --topic orders-dlt-payment --time -1
+     kafka.tools.GetOffsetShell --bootstrap-server localhost:9092 --topic orders.dlt --time -1
    ```
 
 ## 4. Mitigation
@@ -48,7 +52,7 @@
 3. **Address Stock Depletion (if Inventory-Induced)**:
    - If rejections are caused by false inventory stock shortages, update catalog stock levels via administrative inventory APIs.
 4. **DLQ Replay Procedure**:
-   - If transient infrastructure failure caused legitimate transactions to land in `orders-dlt-payment`, follow [DLQ-Handling.md](DLQ-Handling.md) to replay messages once payment service is stabilized.
+   - If transient infrastructure failure caused legitimate transactions to land in `orders.dlt`, follow [DLQ-Handling.md](DLQ-Handling.md) to replay messages once payment service is stabilized.
 
 ## 5. Escalation
 - **Level 1 (On-Call SRE)**: Distinguish between business rejections (legitimate card declines/stockouts) vs system errors.
@@ -62,3 +66,6 @@
    - Place a test order for available product (e.g., `P1001`).
    - Confirm status transitions to `CONFIRMED` within 3 seconds.
 3. Confirm Prometheus alert `OrderFailureRate` transitions to resolved.
+
+
+<!-- /coderabbit-ai-generated:v1 -->

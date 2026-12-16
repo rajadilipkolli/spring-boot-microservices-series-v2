@@ -84,6 +84,7 @@ class IdempotencyAutoConfigurationTest {
                     assertThat(context.getBean(IdempotencyStore.class))
                             .isInstanceOf(JdbcIdempotencyStore.class);
                     assertThat(context).hasSingleBean(IdempotentAspect.class);
+                    assertThat(context).hasBean("jdbcIdempotencyCleanup");
                 });
     }
 
@@ -95,6 +96,7 @@ class IdempotencyAutoConfigurationTest {
                     assertThat(context.getBean(IdempotencyStore.class))
                             .isInstanceOf(JdbcIdempotencyStore.class);
                     assertThat(context).hasSingleBean(IdempotentAspect.class);
+                    assertThat(context).hasBean("jdbcIdempotencyCleanup");
                 });
     }
 

@@ -51,6 +51,7 @@ class OrderServiceTest {
         orderService =
                 new OrderService(
                         orderRepository,
+                        null,
                         orderMapper,
                         null,
                         null,

@@ -55,6 +55,7 @@ public class OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orderRepository;
+    private final OrderCreationIdempotency orderCreationIdempotency;
     private final OrderMapper orderMapper;
     private final ProductVerificationPort catalogService;
     private final ApplicationEventPublisher eventPublisher;
@@ -67,6 +68,7 @@ public class OrderService {
      * meter collaborators.
      *
      * @param orderRepository repository used to access orders
+     * @param orderCreationIdempotency storage for the original keyed creation response
      * @param orderMapper mapper between order API models and entities
      * @param catalogService service used to validate products
      * @param eventPublisher publisher for persisted order events
@@ -76,6 +78,7 @@ public class OrderService {
      */
     public OrderService(
             OrderRepository orderRepository,
+            OrderCreationIdempotency orderCreationIdempotency,
             OrderMapper orderMapper,
             ProductVerificationPort catalogService,
             ApplicationEventPublisher eventPublisher,
@@ -83,6 +86,7 @@ public class OrderService {
             MeterRegistry meterRegistry,
             List<OrderSearchStrategy> searchStrategies) {
         this.orderRepository = orderRepository;
+        this.orderCreationIdempotency = orderCreationIdempotency;
         this.orderMapper = orderMapper;
         this.catalogService = catalogService;
         this.eventPublisher = eventPublisher;
@@ -150,21 +154,28 @@ public class OrderService {
      * @throws ProductNotFoundException if a requested product does not exist or is out of stock
      */
     public OrderResponse saveOrder(OrderRequest orderRequest) {
-        // Verify if items exists
+        validateProducts(orderRequest);
+        return transactionTemplate.execute(_ -> persistOrder(orderRequest));
+    }
+
+    /** Creates an order once per tenant and key, returning the original response on retries. */
+    public OrderResponse saveOrder(OrderRequest orderRequest, String idempotencyKey) {
+        return transactionTemplate.execute(_ ->
+                orderCreationIdempotency.createOrReplay(
+                        idempotencyKey,
+                        () -> {
+                            validateProducts(orderRequest);
+                            return persistOrder(orderRequest);
+                        }));
+    }
+
+    private void validateProducts(OrderRequest orderRequest) {
         List<String> productCodes =
                 orderRequest.items().stream()
                         .map(OrderItemRequest::productCode)
                         .map(String::toUpperCase)
                         .toList();
-        if (productsExistsAndInStock(productCodes).exists()) {
-            log.debug(
-                    "ProductCodes :{} exists in db, hence proceeding",
-                    LogSanitizer.sanitizeCollection(productCodes));
-            return transactionTemplate.execute(_ -> persistOrder(orderRequest));
-        } else {
-            log.debug(
-                    "one or more of product codes :{} does not exists in db",
-                    LogSanitizer.sanitizeCollection(productCodes));
+        if (!productsExistsAndInStock(productCodes).exists()) {
             throw new ProductNotFoundException(productCodes);
         }
     }
