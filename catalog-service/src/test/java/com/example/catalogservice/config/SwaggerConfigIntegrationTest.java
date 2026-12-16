@@ -17,6 +17,8 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
     void shouldServeOpenAPIEndpoint() {
         webTestClient
                 .mutate()
+                // BootUI routes make the generated OpenAPI document exceed the default 256 KiB.
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(1024 * 1024))
                 .responseTimeout(Duration.ofSeconds(15))
                 .build()
                 .get()
