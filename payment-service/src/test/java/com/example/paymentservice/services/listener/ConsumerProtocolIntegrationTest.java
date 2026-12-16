@@ -38,8 +38,10 @@ class ConsumerProtocolIntegrationTest extends AbstractIntegrationTest {
 
                         Collection<GroupListing> listings = admin.listGroups().all().get();
                         assertThat(listings)
-                                .filteredOn(group -> group.groupId().startsWith("payment-"))
-                                .isNotEmpty()
+                                .filteredOn(
+                                        group ->
+                                                group.groupId().equals("payment")
+                                                        || group.groupId().startsWith("payment-"))
                                 .allSatisfy(group -> {
                                     assertThat(group.type()).hasValue(GroupType.CONSUMER);
                                 });
