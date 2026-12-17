@@ -59,6 +59,12 @@ if [[ -z "${LATEST_HTML}" ]]; then
     exit 1
 fi
 
+if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == pull_request &&
+      -f "${LATEST_HTML%/*}/.pr-smoke-test" ]]; then
+    log_info "Skipping main baseline comparison for the quick PR smoke test (standard load baseline)."
+    exit 0
+fi
+
 log_info "Parsing: ${LATEST_HTML}"
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -196,6 +196,18 @@ if [ $STATUS -ne 0 ]; then
     exit $STATUS
 fi
 
+# The PR workflow uses quick as a smoke test. Record the profile on the report
+# so the workflow's separate comparison step can identify it as well.
+if [[ "$TEST_PROFILE" == quick && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+    if [[ -z "$LATEST_REPORT" || ! -f "$LATEST_REPORT/index.html" ]]; then
+        echo "Error: No Gatling report found for the quick smoke test." >&2
+        exit 1
+    fi
+    echo "Quick smoke test passed Gatling assertions; the main baseline is for the standard load profile."
+    touch "$LATEST_REPORT/.pr-smoke-test"
+    exit $?
+fi
+
 if [ -n "$LATEST_REPORT" ]; then
     BASELINE_FILE="../docs/baselines/main-baseline.json"
     THRESHOLD=10.0
