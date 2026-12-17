@@ -36,7 +36,7 @@
         <jacoco.mergedReportFile>${project.build.directory}/jacoco/merged.exec</jacoco.mergedReportFile>
         <junit.utReportFolder>${project.testresult.directory}/test</junit.utReportFolder>
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
-        <dependency-check-maven.version>13.0.0</dependency-check-maven.version>
+        <dependency-check-maven.version>13.1.0</dependency-check-maven.version>
         <microservices-common.version>0.2.7</microservices-common.version>
 
     </properties>
