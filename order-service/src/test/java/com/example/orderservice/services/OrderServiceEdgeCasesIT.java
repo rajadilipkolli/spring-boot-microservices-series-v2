@@ -23,12 +23,20 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveBatchOrders_WithDuplicateProductCodes_ShouldSaveAllOrders() {
         // Arrange
         List<OrderItemRequest> items =
@@ -79,6 +87,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveBatchOrders_WithConcurrentRequests_ShouldHandleConcurrencyCorrectly()
             throws InterruptedException {
         // Arrange
@@ -146,6 +158,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     @Transactional
     void saveOrder_WithMaxQuantity_ShouldSucceed() {
         // Arrange
@@ -187,6 +203,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenOrderWithNonExistentProduct_shouldThrowProductNotFoundException() {
         // Arrange
         long initialCount = orderRepository.count();
@@ -213,6 +233,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenUpdateOrderWithNullEntity_shouldThrowNullPointerException() {
         long initialCount = orderRepository.count();
         // Arrange
@@ -234,6 +258,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveOrder_WithMultipleDistinctProducts_ShouldSucceed() {
         // Arrange
         List<OrderItemRequest> items =
@@ -298,6 +326,10 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void updateOrder_WithCompletelyNewItems_ShouldReplaceAllItems() {
         // Arrange - Create an initial order with specific items
         OrderRequest initialRequest =

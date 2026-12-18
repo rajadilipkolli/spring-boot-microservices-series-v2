@@ -19,6 +19,10 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 
 class DistributedTransactionFailureIT extends AbstractIntegrationTest {
 
@@ -34,6 +38,10 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenPaymentFailsButInventorySucceedsShouldRollbackBothServices() throws Exception {
         // Arrange
         OrderDto paymentOrderDto = TestData.getPaymentOrderDto("REJECT", testOrder);
@@ -69,6 +77,10 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenBothServicesTimeOutShouldMarkOrderAsFailed() {
 
         // Simulate timeout by not sending any confirmation messages
@@ -83,6 +95,10 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenPartialResponsesReceivedShouldHandleIncompleteState() throws Exception {
         // Arrange
         OrderDto paymentOrderDto = TestData.getPaymentOrderDto("ACCEPT", testOrder);
@@ -105,6 +121,10 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenInventoryPartiallyAvailableShouldRollbackEntireOrder() {
         // Arrange
         OrderDto paymentOrderDto = TestData.getPaymentOrderDto("ACCEPT", testOrder);
@@ -123,6 +143,10 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void whenKafkaMessagesOutOfOrderShouldHandleCorrectly() throws Exception {
         // Arrange
         OrderDto paymentOrderDto = TestData.getPaymentOrderDto("ACCEPT", testOrder);

@@ -51,6 +51,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.NestedTestConfiguration;
@@ -111,6 +114,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
     class Find extends AbstractIntegrationTest {
 
         @Test
+        @ExpectSelect(2)
         void shouldFetchAllOrders() throws Exception {
             mockMvc.perform(get("/api/orders"))
                     .andExpect(status().isOk())
@@ -134,6 +138,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
          * strings.
          */
         @Test
+        @ExpectSelect(1)
         void shouldFindOrderById() throws Exception {
             Order order = orderList.getFirst();
             Long orderId = order.getId();
@@ -173,6 +178,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        @ExpectSelect(1)
         void shouldReturn404WhenFetchingNonExistingOrder() throws Exception {
             Long orderId = 10_000L;
             mockMvc.perform(get("/api/orders/{id}", orderId))
@@ -197,6 +203,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
     class SaveOrder extends AbstractIntegrationTest {
 
         @Test
+        @ExpectSelect(5) // concurrent idempotency checks, order, order_items, jobrunr_jobs
         void concurrentCreationsWithSameKeyReturnOriginalResponse() throws Exception {
             String key = UUID.randomUUID().toString();
             OrderRequest request =
@@ -229,6 +236,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
             assertThat(orderRepository.count()).isEqualTo(before + 1);
 
             String location = original.getResponse().getHeader(HttpHeaders.LOCATION);
+            assertThat(location).isNotBlank();
             mockMvc.perform(delete(location)).andExpect(status().isAccepted());
             mockMvc.perform(
                             post("/api/orders")
@@ -244,6 +252,8 @@ class OrderControllerIT extends AbstractIntegrationTest {
          * Verifies that order creation returns the initial order details with a string customer ID.
          */
         @Test
+        @ExpectSelect(4) // jobrunr_jobs, order, order_items, jobrunr_backgroundjobservers
+        @ExpectUpdate(4) // jobrunr_jobs, jobrunr_backgroundjobservers
         void shouldCreateNewOrder() throws Exception {
             OrderRequest orderRequest =
                     new OrderRequest(
@@ -357,6 +367,8 @@ class OrderControllerIT extends AbstractIntegrationTest {
         }
 
         @Test
+        @ExpectSelect(0)
+        @ExpectInsert(0)
         void shouldCreateNewOrderFails() throws Exception {
             OrderRequest orderRequest =
                     new OrderRequest(
@@ -600,9 +612,45 @@ class OrderControllerIT extends AbstractIntegrationTest {
                                     "$.violations[0].message",
                                     is("Price should be greater than zero")));
         }
+
+        /** Verifies null prices and prices with more than two fractional digits are rejected. */
+        @Test
+        void shouldReturn400WhenOrderItemPriceIsInvalid() throws Exception {
+            OrderRequest invalidScaleRequest =
+                    new OrderRequest(
+                            1L,
+                            List.of(
+                                    new OrderItemRequest(
+                                            "Product1", 2, BigDecimal.valueOf(10.123))),
+                            new Address("Line1", "Line2", "City", "State", "12345", "Country"));
+
+            mockProductsExistsRequest(true, "PRODUCT1");
+            mockMvc.perform(
+                            post("/api/orders")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonMapper.writeValueAsString(invalidScaleRequest)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.violations[0].field", is("items[0].productPrice")));
+
+            OrderRequest nullPriceRequest =
+                    new OrderRequest(
+                            1L,
+                            List.of(new OrderItemRequest("Product1", 2, null)),
+                            new Address("Line1", "Line2", "City", "State", "12345", "Country"));
+
+            mockMvc.perform(
+                            post("/api/orders")
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(jsonMapper.writeValueAsString(nullPriceRequest)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.violations[0].field", is("items[0].productPrice")));
+        }
     }
 
     @Test
+    @ExpectSelect(6) // orders, order_items, jobrunr_jobs
+    @ExpectInsert(1) // inserts new order_items row
+    @ExpectUpdate(1)
     void shouldUpdateOrder() throws Exception {
         mockProductsExistsRequest(true, "PRODUCT1", "PRODUCT4");
         Order order = orderList.getFirst();
@@ -821,36 +869,5 @@ class OrderControllerIT extends AbstractIntegrationTest {
                                 .param("size", "10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isArray());
-    }
-
-    /** Verifies null prices and prices with more than two fractional digits are rejected. */
-    @Test
-    void shouldReturn400WhenOrderItemPriceIsInvalid() throws Exception {
-        OrderRequest invalidScaleRequest =
-                new OrderRequest(
-                        1L,
-                        List.of(new OrderItemRequest("Product1", 2, BigDecimal.valueOf(10.123))),
-                        new Address("Line1", "Line2", "City", "State", "12345", "Country"));
-
-        mockProductsExistsRequest(true, "PRODUCT1");
-        mockMvc.perform(
-                        post("/api/orders")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(jsonMapper.writeValueAsString(invalidScaleRequest)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.violations[0].field", is("items[0].productPrice")));
-
-        OrderRequest nullPriceRequest =
-                new OrderRequest(
-                        1L,
-                        List.of(new OrderItemRequest("Product1", 2, null)),
-                        new Address("Line1", "Line2", "City", "State", "12345", "Country"));
-
-        mockMvc.perform(
-                        post("/api/orders")
-                                .contentType(MediaType.APPLICATION_JSON)
-                                .content(jsonMapper.writeValueAsString(nullPriceRequest)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.violations[0].field", is("items[0].productPrice")));
     }
 }

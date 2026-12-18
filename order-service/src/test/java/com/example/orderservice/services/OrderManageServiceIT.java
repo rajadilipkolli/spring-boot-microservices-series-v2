@@ -17,6 +17,10 @@ import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.util.TestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 
 class OrderManageServiceIT extends AbstractIntegrationTest {
 
@@ -33,6 +37,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void confirm_BothPaymentAndStockAreAccepted_ShouldUpdateOrderStatusToConfirmed() {
         // Arrange
         OrderDto paymentOrderDto = getPaymentOrderDto("ACCEPT", testOrder);
@@ -61,6 +69,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void confirm_BothPaymentAndStockAreRejected_ShouldUpdateOrderStatusToRejected() {
         // Arrange
         OrderDto paymentOrderDto = getPaymentOrderDto("REJECT", testOrder);
@@ -89,6 +101,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void
             confirm_PaymentIsRejectedAndStockIsAccepted_ShouldUpdateOrderStatusToRollbackWithPaymentSource() {
         // Arrange
@@ -122,6 +138,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void
             confirm_PaymentIsAcceptedAndStockIsRejected_ShouldUpdateOrderStatusToRollbackWithInventorySource() {
         // Arrange
@@ -158,6 +178,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void verify_OrderDtoStructureIsPreservedAfterConfirmation() {
         // Arrange
         OrderDto paymentOrderDto = getPaymentOrderDto("ACCEPT", testOrder);
@@ -185,6 +209,10 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void lateRejectionDoesNotReplaceConfirmation() {
         var payment = getPaymentOrderDto("ACCEPT", testOrder);
         var stock = getStockOrderDto("ACCEPT", testOrder);

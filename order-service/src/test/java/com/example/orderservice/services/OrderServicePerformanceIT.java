@@ -22,6 +22,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 
 @Tag("performance")
 class OrderServicePerformanceIT extends AbstractIntegrationTest {
@@ -36,6 +40,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void bulkOrderCreation_ShouldMeetPerformanceTarget() {
         // Arrange
         List<OrderRequest> orders = generateLargeOrderBatch(BATCH_SIZE);
@@ -52,6 +60,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void orderRetrieval_ShouldMeetPerformanceTarget() {
         // Arrange
         mockProductsExistsRequest(true, "PERF-PROD");
@@ -68,6 +80,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void batchProcessing_ShouldScaleLinearly() {
         // Test different batch sizes to verify linear scaling
         int[] batchSizes = {100, 500, 1000};
@@ -90,6 +106,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void largeOrderWithManyProducts_ShouldProcessEfficiently() {
         // Arrange - Create an order with many different products
         int productCount = 50;
