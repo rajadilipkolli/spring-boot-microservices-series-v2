@@ -24,6 +24,7 @@ import com.example.paymentservice.services.listener.KafkaListenerConfig;
 import com.example.paymentservice.services.provider.InternalLedgerAdapter;
 import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
 import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
+import io.github.rajadilipkolli.common.test.ForegroundSqlTestConfiguration;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
             PaymentApplication.class,
             CommonPostgresqlContainersConfig.class,
             CommonKafkaContainersConfig.class,
-            PaymentSqlTestConfiguration.class
+            ForegroundSqlTestConfiguration.class
         })
 @AutoConfigureMockMvc
 public abstract class AbstractIntegrationTest {
