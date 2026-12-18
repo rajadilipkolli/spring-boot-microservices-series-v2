@@ -1,13 +1,11 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.model.response;
 
-import com.example.paymentservice.config.LenientInstantDeserializer;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import tools.jackson.databind.annotation.JsonDeserialize;
 
 @Schema(description = "Order details response")
 public record OrderResponse(
@@ -24,7 +22,6 @@ public record OrderResponse(
         @Schema(description = "Order source", example = "WEB") String source,
         @Schema(description = "Delivery address") Address deliveryAddress,
         @Schema(description = "Order creation timestamp", example = "2026-01-01T12:00:00Z")
-                @JsonDeserialize(using = LenientInstantDeserializer.class)
                 Instant createdDate,
         @Schema(description = "Total order price", example = "199.99") BigDecimal totalPrice,
         @Schema(description = "List of order items") List<OrderItemResponse> items) {

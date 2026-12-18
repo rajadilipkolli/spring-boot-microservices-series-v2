@@ -40,6 +40,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
@@ -66,6 +70,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void reservePersistsActiveTenantOnAllNewRecords() {
         TenantContext.runWithTenant(
                 "shop-a",
@@ -153,6 +161,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * reservation-sized balance change, and one outcome for each attemptId.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testSimultaneousNewSubmissionsFromTwoThreads() throws Exception {
         Long orderId = 1001L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -213,6 +225,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * second effect and ACCEPT for both attempts after release.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testInFlightRetryWithNewAttemptId() throws Exception {
         Long orderId = 1002L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -307,6 +323,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * affected by the stale completion, one effect, and one published outcome.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testExpiredLeaseAndReconciliationBeforeStaleOwnerCompletion() {
         Long orderId = 1003L;
         String opKey = "payment:" + orderId + ":RESERVE";
@@ -349,6 +369,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
 
     /** Scenario 4: Timeout to UNKNOWN and lookup-based recovery without a second effect. */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testTimeoutToUnknownAndLookupRecovery() {
         Long orderId = 1004L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -460,6 +484,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * funds.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void arrivalRollsBackWhenReplyInsertFails() {
         OrderDto order = order(1010L, "arrival-failure");
         doThrow(new IllegalStateException("reply insert failed"))
@@ -479,6 +507,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * flight with an awaiting reply.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void completionRollsBackWhenReplyPromotionFails() {
         OrderDto order = order(1011L, "completion-failure");
         doThrow(new IllegalStateException("reply promotion failed"))
@@ -506,6 +538,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * matching token.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void claimCannotReopenCompletedOrUnknownOperation() {
         paymentOperationEngine.processReserve(order(1012L, "terminal"));
         PaymentOperationsRecord operation =
@@ -536,6 +572,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * replay its result with one balance mutation.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void concurrentLedgerExecutionsWaitAndReplayCommittedResult() throws Exception {
         Long orderId = 1013L;
         PaymentOperationEngine.ArrivalResult arrival =
@@ -598,6 +638,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldRejectReservationWhenCustomerDeletedAfterValidation() {
         doAnswer(
                         invocation -> {
@@ -628,6 +672,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void softDeletedCustomerRejectsNewReservationButAllowsExistingSettlement() {
         // Soft delete the customer
         customerRepository.softDeleteById(customer.getId());
@@ -678,6 +726,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void collidingOrderIdAndEmailAcrossTenantsWorkIndependentlyAndEnforceRls() {
         Long sharedOrderId = 7777L;
         String sharedName = "Shared Customer";

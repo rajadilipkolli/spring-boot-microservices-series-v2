@@ -15,6 +15,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.postgresql.util.PSQLException;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 
@@ -29,6 +33,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * Verifies initial and incremented versions and rejection of an update using a stale version.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testOptimisticLocking() {
         CustomersRecord customer =
                 new CustomersRecord()
@@ -73,6 +81,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * CustomerExistsException wrapping the underlying constraint violation.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveCustomerDuplicateNameAndEmailThrowsDataIntegrityViolationException() {
         CustomersRecord customer1 =
                 new CustomersRecord()
@@ -126,6 +138,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * DataIntegrityViolationException wrapping a PSQLException with SQLSTATE 23502.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveCustomerNullNameThrowsDataIntegrityViolationException() {
         CustomersRecord customer =
                 new CustomersRecord()
@@ -157,6 +173,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * lowercasing.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveAllMultiRecordWithVariedIdsAndVersions() {
         long suppliedId = 999999999L;
         CustomersRecord customer1 =
@@ -283,6 +303,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * rolls back and no row from the call persists.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveAllFailureRollsBackEntireBatch() {
         CustomersRecord customer1 =
                 new CustomersRecord()
@@ -313,6 +337,10 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testSoftDeleteAndActiveQueries() {
         CustomersRecord customer =
                 new CustomersRecord()

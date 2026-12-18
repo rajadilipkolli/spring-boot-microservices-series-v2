@@ -4,9 +4,9 @@ The **Order Service** manages order lifecycles in the microservices architecture
 
 ## 🛠️ Technology Stack
 - **Java**: 25 (with Virtual Threads enabled)
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4
-- **Spring Modulith**: 2.1.2 (Kafka outbox event externalization)
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.0
+- **Spring Modulith**: 2.2.1 (Kafka outbox event externalization)
 - **Messaging & Streaming**: Apache Kafka 4.x / Kafka Streams (JoinWindows 30s + 30s grace, EXACTLY_ONCE_V2)
 - **Background Processing**: JobRunr 9.0.2
 - **Persistence**: PostgreSQL 18 managed with Liquibase, Hypersistence TSID
@@ -57,9 +57,9 @@ SPRING_PROFILES_ACTIVE=local
 ```
 
 * In case the local profile cannot connect to PostgreSQL:
-Modify the Environment Variable Value to bring up the application using an embedded H2 database:
+Ensure the local PostgreSQL instance is running (for example via Docker Compose) before starting the service with `SPRING_PROFILES_ACTIVE=local`.
 ```text
-SPRING_PROFILES_ACTIVE=h2
+docker compose up -d postgres
 ```
 
 ### Notes
