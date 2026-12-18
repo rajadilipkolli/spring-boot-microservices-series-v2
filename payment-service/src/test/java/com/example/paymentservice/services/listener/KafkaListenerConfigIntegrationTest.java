@@ -23,6 +23,7 @@ import org.quickperf.sql.annotation.ExpectUpdate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+// Kafka handlers and Awaitility polls run outside the test thread tracked by QuickPerf.
 class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
 
     private static final Logger log =
@@ -78,7 +79,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
 
     /** Verifies a new order event transfers its decimal total from available to reserved funds. */
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -106,7 +107,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -132,7 +133,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
      * Verifies an inventory rollback event releases reserved funds back to the available balance.
      */
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -178,7 +179,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
 
     /** Verifies a payment-originated rollback event leaves customer balances unchanged. */
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -205,7 +206,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -256,7 +257,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -332,7 +333,7 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(2)
+    @ExpectSelect(0)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
