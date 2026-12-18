@@ -33,9 +33,9 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * Verifies initial and incremented versions and rejection of an update using a stale version.
      */
     @Test
-    @ExpectSelect(2)
-    @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectSelect(4)
+    @ExpectInsert(1)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void testOptimisticLocking() {
         CustomersRecord customer =
@@ -82,7 +82,7 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      */
     @Test
     @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectInsert(2)
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveCustomerDuplicateNameAndEmailThrowsDataIntegrityViolationException() {
@@ -138,8 +138,8 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * DataIntegrityViolationException wrapping a PSQLException with SQLSTATE 23502.
      */
     @Test
-    @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectSelect(1)
+    @ExpectInsert(1)
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveCustomerNullNameThrowsDataIntegrityViolationException() {
@@ -173,8 +173,8 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * lowercasing.
      */
     @Test
-    @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectSelect(5)
+    @ExpectInsert(1) // QuickPerf counts one SQL statement for the JDBC batch.
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveAllMultiRecordWithVariedIdsAndVersions() {
@@ -303,8 +303,8 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
      * rolls back and no row from the call persists.
      */
     @Test
-    @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectSelect(1)
+    @ExpectInsert(1) // QuickPerf records the failed batch execution.
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveAllFailureRollsBackEntireBatch() {
@@ -337,9 +337,9 @@ class CustomerRepositoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(2)
-    @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectSelect(10)
+    @ExpectInsert(1)
+    @ExpectUpdate(2)
     @ExpectDelete(0)
     void testSoftDeleteAndActiveQueries() {
         CustomersRecord customer =
