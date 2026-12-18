@@ -40,7 +40,7 @@
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
         <shedlock.version>7.12.0</shedlock.version>
-        <microservices-common.version>0.2.8</microservices-common.version>
+        <microservices-common.version>0.2.10</microservices-common.version>
     </properties>
 
     <dependencies>
@@ -204,6 +204,27 @@
             <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- QuickPerf dependencies -->
+        <dependency>
+            <groupId>io.github.rajadilipkolli</groupId>
+            <artifactId>microservices-common</artifactId>
+            <version>${microservices-common.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-sql-annotations</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Keep QuickPerf's older Commons IO from overriding the version needed by Testcontainers' Commons Compress. -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>2.22.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
@@ -212,6 +233,13 @@
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
                 <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.quickperf</groupId>
+                <artifactId>quick-perf-bom</artifactId>
+                <version>1.2.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

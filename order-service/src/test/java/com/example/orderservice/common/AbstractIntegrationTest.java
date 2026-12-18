@@ -20,6 +20,9 @@ import com.example.orderservice.services.OrderManageService;
 import com.example.orderservice.services.OrderService;
 import com.example.orderservice.utils.AppConstants;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
+import io.github.rajadilipkolli.common.test.ForegroundSqlTestConfiguration;
 import io.micrometer.observation.tck.TestObservationRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
@@ -41,13 +44,11 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles({AppConstants.PROFILE_TEST})
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties =
-                "spring.autoconfigure.exclude=org.quickperf.spring.boot.sql.QuickPerfSqlAutoConfiguration",
         classes = {
             OrderServiceApplication.class,
-            ContainersConfig.class,
+            CommonKafkaContainersConfig.class,
+            CommonPostgresqlContainersConfig.class,
             ForegroundSqlTestConfiguration.class,
-            OrderServicePostGreSQLContainer.class,
             TestKafkaListenerConfig.class
         })
 @AutoConfigureMockMvc

@@ -6,16 +6,16 @@
 
 package com.example.orderservice;
 
-import com.example.orderservice.common.ContainersConfig;
-import com.example.orderservice.common.OrderServicePostGreSQLContainer;
 import com.example.orderservice.utils.AppConstants;
+import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import org.springframework.boot.SpringApplication;
 
 public class TestOrderServiceApplication {
 
-    public static void main(String[] args) {
+    static void main(String[] args) {
         SpringApplication.from(OrderServiceApplication::main)
-                .with(ContainersConfig.class, OrderServicePostGreSQLContainer.class)
+                .with(CommonKafkaContainersConfig.class, CommonPostgresqlContainersConfig.class)
                 .withAdditionalProfiles(AppConstants.PROFILE_LOCAL)
                 .run(args);
     }
