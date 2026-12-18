@@ -7,6 +7,7 @@
 package io.github.rajadilipkolli.common.test;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import net.ttddyy.dsproxy.ExecutionInfo;
 import net.ttddyy.dsproxy.QueryInfo;
@@ -22,6 +23,10 @@ import org.springframework.core.PriorityOrdered;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class ForegroundSqlTestConfiguration {
+
+    private static final Pattern SESSION_SQL =
+            Pattern.compile(
+                    "SET LOCAL (?:app\\.current_tenant = '[^']+'|(?:statement|lock)_timeout = [0-9]+|ROLE app_runtime)");
 
     @Bean
     static BeanPostProcessor foregroundQuickPerfDataSource() {
@@ -57,9 +62,21 @@ public class ForegroundSqlTestConfiguration {
                                 @Override
                                 public void afterQuery(
                                         ExecutionInfo execution, List<QueryInfo> queries) {
-                                    if (TestThreads.isCurrentThreadMarked()) {
+                                    if (!TestThreads.isCurrentThreadMarked()) {
+                                        return;
+                                    }
+                                    // Session setup still executes; omit it from application SQL
+                                    // budgets.
+                                    var recorded =
+                                            queries.stream()
+                                                    .filter(query ->
+                                                            !SESSION_SQL
+                                                                    .matcher(query.getQuery())
+                                                                    .matches())
+                                                    .toList();
+                                    if (!recorded.isEmpty()) {
                                         recorders.forEach(recorder ->
-                                                recorder.afterQuery(execution, queries));
+                                                recorder.afterQuery(execution, recorded));
                                     }
                                 }
                             }));

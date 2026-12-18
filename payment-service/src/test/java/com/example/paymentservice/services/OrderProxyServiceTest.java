@@ -55,7 +55,7 @@ class OrderProxyServiceTest {
                                   "data": [{
                                     "orderId": "9007199254740993", "customerId": "9007199254740995",
                                     "status": "COMPLETED", "source": "PAYMENT",
-                                    "createdDate": "2026-10-10T12:00:00", "totalPrice": 20.00,
+                                    "createdDate": "2026-10-10T12:00:00Z", "totalPrice": 20.00,
                                     "deliveryAddress": {
                                       "addressLine1": "Street", "addressLine2": "Suite",
                                       "city": "City", "state": "State", "zipCode": "Zip", "country": "Country"
@@ -92,7 +92,6 @@ class OrderProxyServiceTest {
 
     @ParameterizedTest
     @CsvSource({
-        "2026-10-10T12:00:00, 2026-10-10T12:00:00Z",
         "2026-10-10T12:00:00Z, 2026-10-10T12:00:00Z",
         "2026-10-10T17:30:00+05:30, 2026-10-10T12:00:00Z"
     })

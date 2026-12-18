@@ -16,6 +16,10 @@ import net.datafaker.Faker;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -74,6 +78,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
 
     /** Verifies a new order event transfers its decimal total from available to reserved funds. */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventReserveOrder() {
         OrderDto orderDto = getOrderDto("NEW");
 
@@ -98,6 +106,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventReserveOrderDlt() {
         OrderDto orderDto = getOrderDto("NEW");
         // Use a non-existent customerId by adding a large offset
@@ -120,6 +132,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
      * Verifies an inventory rollback event releases reserved funds back to the available balance.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventConfirmOrder() {
 
         OrderDto orderDto = getOrderDto("ROLLBACK");
@@ -162,6 +178,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
 
     /** Verifies a payment-originated rollback event leaves customer balances unchanged. */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventConfirmOrderNoRollBack() {
 
         OrderDto orderDto = getOrderDto("ROLLBACK");
@@ -185,6 +205,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventDuplicateNewOrder_ModifiesBalanceOnceAndWritesOneLedgerAndOneOutboxEntry() {
         OrderDto orderDto = getOrderDto("NEW");
         BigDecimal amountReserved = customer.getAmountReserved();
@@ -232,6 +256,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventDuplicateConfirmedOrder_SettlesOnlyOnce() {
         OrderDto orderDto = getOrderDto("CONFIRMED");
 
@@ -304,6 +332,10 @@ class KafkaListenerConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void onEventDuplicateRollbackOrder_SettlesOnlyOnce() {
         OrderDto orderDto = getOrderDto("ROLLBACK");
 

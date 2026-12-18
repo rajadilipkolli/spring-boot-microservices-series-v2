@@ -1,12 +1,10 @@
 package com.example.retailstore.webapp.clients.order;
 
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
-import com.example.retailstore.webapp.config.LenientInstantDeserializer;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
-import tools.jackson.databind.annotation.JsonDeserialize;
 
 public class OrderResponse {
     @JsonFormat(shape = JsonFormat.Shape.STRING)
@@ -19,7 +17,6 @@ public class OrderResponse {
     private String source;
     private Address deliveryAddress;
 
-    @JsonDeserialize(using = LenientInstantDeserializer.class)
     private Instant createdDate;
 
     @JsonFormat(shape = JsonFormat.Shape.NUMBER_FLOAT, pattern = "0.00")

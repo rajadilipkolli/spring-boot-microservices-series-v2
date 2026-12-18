@@ -16,6 +16,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.postgresql.util.PSQLException;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.dao.DataIntegrityViolationException;
 
 class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
@@ -32,6 +36,10 @@ class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
      * CustomerExistsException.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveCustomerConcurrentDuplicateThrowsCustomerExistsException() {
         CustomersRecord seedCustomer = buildFreshCustomerRecord();
         customerRepository.saveCustomer(seedCustomer);
@@ -77,6 +85,10 @@ class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
      * wrapping a PSQLException with SQLSTATE 23502.
      */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void saveCustomerNullConstraintThrowsDataIntegrityViolationException() {
         // CustomerRequest validation checks @NotBlank on name, phone, etc.
         // We test database constraint propagation using CustomerService.

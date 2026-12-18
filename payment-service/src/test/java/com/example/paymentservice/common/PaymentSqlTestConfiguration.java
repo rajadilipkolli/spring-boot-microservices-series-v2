@@ -23,6 +23,7 @@ class PaymentSqlTestConfiguration {
             Pattern.compile(
                     "SET LOCAL (?:app\\.current_tenant = '[^']+'|(?:statement|lock)_timeout = [0-9]+|ROLE app_runtime)");
 
+    // The published common test JAR records session setup alongside application statements.
     @Bean
     InitializingBean excludePaymentSessionSql(DataSource dataSource) throws SQLException {
         var chain = dataSource.unwrap(ProxyDataSource.class).getProxyConfig().getQueryListener();

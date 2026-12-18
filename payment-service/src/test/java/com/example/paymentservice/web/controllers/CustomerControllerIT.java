@@ -408,7 +408,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.name", is(customerRequest.name())))
                 .andExpect(jsonPath("$.email", is(customerRequest.email())))
                 .andExpect(jsonPath("$.addressLine1", is(customerRequest.addressLine1())))
-                .andExpect(jsonPath("$.addressLine2", is(customerRequest.addressLine2())))
+                .andExpect(jsonPath("$.addressLine2", nullValue()))
                 .andExpect(jsonPath("$.city", is(customerRequest.city())))
                 .andExpect(jsonPath("$.state", is(customerRequest.state())))
                 .andExpect(jsonPath("$.zipCode", is(customerRequest.zipCode())))

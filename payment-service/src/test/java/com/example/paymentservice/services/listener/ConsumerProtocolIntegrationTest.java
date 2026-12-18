@@ -16,10 +16,18 @@ import org.apache.kafka.clients.admin.GroupListing;
 import org.apache.kafka.common.GroupState;
 import org.apache.kafka.common.GroupType;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 
 class ConsumerProtocolIntegrationTest extends AbstractIntegrationTest {
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void verifiesConsumerProtocolGroupType() {
         String bootstrapServers = String.join(",", kafkaConnectionDetails.getBootstrapServers());
         try (Admin admin =

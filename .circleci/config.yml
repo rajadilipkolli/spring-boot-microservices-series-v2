@@ -13,6 +13,14 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Skip build if last commit is by github-actions[bot]
+          command: |
+            AUTHOR=$(git log -1 --pretty=format:'%an')
+            if [ "$AUTHOR" = "github-actions[bot]" ]; then
+              echo "Last commit is by github-actions[bot], halting job."
+              circleci-agent step halt
+            fi
+      - run:
           name: Install JDK 25
           command: |
             sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven

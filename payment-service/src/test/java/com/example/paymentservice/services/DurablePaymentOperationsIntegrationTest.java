@@ -40,8 +40,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+// Keep the scheduled publisher from racing the explicit publication in the concurrent test.
+@TestPropertySource(properties = "application.outbox.enabled=false")
 class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
 
     private CustomersRecord customer;
@@ -66,6 +73,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(11)
+    @ExpectInsert(4)
+    @ExpectUpdate(3)
+    @ExpectDelete(0)
     void reservePersistsActiveTenantOnAllNewRecords() {
         TenantContext.runWithTenant(
                 "shop-a",
@@ -153,6 +164,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * reservation-sized balance change, and one outcome for each attemptId.
      */
     @Test
+    @ExpectSelect(7)
+    @ExpectInsert(0)
+    @ExpectUpdate(2)
+    @ExpectDelete(0)
     void testSimultaneousNewSubmissionsFromTwoThreads() throws Exception {
         Long orderId = 1001L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -213,6 +228,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * second effect and ACCEPT for both attempts after release.
      */
     @Test
+    @ExpectSelect(9)
+    @ExpectInsert(2)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void testInFlightRetryWithNewAttemptId() throws Exception {
         Long orderId = 1002L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -307,6 +326,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * affected by the stale completion, one effect, and one published outcome.
      */
     @Test
+    @ExpectSelect(5)
+    @ExpectInsert(1)
+    @ExpectUpdate(2)
+    @ExpectDelete(0)
     void testExpiredLeaseAndReconciliationBeforeStaleOwnerCompletion() {
         Long orderId = 1003L;
         String opKey = "payment:" + orderId + ":RESERVE";
@@ -349,6 +372,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
 
     /** Scenario 4: Timeout to UNKNOWN and lookup-based recovery without a second effect. */
     @Test
+    @ExpectSelect(20)
+    @ExpectInsert(4)
+    @ExpectUpdate(7)
+    @ExpectDelete(0)
     void testTimeoutToUnknownAndLookupRecovery() {
         Long orderId = 1004L;
         OrderDto.OrderItemDto item = new OrderDto.OrderItemDto(1L, "p1", 1, BigDecimal.TEN);
@@ -460,6 +487,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * funds.
      */
     @Test
+    @ExpectSelect(6)
+    @ExpectInsert(1)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void arrivalRollsBackWhenReplyInsertFails() {
         OrderDto order = order(1010L, "arrival-failure");
         doThrow(new IllegalStateException("reply insert failed"))
@@ -479,6 +510,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * flight with an awaiting reply.
      */
     @Test
+    @ExpectSelect(9)
+    @ExpectInsert(2)
+    @ExpectUpdate(2)
+    @ExpectDelete(0)
     void completionRollsBackWhenReplyPromotionFails() {
         OrderDto order = order(1011L, "completion-failure");
         doThrow(new IllegalStateException("reply promotion failed"))
@@ -506,6 +541,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * matching token.
      */
     @Test
+    @ExpectSelect(10)
+    @ExpectInsert(3)
+    @ExpectUpdate(6)
+    @ExpectDelete(0)
     void claimCannotReopenCompletedOrUnknownOperation() {
         paymentOperationEngine.processReserve(order(1012L, "terminal"));
         PaymentOperationsRecord operation =
@@ -536,6 +575,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
      * replay its result with one balance mutation.
      */
     @Test
+    @ExpectSelect(5)
+    @ExpectInsert(2)
+    @ExpectUpdate(1)
+    @ExpectDelete(0)
     void concurrentLedgerExecutionsWaitAndReplayCommittedResult() throws Exception {
         Long orderId = 1013L;
         PaymentOperationEngine.ArrivalResult arrival =
@@ -598,6 +641,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(11)
+    @ExpectInsert(3)
+    @ExpectUpdate(3)
+    @ExpectDelete(0)
     void shouldRejectReservationWhenCustomerDeletedAfterValidation() {
         doAnswer(
                         invocation -> {
@@ -628,6 +675,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(21)
+    @ExpectInsert(7)
+    @ExpectUpdate(7)
+    @ExpectDelete(1)
     void softDeletedCustomerRejectsNewReservationButAllowsExistingSettlement() {
         // Soft delete the customer
         customerRepository.softDeleteById(customer.getId());
@@ -678,6 +729,10 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(19)
+    @ExpectInsert(8)
+    @ExpectUpdate(8)
+    @ExpectDelete(0)
     void collidingOrderIdAndEmailAcrossTenantsWorkIndependentlyAndEnforceRls() {
         Long sharedOrderId = 7777L;
         String sharedName = "Shared Customer";
@@ -805,7 +860,6 @@ class DurablePaymentOperationsIntegrationTest extends AbstractIntegrationTest {
                         .findByAggregateIdAndEventType(
                                 String.valueOf(orderId), "RESERVE_REPLY:" + attemptId)
                         .orElseThrow();
-        // The scheduled publisher can claim the reply before this read.
         assertThat(reply.getStatus()).isIn("PENDING", "PROCESSING", "PUBLISHED");
         OrderDto payload = jsonMapper.readValue(reply.getPayload(), OrderDto.class);
         assertThat(payload.attemptId()).isEqualTo(attemptId);
