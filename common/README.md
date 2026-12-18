@@ -8,6 +8,36 @@ The default key format and Redis key layout have changed. Before upgrading, quie
 
 In-memory cleanup runs every minute by default. Set `app.idempotency.cleanup-interval` to a positive duration to change it.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:93f6b44658c22ed4f33503792381c601782a47c053493c1593e40dd73d34a81c -->
+
+# Using the QuickPerf policy from the test JAR
+
+Add `io.github.rajadilipkolli:microservices-common` as a test scoped dependency with
+`<type>test-jar</type>` and the version you use for the common library. Declare your
+QuickPerf dependencies in the consumer as well: the test JAR does not bring along
+the common module's test dependencies.
+
+Copy [SharedQuickPerfConfiguration](src/it/quickperf-consumer/src/test/java/org/quickperf/SharedQuickPerfConfiguration.java)
+into your project's `src/test/java/org/quickperf/` directory. It delegates to
+`QuickPerfConfiguration` from the JAR. QuickPerf 1.2.0 only scans directories for
+`org.quickperf` configuration classes and checks for a directly declared
+`SpecifiableGlobalAnnotations` interface. If you already have a local implementation,
+use it as the bridge so QuickPerf finds a single provider. Rename it first if it
+is also named `org.quickperf.QuickPerfConfiguration`, since that name would hide
+the class in the JAR. JUnit extension autodetection is a separate setting.
+
+To verify discovery with a standalone consumer of the packaged test JAR, run from
+the repository root:
+
+```bash
+./mvnw -f common/pom.xml -DskipTests install
+./mvnw -f common/src/it/quickperf-consumer/pom.xml clean test
+```
+
+<!-- /coderabbit-ai-generated:v1 -->
+
 # Running Native Tests
 
 To compile and verify GraalVM native image compatibility:

@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.example.paymentservice</groupId>
@@ -293,6 +293,11 @@
                         <groupId>org.jooq</groupId>
                         <artifactId>jooq-codegen</artifactId>
                         <version>${jooq.version}</version>
+                    </dependency>
+                    <dependency>
+                        <groupId>org.liquibase</groupId>
+                        <artifactId>liquibase-core</artifactId>
+                        <version>${liquibase.version}</version>
                     </dependency>
                 </dependencies>
                 <goals>
