@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.AllowInlinedParameters;
 import org.quickperf.sql.annotation.ExpectDelete;
 import org.quickperf.sql.annotation.ExpectInsert;
 import org.quickperf.sql.annotation.ExpectSelect;
@@ -121,10 +122,11 @@ class DistributedTransactionFailureIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
+    @AllowInlinedParameters(comment = "The conditional status update includes the fixed NEW status")
     void whenInventoryPartiallyAvailableShouldRollbackEntireOrder() {
         // Arrange
         OrderDto paymentOrderDto = TestData.getPaymentOrderDto("ACCEPT", testOrder);

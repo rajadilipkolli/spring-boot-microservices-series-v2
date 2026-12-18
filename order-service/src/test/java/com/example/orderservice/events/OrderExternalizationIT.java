@@ -31,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.quickperf.sql.annotation.ExpectDelete;
 import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
 import org.quickperf.sql.annotation.ExpectSelect;
 import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.http.MediaType;
@@ -47,10 +48,11 @@ class OrderExternalizationIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(9) // order, order_items, jobrunr_jobs polling
-    @ExpectInsert(3) // order, order_items, jobrunr_jobs
-    @ExpectUpdate(3) // jobrunr_jobs, jobrunr_backgroundjobservers
-    @ExpectDelete(2) // jobrunr_jobs cleanup
+    @ExpectSelect(0)
+    @ExpectInsert(3)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void shouldExternalizeOrderCreatedEventToKafka() throws Exception {
         OrderRequest orderRequest =
                 new OrderRequest(
@@ -104,10 +106,11 @@ class OrderExternalizationIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(11) // order, order_items, jobrunr_jobs polling
-    @ExpectInsert(3) // order, order_items, jobrunr_jobs
-    @ExpectUpdate(4) // jobrunr_jobs, jobrunr_backgroundjobservers
-    @ExpectDelete(1)
+    @ExpectSelect(1)
+    @ExpectInsert(3)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void shouldPropagateRetailTenantThroughOutboxAndKafkaStreamsSagaJoin() throws Exception {
         OrderRequest orderRequest =
                 new OrderRequest(

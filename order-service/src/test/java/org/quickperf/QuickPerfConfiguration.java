@@ -7,7 +7,6 @@
 package org.quickperf;
 
 import static org.quickperf.sql.annotation.SqlAnnotationBuilder.disableLikeWithLeadingWildcard;
-import static org.quickperf.sql.annotation.SqlAnnotationBuilder.expectJdbcBatching;
 import static org.quickperf.sql.annotation.SqlAnnotationBuilder.expectMaxQueryExecutionTime;
 import static org.quickperf.sql.annotation.SqlAnnotationBuilder.expectNoConnectionLeak;
 import static org.quickperf.sql.annotation.SqlAnnotationBuilder.expectNoDuplicateSelects;
@@ -24,14 +23,14 @@ import org.quickperf.config.SpecifiableGlobalAnnotations;
 public class QuickPerfConfiguration implements SpecifiableGlobalAnnotations {
 
     public Collection<Annotation> specifyAnnotationsAppliedOnEachTest() {
+        // Require batching at the tests that exercise batched writes; single conditional
+        // updates and idempotency claims execute immediately so they can report row counts.
 
         return Arrays.asList(
                 // Can reveal some N+1 selects
                 // https://blog.jooq.org/2017/12/18/the-cost-of-jdbc-server-roundtrips/
-                expectNoNPlusOneSelects(), // Sometimes, JDBC batching can be disabled:
-                // https://abramsm.wordpress.com/2008/04/23/hibernate-batch-processing-why-you-may-not-be-using-it-even-if-you-think-you-are/
-                // https://stackoverflow.com/questions/27697810/hibernate-disabled-insert-batching-when-using-an-identity-identifier
-                expectJdbcBatching(), // https://use-the-index-luke.com/sql/where-clause/searching-for-ranges/like-performance-tuning
+                expectNoNPlusOneSelects(),
+                // https://use-the-index-luke.com/sql/where-clause/searching-for-ranges/like-performance-tuning
                 disableLikeWithLeadingWildcard(),
                 expectNoDuplicateSelects()
 
