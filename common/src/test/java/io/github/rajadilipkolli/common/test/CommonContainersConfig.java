@@ -1,8 +1,8 @@
 /***
-<p>
-    Licensed under MIT License Copyright (c) 2023-2026 Raja Kolli.
-</p>
-***/
+ * <p>
+ * Licensed under MIT License Copyright (c) 2023-2026 Raja Kolli.
+ * </p>
+ ***/
 
 package io.github.rajadilipkolli.common.test;
 
