@@ -39,8 +39,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.web.client.HttpServerErrorException;
 
+// Prevent the outbox scheduler from firing during SQL budget checks.
+@TestPropertySource(properties = "application.outbox.enabled=false")
 class CustomerControllerIT extends AbstractIntegrationTest {
 
     private List<CustomersRecord> customerList = null;
