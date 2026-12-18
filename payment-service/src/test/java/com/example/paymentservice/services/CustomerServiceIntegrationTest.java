@@ -37,7 +37,7 @@ class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
      */
     @Test
     @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectInsert(2) // Seed insert and rejected duplicate insert.
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveCustomerConcurrentDuplicateThrowsCustomerExistsException() {
@@ -86,7 +86,7 @@ class CustomerServiceIntegrationTest extends AbstractIntegrationTest {
      */
     @Test
     @ExpectSelect(2)
-    @ExpectInsert(0)
+    @ExpectInsert(1) // Insert rejected by the database constraint.
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void saveCustomerNullConstraintThrowsDataIntegrityViolationException() {

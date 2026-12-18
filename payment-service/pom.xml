@@ -205,7 +205,7 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- QuickPerf dependencies -->
+        <!-- Use the shared ForegroundSqlTestConfiguration instead of the starter's unfiltered SQL recorder. -->
         <dependency>
             <groupId>io.github.rajadilipkolli</groupId>
             <artifactId>microservices-common</artifactId>
@@ -224,11 +224,6 @@
             <artifactId>quick-perf-junit6</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-			<groupId>org.quickperf</groupId>
-			<artifactId>quick-perf-sql-spring-boot-starter</artifactId>
-			<scope>test</scope>
-		</dependency>
         <!-- Keep QuickPerf's older Commons IO from overriding the version needed by Testcontainers' Commons Compress. -->
         <dependency>
             <groupId>commons-io</groupId>
