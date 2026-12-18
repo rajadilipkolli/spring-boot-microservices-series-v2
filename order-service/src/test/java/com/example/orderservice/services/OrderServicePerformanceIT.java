@@ -41,7 +41,7 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
 
     @Test
     @ExpectSelect(0)
-    @ExpectInsert(0)
+    @ExpectInsert(1080) // 1,000 outbox jobs plus 40 batches each for orders and items
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void bulkOrderCreation_ShouldMeetPerformanceTarget() {
@@ -61,7 +61,7 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
 
     @Test
     @ExpectSelect(0)
-    @ExpectInsert(0)
+    @ExpectInsert(10800) // Fixture: 10,000 outbox jobs plus 400 batches each for orders and items
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void orderRetrieval_ShouldMeetPerformanceTarget() {
@@ -81,7 +81,7 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
 
     @Test
     @ExpectSelect(0)
-    @ExpectInsert(0)
+    @ExpectInsert(1728) // 108 + 540 + 1,080 across the three batch sizes
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void batchProcessing_ShouldScaleLinearly() {
@@ -107,7 +107,7 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
 
     @Test
     @ExpectSelect(0)
-    @ExpectInsert(0)
+    @ExpectInsert(4) // One order batch, two item batches, and one outbox job
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void largeOrderWithManyProducts_ShouldProcessEfficiently() {
