@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 // ApplicationContextRunner requires runtime configuration metadata and a filtered class loader.
 @DisabledInNativeImage
@@ -141,11 +142,18 @@ class IdempotencyAutoConfigurationTest {
 
     @Test
     void periodicallyEvictsUnreadKeys() {
-        runner.withPropertyValues("app.idempotency.cleanup-interval=10ms")
-                .run(context -> {
-                    var store = context.getBean(InMemoryIdempotencyStore.class);
-                    store.acquireLock("unused", Duration.ofMillis(10));
-                    Awaitility.await().until(() -> store.size() == 0);
-                });
+        try (var postgres = new PostgreSQLContainer("postgres:19-alpine")) {
+            postgres.start();
+            runner.withPropertyValues(
+                            "app.idempotency.cleanup-interval=10ms",
+                            "spring.datasource.url=" + postgres.getJdbcUrl(),
+                            "spring.datasource.username=" + postgres.getUsername(),
+                            "spring.datasource.password=" + postgres.getPassword())
+                    .run(context -> {
+                        var store = context.getBean(InMemoryIdempotencyStore.class);
+                        store.acquireLock("unused", Duration.ofMillis(10));
+                        Awaitility.await().until(() -> store.size() == 0);
+                    });
+        }
     }
 }
