@@ -18,7 +18,6 @@ import com.example.orderservice.entities.Order;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.model.Address;
 import com.example.orderservice.util.TestData;
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -29,6 +28,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.quickperf.sql.annotation.AllowDuplicateSelects;
+import org.quickperf.sql.annotation.AllowInlinedParameters;
+import org.quickperf.sql.annotation.AllowNPlusOneSelects;
+import org.quickperf.sql.annotation.AllowStatements;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
+import org.quickperf.sql.annotation.ExpectMaxSelect;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
@@ -49,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({OrderServicePostGreSQLContainer.class, AuditConfiguration.class})
 @ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=validate"})
+@ExpectJdbcBatching
 class OrderRepositoryTest {
 
     @Autowired private OrderRepository orderRepository;
@@ -117,6 +123,8 @@ class OrderRepositoryTest {
     }
 
     @Test
+    @AllowNPlusOneSelects(comment = "Three independent customer lookups")
+    @ExpectMaxSelect(4) // Three customer lookups and one total count
     void findOrdersByCustomerId() {
         // Arrange - Create multiple orders with specific customer IDs
         Long customerId1 = 1001L;
@@ -170,6 +178,8 @@ class OrderRepositoryTest {
          * term.
          */
         @Test
+        @AllowNPlusOneSelects(comment = "Independent searches for three keywords")
+        @ExpectMaxSelect(3)
         void searchOrdersByKeyword() {
             Order order1 = TestData.getOrder();
             order1.setSource("WEB");
@@ -216,6 +226,9 @@ class OrderRepositoryTest {
          * sorting.
          */
         @Test
+        @AllowNPlusOneSelects(comment = "Reads three pages in each sort direction")
+        @AllowDuplicateSelects(comment = "Each full page also runs the same count query")
+        @ExpectMaxSelect(13) // Six page reads, six counts, and one unpaged search
         void keywordPagesUseIdOrderAndRespectDescendingSort() {
             List<Long> ids =
                     orderRepository
@@ -271,6 +284,9 @@ class OrderRepositoryTest {
 
         @ParameterizedTest
         @CsvSource({"0.3, 0.8, 3", "0.3, 1.0, 3", "0.9, 0.3, 3", "0.9, 0.8, 2"})
+        @AllowNPlusOneSelects(comment = "Reads three page offsets per threshold pair")
+        @AllowDuplicateSelects(comment = "Page totals may require repeating the count query")
+        @ExpectMaxSelect(7) // Threshold setup, three page reads, and up to three counts
         void similarityMatchesEitherConditionInContentAndCount(
                 double operatorThreshold, double threshold, int expectedCount) {
             // Keep the operator cutoff deterministic and scoped to this test's transaction.
@@ -311,6 +327,8 @@ class OrderRepositoryTest {
 
         /** Verifies trigram source matching and an empty result for an unrelated term. */
         @Test
+        @AllowNPlusOneSelects(comment = "Independent searches for a match and a miss")
+        @ExpectMaxSelect(2)
         void searchOrdersBySimilarity() {
             Order order1 = TestData.getOrder();
             order1.setSource("SomeWebSource");
@@ -337,59 +355,22 @@ class OrderRepositoryTest {
             Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
             Instant cutoff = now.minus(5, ChronoUnit.MINUTES);
 
-            // Row 1: NEW, lastModifiedDate 10 minutes ago (with explicit SQL offset +00) -> should
-            // be included
-            jdbcTemplate.update(
+            jdbcTemplate.batchUpdate(
                     """
                     INSERT INTO orders (id, customer_id, status, source, delivery_address_line1, delivery_address_city,
                                         delivery_address_state, delivery_address_zip_code, delivery_address_country,
                                         created_by, created_date, last_modified_date)
-                    VALUES (1001, 1, 'NEW', 'WEB', 'Line1', 'City', 'State', '12345', 'USA',
-                            'system', '2026-01-01 10:00:00+00', '2026-01-01 10:00:00+00')
-                    """);
-
-            // Row 2: NEW, lastModifiedDate 10 minutes ago (with explicit SQL offset +05:30) ->
-            // should be included
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO orders (id, customer_id, status, source, delivery_address_line1, delivery_address_city,
-                                        delivery_address_state, delivery_address_zip_code, delivery_address_country,
-                                        created_by, created_date, last_modified_date)
-                    VALUES (1002, 1, 'NEW', 'WEB', 'Line1', 'City', 'State', '12345', 'USA',
-                            'system', '2026-01-01 10:00:00+00', '2026-01-01 15:30:00+05:30')
-                    """);
-
-            // Row 3: CONFIRMED (non-NEW), lastModifiedDate 10 minutes ago -> excluded by status
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO orders (id, customer_id, status, source, delivery_address_line1, delivery_address_city,
-                                        delivery_address_state, delivery_address_zip_code, delivery_address_country,
-                                        created_by, created_date, last_modified_date)
-                    VALUES (1003, 1, 'CONFIRMED', 'WEB', 'Line1', 'City', 'State', '12345', 'USA',
-                            'system', '2026-01-01 10:00:00+00', '2026-01-01 10:00:00+00')
-                    """);
-
-            // Row 4: NEW, lastModifiedDate NULL -> excluded by null comparison
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO orders (id, customer_id, status, source, delivery_address_line1, delivery_address_city,
-                                        delivery_address_state, delivery_address_zip_code, delivery_address_country,
-                                        created_by, created_date, last_modified_date)
-                    VALUES (1004, 1, 'NEW', 'WEB', 'Line1', 'City', 'State', '12345', 'USA',
-                            'system', '2026-01-01 10:00:00+00', NULL)
-                    """);
-
-            // Row 5: NEW, lastModifiedDate 1 minute ago (strictly after cutoff) -> excluded by
-            // boundary
-            jdbcTemplate.update(
-                    """
-                    INSERT INTO orders (id, customer_id, status, source, delivery_address_line1, delivery_address_city,
-                                        delivery_address_state, delivery_address_zip_code, delivery_address_country,
-                                        created_by, created_date, last_modified_date)
-                    VALUES (1005, 1, 'NEW', 'WEB', 'Line1', 'City', 'State', '12345', 'USA',
-                            'system', '2026-01-01 10:00:00+00', ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS timestamptz), CAST(? AS timestamptz))
                     """,
-                    Timestamp.from(now.minus(1, ChronoUnit.MINUTES)));
+                    List.of(
+                            // Same instant expressed with two SQL offsets; both rows qualify.
+                            retryFixture(1001, "NEW", "2026-01-01 10:00:00+00"),
+                            retryFixture(1002, "NEW", "2026-01-01 15:30:00+05:30"),
+                            // Wrong status, null timestamp, and a timestamp after the cutoff.
+                            retryFixture(1003, "CONFIRMED", "2026-01-01 10:00:00+00"),
+                            retryFixture(1004, "NEW", null),
+                            retryFixture(
+                                    1005, "NEW", now.minus(1, ChronoUnit.MINUTES).toString())));
 
             // Also test JPA audited row persistence and epoch comparison
             Order auditedOrder = TestData.getOrder();
@@ -413,7 +394,32 @@ class OrderRepositoryTest {
             assertThat(result).extracting(Order::getId).containsExactly(1001L, 1002L);
         }
 
+        private Object[] retryFixture(long id, String status, String lastModifiedDate) {
+            return new Object[] {
+                id,
+                1L,
+                status,
+                "WEB",
+                "Line1",
+                "City",
+                "State",
+                "12345",
+                "USA",
+                "system",
+                "2026-01-01 10:00:00+00",
+                lastModifiedDate
+            };
+        }
+
         @Test
+        @AllowNPlusOneSelects(comment = "Runs the same search under two tenant contexts")
+        @AllowDuplicateSelects(
+                comment = "Probes the same row count with and without a bound tenant")
+        @AllowStatements(comment = "PostgreSQL SET LOCAL switches the tenant and database role")
+        @AllowInlinedParameters(
+                comment = "PostgreSQL SET LOCAL uses literal tenant and role values")
+        // QuickPerf also counts the eleven SET LOCAL commands as selects.
+        @ExpectMaxSelect(15) // Session commands, two tenant searches, and two direct RLS counts
         @Transactional(propagation = Propagation.NOT_SUPPORTED)
         void similaritySearchAndRlsIsolateTenantsUnderAppRuntime() {
             TransactionTemplate tx = new TransactionTemplate(transactionManager);
@@ -421,10 +427,13 @@ class OrderRepositoryTest {
             Runnable cleanup =
                     () ->
                             tx.executeWithoutResult(status -> {
-                                jdbcTemplate.update(
-                                        "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE source = 'TenantSearchMatch')");
-                                jdbcTemplate.update(
-                                        "DELETE FROM orders WHERE source = 'TenantSearchMatch'");
+                                List<Object[]> args =
+                                        List.<Object[]>of(new Object[] {"TenantSearchMatch"});
+                                jdbcTemplate.batchUpdate(
+                                        "DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE source = ?)",
+                                        args);
+                                jdbcTemplate.batchUpdate(
+                                        "DELETE FROM orders WHERE source = ?", args);
                             });
             cleanup.run();
             try {
@@ -479,8 +488,9 @@ class OrderRepositoryTest {
                     jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
                     assertThat(
                                     jdbcTemplate.queryForObject(
-                                            "SELECT count(*) FROM orders WHERE source = 'TenantSearchMatch'",
-                                            Long.class))
+                                            "SELECT count(*) FROM orders WHERE source = ?",
+                                            Long.class,
+                                            "TenantSearchMatch"))
                             .isZero();
                 });
 
@@ -491,8 +501,9 @@ class OrderRepositoryTest {
                             () ->
                                     assertThat(
                                                     jdbcTemplate.queryForObject(
-                                                            "SELECT count(*) FROM orders WHERE source = 'TenantSearchMatch'",
-                                                            Long.class))
+                                                            "SELECT count(*) FROM orders WHERE source = ?",
+                                                            Long.class,
+                                                            "TenantSearchMatch"))
                                             .isEqualTo(1L));
                 });
             } finally {

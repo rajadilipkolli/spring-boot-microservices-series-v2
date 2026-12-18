@@ -88,8 +88,10 @@ spring:
         connection:
           provider_disables_autocommit: true
         generate_statistics: false
+        default_batch_fetch_size: 25
         jdbc:
           batch_size: 25
+          batch_versioned_data: true
           lob:
             non_contextual_creation: true
           time_zone: UTC

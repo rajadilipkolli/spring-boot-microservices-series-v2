@@ -40,7 +40,7 @@
         <junit.utReportFolder>${project.testresult.directory}/test</junit.utReportFolder>
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
         <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
-        <microservices-common.version>0.2.8</microservices-common.version>
+        <microservices-common.version>0.2.9</microservices-common.version>
     </properties>
 
     <dependencies>
@@ -148,13 +148,13 @@
             <artifactId>spring-boot-devtools</artifactId>
             <scope>runtime</scope>
         </dependency>
-        <!-- <dependency>
+        <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-spring-boot-starter</artifactId>
-            <version>2.2.0</version>
+            <version>2.7.0</version>
             <scope>runtime</scope>
             <optional>true</optional>
-        </dependency> -->
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-configuration-processor</artifactId>
@@ -268,6 +268,21 @@
             <artifactId>spring-modulith-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- QuickPerf dependencies -->
+        <!-- The QuickPerf extension of JUnit 6, which Spring Boot 4 uses -->
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-junit6</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The QuickPerf starter of Spring Boot 3 and 4 -->
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-sql-spring-boot-starter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- End of QuickPerf dependencies -->
     </dependencies>
 
     <dependencyManagement>
@@ -283,6 +298,13 @@
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
                 <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.quickperf</groupId>
+                <artifactId>quick-perf-bom</artifactId>
+                <version>1.2.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

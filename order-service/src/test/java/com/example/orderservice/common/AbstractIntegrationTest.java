@@ -41,9 +41,12 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles({AppConstants.PROFILE_TEST})
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties =
+                "spring.autoconfigure.exclude=org.quickperf.spring.boot.sql.QuickPerfSqlAutoConfiguration",
         classes = {
             OrderServiceApplication.class,
             ContainersConfig.class,
+            ForegroundSqlTestConfiguration.class,
             OrderServicePostGreSQLContainer.class,
             TestKafkaListenerConfig.class
         })

@@ -22,3 +22,6 @@ spring:
 application:
   catalog-service-url: http://localhost:18080/catalog-service
   byPassCircuitBreaker: true
+app:
+  multitenancy:
+    rls-enabled: false

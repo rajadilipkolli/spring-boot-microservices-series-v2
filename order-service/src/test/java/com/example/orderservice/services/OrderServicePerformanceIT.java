@@ -22,6 +22,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 
 @Tag("performance")
 class OrderServicePerformanceIT extends AbstractIntegrationTest {
@@ -36,6 +40,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(1080) // 1,000 outbox jobs plus 40 batches each for orders and items
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void bulkOrderCreation_ShouldMeetPerformanceTarget() {
         // Arrange
         List<OrderRequest> orders = generateLargeOrderBatch(BATCH_SIZE);
@@ -52,6 +60,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(10800) // Fixture: 10,000 outbox jobs plus 400 batches each for orders and items
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void orderRetrieval_ShouldMeetPerformanceTarget() {
         // Arrange
         mockProductsExistsRequest(true, "PERF-PROD");
@@ -68,6 +80,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(1728) // 108 + 540 + 1,080 across the three batch sizes
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void batchProcessing_ShouldScaleLinearly() {
         // Test different batch sizes to verify linear scaling
         int[] batchSizes = {100, 500, 1000};
@@ -90,6 +106,10 @@ class OrderServicePerformanceIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(4) // One order batch, two item batches, and one outbox job
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void largeOrderWithManyProducts_ShouldProcessEfficiently() {
         // Arrange - Create an order with many different products
         int productCount = 50;

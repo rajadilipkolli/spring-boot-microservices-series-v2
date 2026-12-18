@@ -23,12 +23,24 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.AllowDuplicateSelects;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
 class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(1)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void saveBatchOrders_WithDuplicateProductCodes_ShouldSaveAllOrders() {
         // Arrange
         List<OrderItemRequest> items =
@@ -76,9 +88,14 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
         assertThat(response.deliveryAddress().state()).isEqualTo("state");
         assertThat(response.deliveryAddress().zipCode()).isEqualTo("zip");
         assertThat(response.deliveryAddress().country()).isEqualTo("country");
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(3)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(2)
     void saveBatchOrders_WithConcurrentRequests_ShouldHandleConcurrencyCorrectly()
             throws InterruptedException {
         // Arrange
@@ -143,9 +160,15 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
                     assertThat(order.items().getFirst().quantity()).isEqualTo(1);
                     assertThat(order.deliveryAddress().addressLine1()).isEqualTo("addr1");
                 });
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(1)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     @Transactional
     void saveOrder_WithMaxQuantity_ShouldSucceed() {
         // Arrange
@@ -184,9 +207,15 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
 
         // Verify item price equals item subtotal
         assertThat(response.items().getFirst().price()).isEqualByComparingTo(expectedTotal);
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @AllowDuplicateSelects(comment = "Compares row counts before and after the failed request")
     void whenOrderWithNonExistentProduct_shouldThrowProductNotFoundException() {
         // Arrange
         long initialCount = orderRepository.count();
@@ -210,9 +239,15 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
 
         // Verify no order was saved
         assertThat(orderRepository.count() - initialCount).isZero();
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @AllowDuplicateSelects(comment = "Compares row counts before and after the failed update")
     void whenUpdateOrderWithNullEntity_shouldThrowNullPointerException() {
         long initialCount = orderRepository.count();
         // Arrange
@@ -231,9 +266,15 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
 
         // Verify no order was saved
         assertThat(orderRepository.count() - initialCount).isZero();
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(1)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void saveOrder_WithMultipleDistinctProducts_ShouldSucceed() {
         // Arrange
         List<OrderItemRequest> items =
@@ -295,9 +336,15 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
         assertThat(foundProd1).isTrue();
         assertThat(foundProd2).isTrue();
         assertThat(foundProd3).isTrue();
+        endTestTransaction();
     }
 
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(3)
+    @ExpectUpdate(1)
+    @ExpectDelete(1)
+    @ExpectJdbcBatching
     void updateOrder_WithCompletelyNewItems_ShouldReplaceAllItems() {
         // Arrange - Create an initial order with specific items
         OrderRequest initialRequest =
@@ -364,6 +411,12 @@ class OrderServiceEdgeCasesIT extends AbstractIntegrationTest {
         assertThat(refreshedOrder.items())
                 .extracting("productId")
                 .containsExactlyInAnyOrder("PROD2", "PROD3");
+        endTestTransaction();
+    }
+
+    private void endTestTransaction() {
+        // Roll back before QuickPerf checks for open connections at the end of the method.
+        TestTransaction.end();
     }
 
     private List<OrderRequest> generateOrderRequests(int count) {

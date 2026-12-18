@@ -29,6 +29,11 @@ import java.util.Optional;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -43,6 +48,11 @@ class OrderExternalizationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(3)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void shouldExternalizeOrderCreatedEventToKafka() throws Exception {
         OrderRequest orderRequest =
                 new OrderRequest(
@@ -96,6 +106,11 @@ class OrderExternalizationIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(3)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
+    @ExpectJdbcBatching
     void shouldPropagateRetailTenantThroughOutboxAndKafkaStreamsSagaJoin() throws Exception {
         OrderRequest orderRequest =
                 new OrderRequest(
