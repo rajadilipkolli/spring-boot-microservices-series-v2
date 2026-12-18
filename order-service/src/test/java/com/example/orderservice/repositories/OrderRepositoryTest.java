@@ -12,12 +12,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
-import com.example.orderservice.common.OrderServicePostGreSQLContainer;
 import com.example.orderservice.config.AuditConfiguration;
 import com.example.orderservice.entities.Order;
 import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.model.Address;
 import com.example.orderservice.util.TestData;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -51,7 +51,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @ActiveProfiles({PROFILE_TEST})
-@Import({OrderServicePostGreSQLContainer.class, AuditConfiguration.class})
+@Import({CommonPostgresqlContainersConfig.class, AuditConfiguration.class})
 @ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=validate"})
 @ExpectJdbcBatching

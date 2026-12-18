@@ -31,6 +31,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.quickperf.sql.annotation.ExpectDelete;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -101,6 +105,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldFetchAllCustomers() throws Exception {
         this.mockMvc
                 .perform(get("/api/customers"))
@@ -118,6 +126,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that customer lookup by ID returns customer details with a string customer ID. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldFindCustomerById() throws Exception {
         CustomersRecord customer = customerList.getFirst();
         Long customerId = customer.getId();
@@ -143,6 +155,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that lookup of an unknown customer ID returns HTTP 404 with problem details. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturn404WhenFetchingNonExistingCustomer() throws Exception {
         long customerId = customerList.getFirst().getId() + 99_999;
         this.mockMvc
@@ -162,6 +178,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that customer lookup by name returns customer details with a string customer ID. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldFindCustomerByName() throws Exception {
         CustomersRecord customer = customerList.getFirst();
         String customerName = customer.getName();
@@ -190,6 +210,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      * details.
      */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(1)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldCreateNewCustomer() throws Exception {
         CustomerRequest customerRequest =
                 new CustomerRequest(
@@ -230,6 +254,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"first@customer.email", "FIRST@CUSTOMER.EMAIL", "FiRsT@CuStOmEr.EmAiL"})
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldFindCustomerByEmail(String email) {
         CustomersRecord customer = customerList.getFirst(); // first@customer.email
 
@@ -256,6 +284,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that creating an existing customer returns a conflict error. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturnWithConflictErrorCreatingExistingCustomer() throws Exception {
         CustomersRecord customer = customerList.getFirst();
         CustomerRequest customerRequest =
@@ -292,6 +324,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that missing required customer details produce HTTP 400 validation errors. */
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturn400WhenCreateNewCustomerWithoutNameAndEmail() throws Exception {
         CustomerRequest customer =
                 new CustomerRequest(
@@ -343,6 +379,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that updating a customer returns the customer ID as a JSON string. */
     @Test
+    @ExpectSelect(2)
+    @ExpectInsert(0)
+    @ExpectUpdate(1)
+    @ExpectDelete(0)
     void shouldUpdateCustomer() throws Exception {
         Long customerId = customerList.getFirst().getId();
         CustomerRequest customerRequest =
@@ -382,6 +422,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that updating an unknown customer returns HTTP 404. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturn404WhenUpdatingNonExistingCustomer() throws Exception {
         long customerId = customerList.getFirst().getId() + 99_999;
         CustomerRequest customerRequest =
@@ -419,6 +463,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      * Verifies customer creation rejects an available balance with more than two fractional digits.
      */
     @Test
+    @ExpectSelect(0)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturn400WhenAmountHasTooManyDecimalPlaces() throws Exception {
         CustomerRequest customerRequest =
                 new CustomerRequest(
@@ -454,6 +502,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that deleting a customer returns the deleted details with a string customer ID. */
     @Test
+    @ExpectSelect(5) // Delete, three follow-up requests, and the retained-row check.
+    @ExpectInsert(0)
+    @ExpectUpdate(1)
+    @ExpectDelete(0)
     void shouldDeleteCustomer() throws Exception {
         CustomersRecord customer = customerList.getFirst();
 
@@ -512,6 +564,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that deleting an unknown customer returns HTTP 404 with problem details. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturn404WhenDeletingNonExistingCustomer() throws Exception {
         long customerId = customerList.getFirst().getId() + 99_999;
         this.mockMvc
@@ -534,6 +590,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      * values.
      */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldGetOrdersByCustomerId() throws Exception {
         CustomersRecord customer = customerList.getFirst();
         Long customerId = customer.getId();
@@ -580,6 +640,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
 
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturnErrorWhenOrderServiceFails() throws Exception {
         Long customerId = customerList.getFirst().getId();
         given(orderServiceProxy.getOrdersByCustomerId(eq(customerId), eq(0), eq(10), eq("id,asc")))
@@ -594,6 +658,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldReturnErrorWhenOrderCircuitIsOpen() throws Exception {
         var circuitBreaker = circuitBreakerRegistry.circuitBreaker("default");
         circuitBreaker.transitionToOpenState();
