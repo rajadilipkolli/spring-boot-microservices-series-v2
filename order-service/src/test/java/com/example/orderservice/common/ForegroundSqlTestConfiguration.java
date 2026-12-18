@@ -1,0 +1,57 @@
+/***
+<p>
+    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
+</p>
+***/
+
+package com.example.orderservice.common;
+
+import java.util.List;
+import javax.sql.DataSource;
+import net.ttddyy.dsproxy.ExecutionInfo;
+import net.ttddyy.dsproxy.QueryInfo;
+import net.ttddyy.dsproxy.listener.QueryExecutionListener;
+import org.quickperf.perfrecording.TestThreads;
+import org.quickperf.sql.config.QuickPerfSqlDataSourceBuilder;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+
+@TestConfiguration(proxyBeanMethods = false)
+class ForegroundSqlTestConfiguration {
+
+    @Bean
+    static BeanPostProcessor foregroundQuickPerfDataSource() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (!(bean instanceof DataSource dataSource)) {
+                    return bean;
+                }
+                var proxy =
+                        QuickPerfSqlDataSourceBuilder.aDataSourceBuilder().buildProxy(dataSource);
+                var chain = proxy.getProxyConfig().getQueryListener();
+                var recorders = List.copyOf(chain.getListeners());
+                // JobRunr, Kafka and Awaitility issue SQL independently of the test thread.
+                // Their outcomes are covered by functional assertions, outside the SQL budgets.
+                chain.setListeners(
+                        List.of(
+                                new QueryExecutionListener() {
+                                    @Override
+                                    public void beforeQuery(
+                                            ExecutionInfo execution, List<QueryInfo> queries) {}
+
+                                    @Override
+                                    public void afterQuery(
+                                            ExecutionInfo execution, List<QueryInfo> queries) {
+                                        if (TestThreads.isCurrentThreadMarked()) {
+                                            recorders.forEach(recorder ->
+                                                    recorder.afterQuery(execution, queries));
+                                        }
+                                    }
+                                }));
+                return proxy;
+            }
+        };
+    }
+}

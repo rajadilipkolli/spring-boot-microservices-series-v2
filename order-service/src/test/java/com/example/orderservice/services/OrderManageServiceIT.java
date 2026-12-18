@@ -17,11 +17,14 @@ import com.example.orderservice.entities.OrderStatus;
 import com.example.orderservice.util.TestData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.quickperf.sql.annotation.AllowDuplicateSelects;
+import org.quickperf.sql.annotation.AllowInlinedParameters;
 import org.quickperf.sql.annotation.ExpectDelete;
 import org.quickperf.sql.annotation.ExpectInsert;
 import org.quickperf.sql.annotation.ExpectSelect;
 import org.quickperf.sql.annotation.ExpectUpdate;
 
+@AllowInlinedParameters(comment = "The conditional status update includes the fixed NEW status")
 class OrderManageServiceIT extends AbstractIntegrationTest {
 
     private Order testOrder;
@@ -37,9 +40,9 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void confirm_BothPaymentAndStockAreAccepted_ShouldUpdateOrderStatusToConfirmed() {
         // Arrange
@@ -69,9 +72,9 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void confirm_BothPaymentAndStockAreRejected_ShouldUpdateOrderStatusToRejected() {
         // Arrange
@@ -101,9 +104,9 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void
             confirm_PaymentIsRejectedAndStockIsAccepted_ShouldUpdateOrderStatusToRollbackWithPaymentSource() {
@@ -138,9 +141,9 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void
             confirm_PaymentIsAcceptedAndStockIsRejected_ShouldUpdateOrderStatusToRollbackWithInventorySource() {
@@ -178,9 +181,9 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void verify_OrderDtoStructureIsPreservedAfterConfirmation() {
         // Arrange
@@ -209,10 +212,12 @@ class OrderManageServiceIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(2)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(2)
     @ExpectDelete(0)
+    @AllowDuplicateSelects(
+            comment = "The rejected transition and test both read the retained status")
     void lateRejectionDoesNotReplaceConfirmation() {
         var payment = getPaymentOrderDto("ACCEPT", testOrder);
         var stock = getStockOrderDto("ACCEPT", testOrder);

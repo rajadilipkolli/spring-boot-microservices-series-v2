@@ -51,7 +51,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.quickperf.sql.annotation.AllowDuplicateSelects;
 import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
 import org.quickperf.sql.annotation.ExpectSelect;
 import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.http.HttpHeaders;
@@ -203,7 +205,9 @@ class OrderControllerIT extends AbstractIntegrationTest {
     class SaveOrder extends AbstractIntegrationTest {
 
         @Test
-        @ExpectSelect(5) // concurrent idempotency checks, order, order_items, jobrunr_jobs
+        @ExpectSelect(4) // Two counts, soft delete lookup, synchronous replay
+        @AllowDuplicateSelects(
+                comment = "Compares order counts before and after concurrent creation")
         void concurrentCreationsWithSameKeyReturnOriginalResponse() throws Exception {
             String key = UUID.randomUUID().toString();
             OrderRequest request =
@@ -252,8 +256,10 @@ class OrderControllerIT extends AbstractIntegrationTest {
          * Verifies that order creation returns the initial order details with a string customer ID.
          */
         @Test
-        @ExpectSelect(4) // jobrunr_jobs, order, order_items, jobrunr_backgroundjobservers
-        @ExpectUpdate(4) // jobrunr_jobs, jobrunr_backgroundjobservers
+        @ExpectSelect(1) // Persisted order lookup; the confirmation poll runs on a worker
+        @ExpectInsert(3) // Order, item, and outbox job
+        @ExpectUpdate(0)
+        @ExpectJdbcBatching
         void shouldCreateNewOrder() throws Exception {
             OrderRequest orderRequest =
                     new OrderRequest(
@@ -648,9 +654,10 @@ class OrderControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(6) // orders, order_items, jobrunr_jobs
+    @ExpectSelect(2) // Request lookup and Hibernate merge
     @ExpectInsert(1) // inserts new order_items row
     @ExpectUpdate(1)
+    @ExpectJdbcBatching
     void shouldUpdateOrder() throws Exception {
         mockProductsExistsRequest(true, "PRODUCT1", "PRODUCT4");
         Order order = orderList.getFirst();
@@ -698,6 +705,8 @@ class OrderControllerIT extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
+    @AllowDuplicateSelects(comment = "Repeats DELETE to verify the soft-deleted order returns 404")
+    @ExpectSelect(6)
     void shouldDeleteOrder(int orderIndex) throws Exception {
         Order order = orderList.get(orderIndex);
 
@@ -755,6 +764,10 @@ class OrderControllerIT extends AbstractIntegrationTest {
      * item details.
      */
     @Test
+    @AllowDuplicateSelects(
+            comment = "Reads the same order before update and again to verify persistence")
+    @ExpectSelect(3)
+    @ExpectJdbcBatching
     void shouldPreserveOrderStructureAfterUpdate() throws Exception {
         // Get an order from the existing list
         Order order = orderList.getFirst();

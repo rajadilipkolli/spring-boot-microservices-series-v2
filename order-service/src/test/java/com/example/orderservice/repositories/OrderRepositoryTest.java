@@ -32,6 +32,7 @@ import org.quickperf.sql.annotation.AllowDuplicateSelects;
 import org.quickperf.sql.annotation.AllowInlinedParameters;
 import org.quickperf.sql.annotation.AllowNPlusOneSelects;
 import org.quickperf.sql.annotation.AllowStatements;
+import org.quickperf.sql.annotation.ExpectJdbcBatching;
 import org.quickperf.sql.annotation.ExpectMaxSelect;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -53,6 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import({OrderServicePostGreSQLContainer.class, AuditConfiguration.class})
 @ImportAutoConfiguration(TenantDataAutoConfiguration.class)
 @DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=validate"})
+@ExpectJdbcBatching
 class OrderRepositoryTest {
 
     @Autowired private OrderRepository orderRepository;
