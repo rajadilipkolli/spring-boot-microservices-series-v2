@@ -2,7 +2,7 @@
 
 **Status:** Draft (Phase 1 — `common` foundation)  
 **Scope:** `common` (`microservices-common`), `api-gateway`, `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `retail-store-webapp`  
-**Java / Boot Baseline:** Java 25 (`ScopedValue`), Spring Boot 4.2.0
+**Java / Boot Baseline:** Java 25 (`ScopedValue`), Spring Boot 4.2.1
 
 ---
 
