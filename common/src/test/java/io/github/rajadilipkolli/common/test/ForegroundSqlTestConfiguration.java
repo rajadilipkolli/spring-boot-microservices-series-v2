@@ -25,7 +25,8 @@ public class ForegroundSqlTestConfiguration {
     static BeanPostProcessor foregroundQuickPerfDataSource() {
         return new BeanPostProcessor() {
             @Override
-            public Object postProcessAfterInitialization(@NonNull Object bean, @NonNull String beanName) {
+            public Object postProcessAfterInitialization(
+                    @NonNull Object bean, @NonNull String beanName) {
                 if (!(bean instanceof DataSource dataSource)) {
                     return bean;
                 }
