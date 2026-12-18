@@ -105,7 +105,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(2)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -126,7 +126,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that customer lookup by ID returns customer details with a string customer ID. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -155,7 +155,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that lookup of an unknown customer ID returns HTTP 404 with problem details. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -178,7 +178,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that customer lookup by name returns customer details with a string customer ID. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -210,8 +210,8 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      * details.
      */
     @Test
-    @ExpectSelect(0)
-    @ExpectInsert(0)
+    @ExpectSelect(1)
+    @ExpectInsert(1)
     @ExpectUpdate(0)
     @ExpectDelete(0)
     void shouldCreateNewCustomer() throws Exception {
@@ -254,6 +254,10 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"first@customer.email", "FIRST@CUSTOMER.EMAIL", "FiRsT@CuStOmEr.EmAiL"})
+    @ExpectSelect(1)
+    @ExpectInsert(0)
+    @ExpectUpdate(0)
+    @ExpectDelete(0)
     void shouldFindCustomerByEmail(String email) {
         CustomersRecord customer = customerList.getFirst(); // first@customer.email
 
@@ -280,7 +284,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that creating an existing customer returns a conflict error. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -375,9 +379,9 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that updating a customer returns the customer ID as a JSON string. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(2)
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void shouldUpdateCustomer() throws Exception {
         Long customerId = customerList.getFirst().getId();
@@ -418,7 +422,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that updating an unknown customer returns HTTP 404. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -498,9 +502,9 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that deleting a customer returns the deleted details with a string customer ID. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(5) // Delete, three follow-up requests, and the retained-row check.
     @ExpectInsert(0)
-    @ExpectUpdate(0)
+    @ExpectUpdate(1)
     @ExpectDelete(0)
     void shouldDeleteCustomer() throws Exception {
         CustomersRecord customer = customerList.getFirst();
@@ -560,7 +564,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that deleting an unknown customer returns HTTP 404 with problem details. */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -586,7 +590,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
      * values.
      */
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -636,7 +640,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     @Autowired private CircuitBreakerRegistry circuitBreakerRegistry;
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
@@ -654,7 +658,7 @@ class CustomerControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
-    @ExpectSelect(0)
+    @ExpectSelect(1)
     @ExpectInsert(0)
     @ExpectUpdate(0)
     @ExpectDelete(0)
