@@ -6,7 +6,7 @@ This document describes the evaluation harness in `self-healing-docs/src/test/re
 
 | Category | Count | Cases |
 | :--- | :--- | :--- |
-| `REAL_DRIFT` | 2 | `real-drift-root-readme-boot-version` (4.1.2 vs 4.2.0), `real-drift-catalog-readme-boot-version` (2025.1.4 vs 2026.0.0) |
+| `REAL_DRIFT` | 2 | `real-drift-root-readme-boot-version` (4.1.2 vs 4.2.1), `real-drift-catalog-readme-boot-version` (2025.1.4 vs 2026.0.0) |
 | `SEEDED_POSITIVE` | 5 | `seeded-pos-api-endpoint-path`, `seeded-pos-config-default`, `seeded-pos-security-annotation`, `seeded-pos-removed-cli-symbol`, `seeded-pos-mermaid-architecture` |
 | `NEGATIVE` | 5 | `neg-whitespace-reformat`, `neg-javadoc-comment-only`, `neg-test-only-change`, `neg-doc-already-updated`, `neg-private-helper-refactor` |
 | `EXPECTED_FALSE_NEGATIVE` | 1 | `expected-fn-docker-compose-port` (Docker Compose port change outside Java/Spring extractors) |

@@ -2,7 +2,7 @@
   {
     "id": "real-drift-root-readme-boot-version",
     "category": "REAL_DRIFT",
-    "description": "Root ReadMe Tech Stack lists Spring Boot 4.1.2 / Spring Cloud 2025.1.4 while catalog-service pom.xml bumped to 4.2.0 / 2026.0.0",
+    "description": "Root ReadMe Tech Stack lists Spring Boot 4.1.2 / Spring Cloud 2025.1.4 while catalog-service pom.xml bumped to 4.2.1 / 2026.0.0",
     "baseFiles": {
       "catalog-service/src/main/java/com/example/catalogservice/CatalogServiceApplication.java": "package com.example.catalogservice;\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class CatalogServiceApplication {\n  public static void main(String[] args) { SpringApplication.run(CatalogServiceApplication.class, args); }\n}\n",
       "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.boot.version=4.1.2\n",
@@ -10,7 +10,7 @@
     },
     "headFiles": {
       "catalog-service/src/main/java/com/example/catalogservice/CatalogServiceApplication.java": "package com.example.catalogservice;\nimport org.springframework.boot.SpringApplication;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\n@SpringBootApplication\npublic class CatalogServiceApplication {\n  public static void main(String[] args) { SpringApplication.run(CatalogServiceApplication.class, args); }\n}\n",
-      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.boot.version=4.2.0\n",
+      "catalog-service/src/main/resources/application.properties": "spring.application.name=catalog-service\nspring.boot.version=4.2.1\n",
       "ReadMe.md": "# Platform\n\n## Tech Stack\n\n- Spring Boot `4.1.2` via `CatalogServiceApplication` (`spring.boot.version` = `4.1.2`)\n"
     },
     "targetDocPath": "ReadMe.md",
@@ -18,7 +18,7 @@
     "expectedStale": true,
     "expectedAutoFix": true,
     "expectedPipelineDetected": true,
-    "expectedKeywords": ["4.2.0"],
+    "expectedKeywords": ["4.2.1"],
     "humanRubricAccuracy": 5,
     "humanRubricMinimalism": 5,
     "humanRubricReadability": 5

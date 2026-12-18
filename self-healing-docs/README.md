@@ -1,6 +1,6 @@
 # Self-Healing Docs (`self-healing-docs`)
 
-Span-preserving code-to-documentation drift analyzer and guarded GitHub Docker Action built with Java 25, Spring Boot 4.2.0, Spring AI 2.1.0 (Ollama + `pgvector`), JavaParser, CommonMark, JGit, and hub4j.
+Span-preserving code-to-documentation drift analyzer and guarded GitHub Docker Action built with Java 25, Spring Boot 4.2.1, Spring AI 2.1.0 (Ollama + `pgvector`), JavaParser, CommonMark, JGit, and hub4j.
 
 ---
 

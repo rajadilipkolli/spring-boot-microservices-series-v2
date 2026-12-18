@@ -7,7 +7,7 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
 ## 🛠️ Tech Stack & Key Technologies
 
 - **Java**: Java 25
-- **Spring Boot**: 4.2.0 (`spring-boot-starter-parent`)
+- **Spring Boot**: 4.2.1 (`spring-boot-starter-parent`)
 - **HTTP Testing Framework**: REST Assured 6.3.0 (`io.rest-assured:rest-assured`)
 - **Assertions & Execution**: JUnit Jupiter & AssertJ
 - **Security Validation**: OAuth2 / OIDC token exchange against Keycloak
