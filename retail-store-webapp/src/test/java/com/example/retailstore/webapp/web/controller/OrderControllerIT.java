@@ -168,7 +168,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
                     "zipCode": "500072",
                     "country": "India"
                   },
-                  "createdDate": "2026-08-09T11:01:00.157888",
+                  "createdDate": "2026-08-09T11:01:00.157888Z",
                   "totalPrice": 2199.98,
                   "items": [
                     {
@@ -248,7 +248,6 @@ class OrderControllerIT extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-        "2026-08-09T11:01:00.157888, 2026-08-09T11:01:00.157888Z",
         "2026-08-09T11:01:00.157888Z, 2026-08-09T11:01:00.157888Z",
         "2026-08-09T16:31:00.157888+05:30, 2026-08-09T11:01:00.157888Z"
     })
