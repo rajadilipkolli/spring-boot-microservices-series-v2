@@ -278,6 +278,12 @@
             <artifactId>quick-perf-sql-annotations</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The QuickPerf extension of JUnit 6, which Spring Boot 4 uses -->
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-junit6</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- End of QuickPerf dependencies -->
     </dependencies>
 
