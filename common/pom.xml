@@ -282,6 +282,14 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Keep QuickPerf's older Commons IO from overriding the version needed by Testcontainers' Commons Compress. -->
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+            <version>2.22.0</version>
+            <scope>test</scope>
+        </dependency>
+
         <!-- QuickPerf dependencies -->
         <dependency>
             <groupId>org.quickperf</groupId>
