@@ -59,7 +59,7 @@ SPRING_PROFILES_ACTIVE=local
 * In case the local profile cannot connect to PostgreSQL:
 Ensure the local PostgreSQL instance is running (for example via Docker Compose) before starting the service with `SPRING_PROFILES_ACTIVE=local`.
 ```text
-docker compose up -d postgres
+docker compose -f docker/docker-compose.yml up -d postgresql
 ```
 
 ### Notes
