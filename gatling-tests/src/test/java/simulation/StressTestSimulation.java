@@ -8,7 +8,7 @@ import static config.Configuration.SLA_STRESS_MEAN_MS;
 import static config.Configuration.SLA_STRESS_P95_MS;
 import static config.Configuration.SLA_STRESS_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
-import static data.Feeders.enhancedProductFeeder;
+import static data.Feeders.productCreationFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
@@ -68,7 +68,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
         // Initialize main load test scenario (85% reads/light flow, 15% full order write flow)
         ScenarioBuilder mainLoadScenario =
                 scenario("Main Load Test")
-                        .feed(enhancedProductFeeder())
+                        .feed(productCreationFeeder())
                         .exec(assignTenantCustomer())
                         .randomSwitch()
                         .on(

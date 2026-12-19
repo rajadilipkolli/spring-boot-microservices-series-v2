@@ -2,11 +2,13 @@ package data;
 
 import static io.gatling.javaapi.core.CoreDsl.csv;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import config.KeycloakAccessToken;
 import io.gatling.javaapi.core.FeederBuilder;
 import java.io.IOException;
+import java.net.CookieManager;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -20,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +34,7 @@ public class Feeders {
     private static final int PREFLIGHT_REGISTERED_USERS = 10;
     private static final String PREFLIGHT_USER_PASSWORD = "LoadUser@123";
     private static final int TARGET_CUSTOMER_COUNT = 1000;
+    private static final int MAX_CONSECUTIVE_TRANSPORT_FAILURES = 3;
     private static final Map<String, List<String>> CUSTOMER_IDS_BY_TENANT =
             new ConcurrentHashMap<>();
     private static final String RUN_ID = Long.toString(System.currentTimeMillis(), 36);
@@ -38,7 +42,11 @@ public class Feeders {
 
     public static synchronized List<KeycloakAccessToken> registerPreFlightUsers(String webappUrl) {
         String normalizedBase = webappUrl.replaceAll("/+$", "");
-        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        HttpClient client =
+                HttpClient.newBuilder()
+                        .connectTimeout(Duration.ofSeconds(10))
+                        .cookieHandler(new CookieManager())
+                        .build();
         List<KeycloakAccessToken> registered = new CopyOnWriteArrayList<>();
 
         for (int i = 1; i <= PREFLIGHT_REGISTERED_USERS; i++) {
@@ -68,10 +76,25 @@ public class Feeders {
                                     5550100000L + i,
                                     i);
             try {
+                HttpRequest pageRequest =
+                        HttpRequest.newBuilder(URI.create(normalizedBase + "/registration"))
+                                .timeout(Duration.ofSeconds(15))
+                                .GET()
+                                .build();
+                HttpResponse<String> page =
+                        client.send(pageRequest, HttpResponse.BodyHandlers.ofString());
+                if (page.statusCode() != 200) {
+                    throw new IOException("Registration page returned HTTP " + page.statusCode());
+                }
+                // Use the rendered token just as registration.js does; the cookie alone is
+                // insufficient.
+                String csrfHeader = registrationMetaContent(page.body(), "_csrf_header");
+                String csrfToken = registrationMetaContent(page.body(), "_csrf");
                 HttpRequest req =
                         HttpRequest.newBuilder(URI.create(normalizedBase + "/api/register"))
                                 .timeout(Duration.ofSeconds(15))
                                 .header("Content-Type", "application/json")
+                                .header(csrfHeader, csrfToken)
                                 .POST(HttpRequest.BodyPublishers.ofString(payload))
                                 .build();
                 HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());
@@ -106,6 +129,16 @@ public class Feeders {
                 registered.size(),
                 PREFLIGHT_REGISTERED_USERS);
         return registered;
+    }
+
+    private static String registrationMetaContent(String page, String name) throws IOException {
+        var meta =
+                Pattern.compile("<meta\\s+name=\"" + name + "\"\\s+content=\"([^\"]+)\"")
+                        .matcher(page);
+        if (!meta.find()) {
+            throw new IOException("Registration page is missing the " + name + " meta tag");
+        }
+        return meta.group(1);
     }
 
     public static synchronized void ensureCustomersSeeded(String baseUrl, String authHeader) {
@@ -156,6 +189,7 @@ public class Feeders {
         }
 
         int created = 0;
+        int consecutiveTransportFailures = 0;
         for (int i = 1;
                 CUSTOMER_IDS.size() < TARGET_CUSTOMER_COUNT && i <= TARGET_CUSTOMER_COUNT * 2;
                 i++) {
@@ -187,6 +221,8 @@ public class Feeders {
                                 .build();
                 HttpResponse<String> createResp =
                         client.send(createReq, HttpResponse.BodyHandlers.ofString());
+                // Any HTTP response, including a duplicate, ends a streak of transport failures.
+                consecutiveTransportFailures = 0;
                 if (createResp.statusCode() == 201) {
                     String id = JSON.readTree(createResp.body()).path("customerId").asText("");
                     if (!id.isBlank() && !CUSTOMER_IDS.contains(id)) {
@@ -194,12 +230,20 @@ public class Feeders {
                         created++;
                     }
                 }
-            } catch (IOException | InterruptedException e) {
-                if (e instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                    break;
+            } catch (JsonProcessingException e) {
+                LOGGER.warn("Could not read the creation response for customer #{}", i);
+            } catch (IOException e) {
+                if (++consecutiveTransportFailures >= MAX_CONSECUTIVE_TRANSPORT_FAILURES) {
+                    throw new IllegalStateException(
+                            "Customer seeding for tenant '%s' failed after %d consecutive transport failures. Check that the API gateway at %s and the payment service are reachable."
+                                    .formatted(
+                                            tenantId, consecutiveTransportFailures, normalizedBase),
+                            e);
                 }
                 LOGGER.warn("Failed to seed customer #{}: {}", i, e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
             }
         }
         LOGGER.info(
@@ -216,7 +260,7 @@ public class Feeders {
         return String.valueOf(ThreadLocalRandom.current().nextInt(101, 106));
     }
 
-    public static FeederBuilder<Object> enhancedProductFeeder() {
+    public static FeederBuilder<Object> productCreationFeeder() {
         return csv("data/products.csv")
                 .random()
                 .transform((key, value) -> {

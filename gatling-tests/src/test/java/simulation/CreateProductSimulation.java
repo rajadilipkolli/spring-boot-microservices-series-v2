@@ -9,7 +9,7 @@ import static config.Configuration.SLA_MEAN_MS;
 import static config.Configuration.SLA_P95_MS;
 import static config.Configuration.SLA_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
-import static data.Feeders.enhancedProductFeeder;
+import static data.Feeders.productCreationFeeder;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.exec;
@@ -173,7 +173,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
     // Main scenario combining all steps
     private final ScenarioBuilder productWorkflow =
             scenario("E2E Product Creation Workflow")
-                    .feed(enhancedProductFeeder())
+                    .feed(productCreationFeeder())
                     .exec(assignTenantCustomer())
                     .exec(session -> {
                         LOGGER.info(">>> Starting Workflow for user: {}", session.userId());

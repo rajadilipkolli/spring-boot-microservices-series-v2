@@ -82,13 +82,13 @@ The provided scripts perform automatic pre-flight health checks and test data wa
 Run `run-tests.sh` from Git Bash or WSL so the pre-flight health checks and warm-up run before Gatling starts:
 ```bash
 # From the gatling-tests directory
-./run-tests.sh
+bash ./run-tests.sh
 
 # Quick smoke test (1-2 minutes)
-./run-tests.sh -p quick
+bash ./run-tests.sh -p quick
 
 # Sustained stability test (10+ minutes)
-./run-tests.sh -p extended -n 100
+bash ./run-tests.sh -p extended -n 100
 ```
 
 #### Linux/macOS (Bash):
