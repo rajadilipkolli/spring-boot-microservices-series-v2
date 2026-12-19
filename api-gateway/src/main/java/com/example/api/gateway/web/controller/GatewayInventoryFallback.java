@@ -9,7 +9,6 @@ package com.example.api.gateway.web.controller;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,7 +22,7 @@ public class GatewayInventoryFallback {
      * Returns a service-unavailable problem. A nonblank ID is included in its detail and productId
      * property; a null or blank ID produces a general message without that property.
      */
-    @GetMapping({"", "/", "/{id}"})
+    @RequestMapping({"", "/", "/{id}"})
     public Mono<ProblemDetail> fallback(@PathVariable(required = false) String id) {
         // IDs in this system are alphanumeric (e.g. P0001). Accept String to avoid
         // path variable conversion failures which can produce 404s when the

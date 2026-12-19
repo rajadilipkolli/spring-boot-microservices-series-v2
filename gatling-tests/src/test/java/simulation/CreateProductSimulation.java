@@ -174,6 +174,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
     private final ScenarioBuilder productWorkflow =
             scenario("E2E Product Creation Workflow")
                     .feed(enhancedProductFeeder())
+                    .exec(assignTenantCustomer())
                     .exec(session -> {
                         LOGGER.info(">>> Starting Workflow for user: {}", session.userId());
                         return session;

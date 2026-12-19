@@ -31,7 +31,7 @@ public class CircuitBreakerConfig {
                 entryAddedEvent
                         .getAddedEntry()
                         .getEventPublisher()
-                        .onEvent(event -> log.info("CircuitBreaker EntryAddedEvent : {}", event));
+                        .onEvent(event -> log.debug("CircuitBreaker EntryAddedEvent : {}", event));
             }
 
             @Override
@@ -68,7 +68,7 @@ public class CircuitBreakerConfig {
                 entryAddedEvent
                         .getAddedEntry()
                         .getEventPublisher()
-                        .onEvent(event -> log.info("Retry EntryAddedEvent : {}", event));
+                        .onEvent(event -> log.debug("Retry EntryAddedEvent : {}", event));
             }
 
             @Override

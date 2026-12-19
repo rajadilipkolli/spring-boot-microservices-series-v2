@@ -46,6 +46,17 @@ spring:
       enabled: true
   http:
     clients.imperative.factory: jdk
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+  jpa:
+    properties:
+      hibernate:
+        session:
+          events:
+            log:
+              LOG_QUERIES_SLOWER_THAN_MS: 250
   main:
     web-application-type: servlet
   modulith:

@@ -4,6 +4,7 @@ import static config.Configuration.MAX_PAUSE_MS;
 import static config.Configuration.MIN_PAUSE_MS;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.exec;
+import static io.gatling.javaapi.core.CoreDsl.jsonPath;
 import static io.gatling.javaapi.http.HttpDsl.header;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
@@ -99,7 +100,13 @@ public class ScenarioBuilders {
                                         }
                                         """))
                         .asJson()
-                        .check(status().is(201)))
+                        .check(status().is(201))
+                        .check(jsonPath("$.orderId").saveAs("orderId")))
+                .pause(session -> randomPause())
+                .exec(
+                        http("Get order status")
+                                .get("/order-service/api/orders/#{orderId}")
+                                .check(status().is(200)))
                 .pause(session -> randomPause());
     }
 
