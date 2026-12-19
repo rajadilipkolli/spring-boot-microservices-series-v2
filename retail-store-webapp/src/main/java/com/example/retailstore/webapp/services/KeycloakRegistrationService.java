@@ -53,7 +53,12 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
      */
     @Override
     public void registerUser(RegistrationRequest request) {
-        UserRepresentation user = getUserRepresentation(request);
+        registerUser(request, registrationTenant);
+    }
+
+    @Override
+    public void registerUser(RegistrationRequest request, String tenantId) {
+        UserRepresentation user = getUserRepresentation(request, tenantId);
 
         RealmResource realmResource = keycloakClient.realm(realm);
         try (Response response = realmResource.users().create(user)) {
@@ -107,7 +112,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
      * @param request profile and password for the new account
      * @return user representation ready for creation
      */
-    private UserRepresentation getUserRepresentation(RegistrationRequest request) {
+    private UserRepresentation getUserRepresentation(RegistrationRequest request, String tenantId) {
         UserRepresentation user = new UserRepresentation();
         user.setUsername(request.username());
         user.setEmail(request.email());
@@ -120,7 +125,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         credential.setValue(request.password());
         credential.setTemporary(false);
         user.setCredentials(List.of(credential));
-        user.singleAttribute("tenant_id", registrationTenant);
+        user.singleAttribute("tenant_id", tenantId);
         return user;
     }
 }

@@ -147,4 +147,33 @@ class ProductControllerIT extends AbstractIntegrationTest {
                     assertThat(response.inStock()).isTrue();
                 });
     }
+
+    @Test
+    void shouldShowCreateProductFormOnlyForAdmin() {
+        mockMvcTester
+                .get()
+                .uri("/products")
+                .with(oidcLogin()
+                        .clientRegistration(clientRegistration())
+                        .idToken(token -> token.claim("tenant_id", "default"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
+                .assertThat()
+                .hasStatus(HttpStatus.OK)
+                .bodyText()
+                .contains("id=\"createProductForm\"")
+                .contains("/js/products-admin.js");
+
+        mockMvcTester
+                .get()
+                .uri("/products")
+                .with(oidcLogin()
+                        .clientRegistration(clientRegistration())
+                        .idToken(token -> token.claim("tenant_id", "default"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
+                .assertThat()
+                .hasStatus(HttpStatus.OK)
+                .bodyText()
+                .doesNotContain("id=\"createProductForm\"")
+                .doesNotContain("/js/products-admin.js");
+    }
 }

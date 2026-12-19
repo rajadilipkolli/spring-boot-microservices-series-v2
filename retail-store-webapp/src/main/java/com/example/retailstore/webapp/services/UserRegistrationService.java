@@ -5,6 +5,7 @@ import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
+import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
 import java.math.BigDecimal;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,8 +45,35 @@ public class UserRegistrationService {
      * @return the customer response after both service calls complete
      */
     public CustomerResponse registerUserAndCustomer(RegistrationRequest request) {
-        log.info("Received registration request for user: {}", request.username());
-        identityProviderPort.registerUser(request);
+        return registerUserAndCustomer(request, registrationTenant, BigDecimal.valueOf(10_000));
+    }
+
+    /**
+     * Onboards a new tenant by creating its initial Keycloak user with the {@code tenant_id}
+     * attribute and its corresponding customer record in {@code payment-service} under that tenant.
+     */
+    public CustomerResponse onboardTenant(TenantOnboardingRequest request) {
+        RegistrationRequest registration = new RegistrationRequest(
+                request.username(),
+                request.email(),
+                request.firstName(),
+                request.lastName(),
+                request.password(),
+                request.phone(),
+                request.addressLine1(),
+                request.addressLine2(),
+                request.city(),
+                request.state(),
+                request.zipCode(),
+                request.country());
+        BigDecimal balance = request.initialBalance() != null ? request.initialBalance() : BigDecimal.valueOf(10_000);
+        return registerUserAndCustomer(registration, request.tenantId(), balance);
+    }
+
+    private CustomerResponse registerUserAndCustomer(
+            RegistrationRequest request, String tenantId, BigDecimal initialBalance) {
+        log.info("Received registration request for user: {} in tenant: {}", request.username(), tenantId);
+        identityProviderPort.registerUser(request, tenantId);
         try {
             CustomerRequest customerRequest = new CustomerRequest(
                     request.username(),
@@ -57,16 +85,24 @@ public class UserRegistrationService {
                     request.state(),
                     request.zipCode(),
                     request.country(),
-                    BigDecimal.valueOf(10_000));
+                    initialBalance);
             CustomerResponse customerResponse = TenantContext.callWithTenant(
-                    registrationTenant, () -> customerServiceClient.getOrCreateCustomer(customerRequest));
+                    tenantId, () -> customerServiceClient.getOrCreateCustomer(customerRequest));
 
-            log.info("User {} registered successfully with id: {}", request.username(), customerResponse.customerId());
+            log.info(
+                    "User {} registered successfully in tenant {} with id: {}",
+                    request.username(),
+                    tenantId,
+                    customerResponse.customerId());
             return customerResponse;
         } catch (HttpClientErrorException ex) {
             // These statuses are explicit rejections in the customer creation API contract.
             if (ex.getStatusCode().value() == 400 || ex.getStatusCode().value() == 409) {
-                log.error("Customer creation rejected for user {}; compensating Keycloak user", request.username(), ex);
+                log.error(
+                        "Customer creation rejected for user {} in tenant {}; compensating Keycloak user",
+                        request.username(),
+                        tenantId,
+                        ex);
                 identityProviderPort.deleteUserByUsername(request.username());
             }
             throw ex;

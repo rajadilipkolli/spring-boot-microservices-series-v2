@@ -2,10 +2,47 @@
 <html lang="en"
       xmlns="http://www.w3.org/1999/xhtml"
       xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/thymeleaf-extras-springsecurity6"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{layout}">
 <body>
 <div layout:fragment="content">
+    <div sec:authorize="hasRole('ADMIN')" class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Create Product (Admin)</h5>
+        </div>
+        <div class="card-body">
+            <div id="createProductAlert" class="alert d-none" role="alert"></div>
+            <form id="createProductForm">
+                <input type="hidden" name="_csrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label for="productCode" class="form-label">Product Code</label>
+                        <input type="text" class="form-control" id="productCode" name="productCode" required/>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="productName" class="form-label">Product Name</label>
+                        <input type="text" class="form-control" id="productName" name="productName" required/>
+                    </div>
+                    <div class="col-md-2">
+                        <label for="price" class="form-label">Price</label>
+                        <input type="number" step="0.01" min="0.01" class="form-control" id="price" name="price" required/>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="imageUrl" class="form-label">Image URL</label>
+                        <input type="url" class="form-control" id="imageUrl" name="imageUrl" placeholder="https://..."/>
+                    </div>
+                    <div class="col-md-9">
+                        <label for="description" class="form-label">Description</label>
+                        <input type="text" class="form-control" id="description" name="description"/>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-success w-100" id="createProductBtn">Create Product</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
     <div x-data="initData()" x-init="pageNo = 0">
         <div th:replace="~{fragments/productsPagination :: pagination}"> </div>
         <div class="row row-cols-1 row-cols-md-5">
@@ -44,6 +81,7 @@
 </div>
 <div layout:fragment="pageScripts">
 <script src="/js/products.js"></script>
+<script sec:authorize="hasRole('ADMIN')" th:src="@{/js/products-admin.js}"></script>
 </div>
 </body>
 </html>

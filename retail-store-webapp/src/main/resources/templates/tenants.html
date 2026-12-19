@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Tenant Onboarding</title>
+</head>
+<body>
+<div layout:fragment="content" class="container mt-4">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">Onboard New Tenant</h4>
+                </div>
+                <div class="card-body">
+                    <div id="tenantAlert" class="alert d-none" role="alert"></div>
+                    <form id="tenantOnboardingForm">
+                        <input type="hidden" name="_csrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="tenantId" class="form-label">Tenant ID</label>
+                                <input type="text" class="form-control" id="tenantId" name="tenantId"
+                                       placeholder="e.g. acme-corp" required pattern="^[a-z0-9][a-z0-9_\-]{1,31}$"/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="initialBalance" class="form-label">Initial Balance</label>
+                                <input type="number" step="0.01" min="0.01" class="form-control" id="initialBalance"
+                                       name="initialBalance" value="10000.00"/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="username" class="form-label">Initial Username</label>
+                                <input type="text" class="form-control" id="username" name="username" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="email" class="form-label">Email</label>
+                                <input type="email" class="form-control" id="email" name="email" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="firstName" class="form-label">First Name</label>
+                                <input type="text" class="form-control" id="firstName" name="firstName" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="lastName" class="form-label">Last Name</label>
+                                <input type="text" class="form-control" id="lastName" name="lastName" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="password" class="form-label">Password</label>
+                                <input type="password" class="form-control" id="password" name="password" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="phone" class="form-label">Phone</label>
+                                <input type="number" class="form-control" id="phone" name="phone"/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="addressLine1" class="form-label">Address Line 1</label>
+                                <input type="text" class="form-control" id="addressLine1" name="addressLine1" required/>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="addressLine2" class="form-label">Address Line 2</label>
+                                <input type="text" class="form-control" id="addressLine2" name="addressLine2"/>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="city" class="form-label">City</label>
+                                <input type="text" class="form-control" id="city" name="city" required/>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="state" class="form-label">State</label>
+                                <input type="text" class="form-control" id="state" name="state" required/>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="zipCode" class="form-label">Zip Code</label>
+                                <input type="text" class="form-control" id="zipCode" name="zipCode" required/>
+                            </div>
+                            <div class="col-md-3">
+                                <label for="country" class="form-label">Country</label>
+                                <input type="text" class="form-control" id="country" name="country" required/>
+                            </div>
+                        </div>
+                        <div class="mt-4 d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary" id="onboardTenantBtn">Onboard Tenant</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div layout:fragment="pageScripts">
+    <script th:src="@{/js/tenants.js}"></script>
+</div>
+</body>
+</html>
