@@ -224,12 +224,12 @@
             <artifactId>quick-perf-junit6</artifactId>
             <scope>test</scope>
         </dependency>
-        <!-- Keep QuickPerf's older Commons IO from overriding the version needed by Testcontainers' Commons Compress. -->
+        <!-- Liquibase needs Commons IO at runtime; keep the version used by Commons Compress in tests. -->
         <dependency>
             <groupId>commons-io</groupId>
             <artifactId>commons-io</artifactId>
             <version>2.22.0</version>
-            <scope>test</scope>
+            <scope>runtime</scope>
         </dependency>
     </dependencies>
 
