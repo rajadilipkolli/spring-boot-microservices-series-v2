@@ -14,6 +14,7 @@ import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.exec;
 import static io.gatling.javaapi.core.CoreDsl.jsonPath;
+import static io.gatling.javaapi.core.CoreDsl.pause;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
 import static io.gatling.javaapi.core.CoreDsl.slo;
@@ -39,7 +40,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CreateProductSimulation.class);
 
-    // Parameters are now inherited from BaseSimulation for consistency
+    private static final int INVENTORY_POLL_ATTEMPTS = 8;
 
     private static Duration randomPause() {
         if (MIN_PAUSE_MS <= 0 && MAX_PAUSE_MS <= 0) {
@@ -84,82 +85,37 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                                     jsonPath("$.productCode")
                                             .is(session -> session.getString("productCode"))));
 
-    // Pause before the first inventory check so Kafka has time to process the
-    // ProductCreated event. Then retry up to 8 times with configured pause between each attempt.
-    private final ChainBuilder getInventory =
-            exec(session -> session)
-                    .pause(Duration.ofSeconds(ASYNC_POLL_PAUSE_SECONDS))
+    private final ChainBuilder pollInventory =
+            pause(Duration.ofSeconds(ASYNC_POLL_PAUSE_SECONDS))
+                    .exec(session -> session.remove("inventoryStatus"))
                     .exec(
-                            tryMax(8, "inventoryRetryCounter")
-                                    .on(
-                                            exec(session ->
-                                                            session.remove("inventoryId")
-                                                                    .remove("availableQuantity")
-                                                                    .remove("inventoryStatus"))
-                                                    .doIf(session ->
-                                                            session.getInt("inventoryRetryCounter")
-                                                                    > 0)
-                                                    .then(
-                                                            exec(session -> session)
-                                                                    .pause(
-                                                                            Duration.ofSeconds(
-                                                                                    ASYNC_POLL_PAUSE_SECONDS)))
-                                                    .exec(
-                                                            http("Get product inventory")
-                                                                    .get(
-                                                                            "/inventory-service/api/inventory/#{productCode}")
-                                                                    .check(
-                                                                            status().in(200, 404)
-                                                                                    .saveAs(
-                                                                                            "inventoryStatus"))
-                                                                    .checkIf(session ->
-                                                                            session.contains(
-                                                                                            "inventoryStatus")
-                                                                                    && session
-                                                                                                    .getInt(
-                                                                                                            "inventoryStatus")
-                                                                                            == 200)
-                                                                    .then(
-                                                                            jsonPath("$.id")
-                                                                                    .saveAs(
-                                                                                            "inventoryId"),
-                                                                            jsonPath(
-                                                                                            "$.availableQuantity")
-                                                                                    .saveAs(
-                                                                                            "availableQuantity")))
-                                                    .doIf(session ->
-                                                            !session.contains("inventoryId")
-                                                                    || session.get("inventoryId")
-                                                                            == null)
-                                                    .then(
-                                                            exec(session -> {
-                                                                LOGGER.warn(
-                                                                        "Inventory not yet"
-                                                                                + " available"
-                                                                                + " for product"
-                                                                                + " code: {},"
-                                                                                + " attempt: {},"
-                                                                                + " status: {}",
-                                                                        session.getString(
-                                                                                "productCode"),
-                                                                        session.getInt(
-                                                                                "inventoryRetryCounter"),
-                                                                        session.get(
-                                                                                "inventoryStatus"));
-                                                                return session.markAsFailed();
-                                                            }))))
-                    .exec(session -> {
-                        if (!session.contains("inventoryId")
-                                || session.get("inventoryId") == null) {
-                            LOGGER.warn(
-                                    "Inventory not available after all retries for"
-                                            + " product code: {}",
-                                    session.getString("productCode"));
-                            return session.markAsFailed();
-                        }
-                        int newQuantity = ThreadLocalRandom.current().nextInt(100, 1000);
-                        return session.set("newAvailableQuantity", newQuantity);
-                    });
+                            http("Get product inventory")
+                                    .get("/inventory-service/api/inventory/#{productCode}")
+                                    .check(status().in(200, 404).saveAs("inventoryStatus"))
+                                    // A 404 on the last attempt is a workflow failure.
+                                    .checkIf(session ->
+                                            session.getInt("inventoryRetryCounter")
+                                                    == INVENTORY_POLL_ATTEMPTS - 1)
+                                    .then(status().is(200))
+                                    .checkIf(session ->
+                                            session.contains("inventoryStatus")
+                                                    && session.getInt("inventoryStatus") == 200)
+                                    .then(
+                                            jsonPath("$.id").exists(),
+                                            jsonPath("$.availableQuantity").exists()))
+                    .exitHereIfFailed()
+                    .doIf(session -> session.getInt("inventoryStatus") == 404)
+                    .then(exec(session -> session.markAsFailed()));
+
+    // Retry while Kafka catches up. Gateway errors exit the user immediately so an
+    // inventory outage does not multiply traffic.
+    private final ChainBuilder getInventory =
+            tryMax(INVENTORY_POLL_ATTEMPTS, "inventoryRetryCounter")
+                    .on(pollInventory)
+                    .exec(session ->
+                            session.set(
+                                    "newAvailableQuantity",
+                                    ThreadLocalRandom.current().nextInt(100, 1000)));
 
     private final ChainBuilder updateInventory =
             exec(http("Update inventory")
@@ -233,6 +189,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                     .pause(_ -> randomPause())
                     .exitHereIfFailed()
                     .exec(updateInventory)
+                    .exitHereIfFailed()
                     .pause(_ -> randomPause())
                     .exec(createOrder)
                     .exec(session -> {
