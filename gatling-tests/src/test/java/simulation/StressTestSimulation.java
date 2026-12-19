@@ -8,7 +8,7 @@ import static config.Configuration.SLA_STRESS_MEAN_MS;
 import static config.Configuration.SLA_STRESS_P95_MS;
 import static config.Configuration.SLA_STRESS_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
-import static data.Feeders.enhancedProductFeeder;
+import static data.Feeders.productCreationFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
@@ -65,22 +65,27 @@ public class StressTestSimulation extends BaseLoadSimulation {
     public StressTestSimulation() {
         LOGGER.info("Starting StressTestSimulation with 3-phase injection profile");
 
-        // Initialize main load test scenario
+        // Initialize main load test scenario (85% reads/light flow, 15% full order write flow)
         ScenarioBuilder mainLoadScenario =
                 scenario("Main Load Test")
-                        .feed(enhancedProductFeeder())
+                        .feed(productCreationFeeder())
+                        .exec(assignTenantCustomer())
                         .randomSwitch()
                         .on(
-                                new Choice.WithWeight(30.0, ScenarioBuilders.browseChain()),
+                                new Choice.WithWeight(40.0, ScenarioBuilders.browseChain()),
+                                new Choice.WithWeight(30.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
-                                        30.0,
+                                        15.0,
                                         ScenarioBuilders.createProductChain()
+                                                .exitHereIfFailed()
                                                 .exec(ScenarioBuilders.getProductChain())),
-                                new Choice.WithWeight(20.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
-                                        20.0,
+                                        15.0,
                                         ScenarioBuilders.createProductChain()
+                                                .exitHereIfFailed()
+                                                .pause(Duration.ofSeconds(2))
                                                 .exec(ScenarioBuilders.updateInventoryChain())
+                                                .exitHereIfFailed()
                                                 .exec(ScenarioBuilders.createOrderChain())));
 
         Duration rampDuration = Duration.ofSeconds(RAMP_DURATION_SECONDS);

@@ -141,8 +141,8 @@ case $TEST_PROFILE in
         echo "Running quick test profile (using users=$USERS, duration=${DURATION}s)..."
         ;;
     "standard")
-        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=20 -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION"
-        echo "Running standard test profile (using users=$USERS, duration=${DURATION}s)..."
+        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=20 -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION -P stress"
+        echo "Running standard test profile (StressTestSimulation, users=$USERS, duration=${DURATION}s)..."
         ;;
     "extended")
         MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=50 -DconstantUsers=$USERS -DrampDuration=60 -DtestDuration=$DURATION"

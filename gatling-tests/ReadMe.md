@@ -78,16 +78,17 @@ The following properties can be customized via Maven system properties. Note tha
 
 The provided scripts perform automatic pre-flight health checks and test data warm-up before starting Gatling.
 
-#### Windows (PowerShell):
-```powershell
+#### Windows (Git Bash / WSL):
+Run `run-tests.sh` from Git Bash or WSL so the pre-flight health checks and warm-up run before Gatling starts:
+```bash
 # From the gatling-tests directory
-.\run-tests.ps1
+bash ./run-tests.sh
 
 # Quick smoke test (1-2 minutes)
-.\run-tests.ps1 -TestProfile quick
+bash ./run-tests.sh -p quick
 
 # Sustained stability test (10+ minutes)
-.\run-tests.ps1 -TestProfile extended -Users 100
+bash ./run-tests.sh -p extended -n 100
 ```
 
 #### Linux/macOS (Bash):

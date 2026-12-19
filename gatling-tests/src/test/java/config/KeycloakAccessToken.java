@@ -24,8 +24,25 @@ public final class KeycloakAccessToken {
             URI.create(
                     envOrDefault("KEYCLOAK_URL", "http://localhost:9191").replaceAll("/+$", "")
                             + "/realms/retailstore/protocol/openid-connect/token");
+    private final String username;
+    private final String passwordEnv;
+    private final String defaultPassword;
     private String authorizationHeader;
     private Instant refreshAt = Instant.MIN;
+
+    public KeycloakAccessToken() {
+        this("raja", "RAJA_PASSWORD", "demo-throwaway-raja-pass");
+    }
+
+    public KeycloakAccessToken(String username, String passwordEnv, String defaultPassword) {
+        this.username = username;
+        this.passwordEnv = passwordEnv;
+        this.defaultPassword = defaultPassword;
+    }
+
+    public String username() {
+        return username;
+    }
 
     public synchronized String authorizationHeader() {
         Instant requestedAt = Instant.now();
@@ -35,14 +52,16 @@ public final class KeycloakAccessToken {
 
         String secret = envOrDefault("OAUTH2_CLIENT_SECRET", "demo-throwaway-oauth-secret");
         // The seeded user carries the tenant_id claim required by the gateway.
-        String password = envOrDefault("RAJA_PASSWORD", "demo-throwaway-raja-pass");
+        String password = envOrDefault(passwordEnv, defaultPassword);
         HttpRequest request =
                 HttpRequest.newBuilder(tokenEndpoint)
                         .timeout(REQUEST_TIMEOUT)
                         .header("Content-Type", "application/x-www-form-urlencoded")
                         .POST(
                                 HttpRequest.BodyPublishers.ofString(
-                                        "grant_type=password&client_id=retailstore-webapp&username=raja"
+                                        "grant_type=password&client_id=retailstore-webapp&username="
+                                                + URLEncoder.encode(
+                                                        username, StandardCharsets.UTF_8)
                                                 + "&client_secret="
                                                 + URLEncoder.encode(secret, StandardCharsets.UTF_8)
                                                 + "&password="
