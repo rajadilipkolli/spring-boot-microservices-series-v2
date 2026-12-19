@@ -46,6 +46,75 @@ jobs:
           paths:
             - ~/.m2
 
+  e2e-tests:
+    machine:
+      image: ubuntu-2404:current
+
+    steps:
+      - checkout
+      - run:
+          name: Skip build if last commit is by github-actions[bot]
+          command: |
+            AUTHOR=$(git log -1 --pretty=format:'%an')
+            if [ "$AUTHOR" = "github-actions[bot]" ]; then
+              echo "Last commit is by github-actions[bot], halting job."
+              circleci-agent step halt
+            fi
+      - run:
+          name: Install JDK 25
+          command: |
+            sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+      - run:
+          name: Generate Maven cache key
+          command: |
+            set -o pipefail
+            git ls-files -z -- 'pom.xml' ':(glob)**/pom.xml' |
+              LC_ALL=C sort -z |
+              xargs -0 -r sha256sum > /tmp/pom-checksums
+      - restore_cache:
+          keys:
+            - m2-v2-{{ checksum "/tmp/pom-checksums" }}
+      - run:
+          name: Build Keycloak Terraform Runner Image locally
+          command: |
+            docker build -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT -f deployment/terraform/Dockerfile deployment/terraform/
+      - run:
+          name: Start Services via Docker Compose
+          command: |
+            docker compose -f deployment/docker-compose.yml --profile terraform up -d
+      - run:
+          name: Wait for Services to be Ready
+          command: |
+            echo "Waiting for API Gateway to be healthy..."
+            timeout=240
+            elapsed=0
+            until curl -s http://localhost:8765/actuator/health | grep -q "UP"; do
+              if [ $elapsed -ge $timeout ]; then
+                echo "Timeout waiting for API Gateway to be healthy."
+                docker compose -f deployment/docker-compose.yml logs api-gateway
+                exit 1
+              fi
+              sleep 5
+              elapsed=$((elapsed + 5))
+            done
+            echo "API Gateway is UP."
+            sleep 15
+      - run:
+          name: Run End to End Tests
+          command: |
+            TF_VAR_webapp_client_secret="${TF_VAR_webapp_client_secret:-${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}}"
+            KEYCLOAK_RETAIL_PASSWORD="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
+            ./mvnw test -pl e2e-tests -DskipE2E=false \
+              "-Dkeycloak.client.secret=${TF_VAR_webapp_client_secret:-}" \
+              "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}"
+      - run:
+          name: Tear Down Services
+          when: always
+          command: |
+            docker compose -f deployment/docker-compose.yml down -v
+
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
@@ -53,6 +122,13 @@ workflows:
     # Inside the workflow, you define the jobs you want to run.
     jobs:
       - build-and-test:
+          filters:
+            branches:
+              only:
+                - main
+      - e2e-tests:
+          requires:
+            - build-and-test
           filters:
             branches:
               only:
