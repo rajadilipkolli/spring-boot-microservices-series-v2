@@ -49,13 +49,8 @@ jobs:
         run: |
           echo "Running Gatling tests via run-tests.sh"
           chmod +x ./run-tests.sh || true
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            echo "Running smoke test tier for PR"
-            ./run-tests.sh --profile quick --users 1 --duration 10
-          else
-            echo "Running full test tier for push"
-            ./run-tests.sh
-          fi
+          echo "Running full test tier for push"
+          ./run-tests.sh
 
       - name: Upload Gatling Reports
         if: always()

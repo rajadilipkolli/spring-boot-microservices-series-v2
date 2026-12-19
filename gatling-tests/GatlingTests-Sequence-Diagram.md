@@ -299,7 +299,7 @@ sequenceDiagram
 ## Key Performance Testing Features
 
 ### 🏥 Health Check Validation
-- **Pre-test verification** of all microservices via the orchestration scripts (`run-tests.sh` / `run-tests.ps1`)
+- **Pre-test verification** of all microservices via the orchestration script (`run-tests.sh`)
 - **Automated service discovery** through API Gateway
 - **Fail-fast approach** if services are unavailable before Gatling starts
 - **Automated warm-up** triggered by scripts to generate test data and allow asynchronous processing to complete
