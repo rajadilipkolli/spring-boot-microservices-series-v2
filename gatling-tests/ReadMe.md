@@ -7,7 +7,7 @@ This module contains a **Gatling performance testing suite** designed for high-c
 ## 🛠️ Tech Stack & Key Technologies
 
 - **Java**: Java 25
-- **Gatling**: 3.16.0 (`io.gatling.highcharts:gatling-charts-highcharts`)
+- **Gatling**: 3.17.0 (`io.gatling.highcharts:gatling-charts-highcharts`)
 - **Gatling Maven Plugin**: 4.21.12 (`io.gatling:gatling-maven-plugin`)
 - **Code Style**: Spotless 3.10.4 with Google Java Format (AOSP style)
 
@@ -15,7 +15,7 @@ This module contains a **Gatling performance testing suite** designed for high-c
 
 ## 📋 Overview
 
-The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, Ramp-down). All pre-flight health checks and the service warm-up request are handled by the `run-tests.sh` (or `run-tests.ps1`) orchestration scripts before Gatling starts, ensuring a stable environment for performance measurements.
+The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, Ramp-down). All pre-flight health checks and the service warm-up request are handled by the `run-tests.sh` orchestration script before Gatling starts, ensuring a stable environment for performance measurements.
 
 ---
 
@@ -60,12 +60,12 @@ All simulations follow a standard three-phase load pattern to provide reliable a
 
 ## ⚙️ Configuration Properties
 
-The following properties can be customized via Maven system properties. Note that the **runner scripts** (`run-tests.sh` and `run-tests.ps1`) provide their own high-load defaults, which override the baseline defaults defined in the Java code.
+The following properties can be customized via Maven system properties. Note that the **runner script** (`run-tests.sh`) provides its own high-load defaults, which override the baseline defaults defined in the Java code.
 
 | Property | Description | Script Default | Simulation Default |
 | :--- | :--- | :--- | :--- |
 | `baseUrl` | Base URL for the API Gateway | `http://localhost:8765` | `http://localhost:8765` |
-| `constantUsers` | Target users per second during steady-state | `20` (`run-tests.sh`) / `50` (`run-tests.ps1`) | `10` |
+| `constantUsers` | Target users per second during steady-state | `20` (`run-tests.sh`) | `10` |
 | `rampDuration` | Duration of ramp-up phase (seconds) | `30` | `30` |
 | `testDuration` | Duration of steady-state phase (seconds) | `300` | `60` |
 | `burstUsersPerSec` | Target rate for API Gateway tests | `50` | `30` |
