@@ -46,6 +46,8 @@ public class StressTestSimulation extends BaseLoadSimulation {
             // Order flow SLOs
             slo.request("Place order").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
             slo.request("Place order").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
+            slo.request("Get order status").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Get order status").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
 
             // Catalog and search SLOs
             slo.request("Browse catalog").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),

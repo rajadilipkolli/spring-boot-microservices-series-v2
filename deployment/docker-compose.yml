@@ -385,6 +385,11 @@ services:
       - OTEL_SERVICE_NAME=order-service
       - OTEL_RESOURCE_ATTRIBUTES=service.name=order-service,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
       - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
+      # Local load tests read order status after each order. Keep the limiter bounded
+      # without making requests wait for the next permit and hit the gateway timeout.
+      - RESILIENCE4J_RATELIMITER_INSTANCES_DEFAULT_LIMITFORPERIOD=60
+      - RESILIENCE4J_RATELIMITER_INSTANCES_DEFAULT_LIMITREFRESHPERIOD=1s
+      - RESILIENCE4J_RATELIMITER_INSTANCES_DEFAULT_TIMEOUTDURATION=0s
       - LOGGING_LEVEL_COM_EXAMPLE_COMMON_LOGGING_LOGGINGASPECT=WARN
       - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -XX:MaxDirectMemorySize=64m -Xmx768m --enable-native-access=ALL-UNNAMED
     #      - SPRING_LIQUIBASE_CONTEXTS=sample-data
