@@ -32,6 +32,7 @@ import org.springframework.web.client.RestClientException;
 @ExtendWith(MockitoExtension.class)
 class UserRegistrationServiceTest {
 
+    private static final String REGISTRATION_TENANT = "shop-a";
     private static final String TEST_USERNAME = "testuser";
     private static final String TEST_EMAIL = "test@example.com";
     private static final String TEST_PASSWORD = "AbcXyz@123";
@@ -46,7 +47,8 @@ class UserRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        userRegistrationService = new UserRegistrationService(registrationService, customerServiceClient, "shop-a");
+        userRegistrationService =
+                new UserRegistrationService(registrationService, customerServiceClient, REGISTRATION_TENANT);
     }
 
     private static RegistrationRequest validRegistrationRequest() {
@@ -69,7 +71,7 @@ class UserRegistrationServiceTest {
     void shouldRegisterUserAndCustomerSuccessfully() {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenAnswer(invocation -> {
-                    assertThat(TenantContext.getTenantId()).contains("shop-a");
+                    assertThat(TenantContext.getTenantId()).contains(REGISTRATION_TENANT);
                     return new CustomerResponse(
                             1L,
                             TEST_USERNAME,
@@ -84,12 +86,13 @@ class UserRegistrationServiceTest {
                             BigDecimal.valueOf(10_000));
                 });
 
-        CustomerResponse response = TenantContext.callWithTenant(
-                "caller", () -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()));
+        var request = validRegistrationRequest();
+        CustomerResponse response =
+                TenantContext.callWithTenant("caller", () -> userRegistrationService.registerUserAndCustomer(request));
 
         assertThat(response).isNotNull();
         assertThat(response.customerId()).isEqualTo(1L);
-        verify(registrationService).registerUser(any(RegistrationRequest.class));
+        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
         verify(customerServiceClient).getOrCreateCustomer(any(CustomerRequest.class));
     }
 
@@ -100,10 +103,11 @@ class UserRegistrationServiceTest {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenThrow(failure);
 
-        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()))
+        var request = validRegistrationRequest();
+        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(request))
                 .isSameAs(failure);
 
-        verify(registrationService).registerUser(any(RegistrationRequest.class));
+        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
         verify(registrationService).deleteUserByUsername(TEST_USERNAME);
     }
 
@@ -113,10 +117,11 @@ class UserRegistrationServiceTest {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenThrow(failure);
 
-        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()))
+        var request = validRegistrationRequest();
+        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(request))
                 .isSameAs(failure);
 
-        verify(registrationService).registerUser(any(RegistrationRequest.class));
+        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
         verify(registrationService, never()).deleteUserByUsername(any());
     }
 
