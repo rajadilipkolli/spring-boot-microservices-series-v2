@@ -12,20 +12,19 @@ import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.enhancedProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
-import static io.gatling.javaapi.core.CoreDsl.details;
 import static io.gatling.javaapi.core.CoreDsl.exec;
-import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.jsonPath;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static io.gatling.javaapi.core.CoreDsl.slo;
 import static io.gatling.javaapi.core.CoreDsl.tryMax;
 import static io.gatling.javaapi.http.HttpDsl.header;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
 
-import io.gatling.javaapi.core.Assertion;
 import io.gatling.javaapi.core.ChainBuilder;
 import io.gatling.javaapi.core.ScenarioBuilder;
+import io.gatling.javaapi.core.Slo;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
@@ -254,18 +253,18 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                         .plus(steadyStateDuration)
                         .plus(rampDuration)
                         .plus(Duration.ofMinutes(1)),
-                new Assertion[] {
-                    // Add global performance SLA assertions
-                    global().responseTime().mean().lt(SLA_MEAN_MS), // Mean response time
-                    global().responseTime().percentile(95).lt(SLA_P95_MS), // 95% of responses
-                    global().responseTime().percentile(99).lt(SLA_P99_MS), // 99% of responses
-                    global().successfulRequests().percent().gt(95.0), // More than 95% success
-                    global().failedRequests().percent().lt(5.0), // Less than 5% failed requests
-                    // Request-specific assertions for detailed metrics
-                    details("Create product").responseTime().mean().lt(1000),
-                    details("Create product").successfulRequests().percent().gt(90.0),
-                    details("Create order with product").responseTime().mean().lt(10000),
-                    details("Update inventory").responseTime().mean().lt(800)
+                new Slo[] {
+                    // Add global performance SLA SLOs
+                    slo.requests().responseTime().mean().lt(SLA_MEAN_MS), // Mean response time
+                    slo.requests().responseTime().percentile(95).lt(SLA_P95_MS), // 95% of responses
+                    slo.requests().responseTime().percentile(99).lt(SLA_P99_MS), // 99% of responses
+                    slo.requests().successRatio().gt(95.0), // More than 95% success
+                    slo.requests().errorRatio().lt(5.0), // Less than 5% failed requests
+                    // Request-specific SLOs for detailed metrics
+                    slo.request("Create product").responseTime().mean().lt(1000),
+                    slo.request("Create product").successRatio().gt(90.0),
+                    slo.request("Create order with product").responseTime().mean().lt(10000),
+                    slo.request("Update inventory").responseTime().mean().lt(800)
                 },
                 productWorkflow.injectOpen(
                         rampUsersPerSec(0).to(targetRate).during(rampDuration),

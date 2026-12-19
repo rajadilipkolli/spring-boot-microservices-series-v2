@@ -10,14 +10,13 @@ import static config.Configuration.SLA_STRESS_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.enhancedProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
-import static io.gatling.javaapi.core.CoreDsl.details;
-import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static io.gatling.javaapi.core.CoreDsl.slo;
 
-import io.gatling.javaapi.core.Assertion;
 import io.gatling.javaapi.core.Choice;
 import io.gatling.javaapi.core.ScenarioBuilder;
+import io.gatling.javaapi.core.Slo;
 import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,33 +34,30 @@ public class StressTestSimulation extends BaseLoadSimulation {
     private static final int MAX_USERS = CONSTANT_USERS;
     private static final int PLATEAU_DURATION_SECONDS = TEST_DURATION_SECONDS;
 
-    // Assertions configuration
-    private Assertion[] getDefaultAssertions() {
-        return new Assertion[] {
-            // Global performance assertions
-            global().responseTime().mean().lt(SLA_STRESS_MEAN_MS),
-            global().responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
-            global().responseTime().percentile(99).lt(SLA_STRESS_P99_MS),
-            global().failedRequests().percent().lt(SLA_MAX_ERROR_PERCENT),
+    // SLOs configuration
+    private Slo[] getDefaultSlos() {
+        return new Slo[] {
+            // Global performance SLOs
+            slo.requests().responseTime().mean().lt(SLA_STRESS_MEAN_MS),
+            slo.requests().responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
+            slo.requests().responseTime().percentile(99).lt(SLA_STRESS_P99_MS),
+            slo.requests().errorRatio().lt(SLA_MAX_ERROR_PERCENT),
 
-            // Order flow assertions
-            details("Place order").successfulRequests().percent().gt(SLA_MIN_SUCCESS_PERCENT),
-            details("Place order").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
+            // Order flow SLOs
+            slo.request("Place order").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Place order").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
 
-            // Catalog and search assertions
-            details("Browse catalog").successfulRequests().percent().gt(SLA_MIN_SUCCESS_PERCENT),
-            details("Browse catalog").responseTime().percentile(95).lt(2000),
-            details("Search products").successfulRequests().percent().gt(SLA_MIN_SUCCESS_PERCENT),
-            details("Search products").responseTime().percentile(95).lt(2000),
+            // Catalog and search SLOs
+            slo.request("Browse catalog").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Browse catalog").responseTime().percentile(95).lt(2000),
+            slo.request("Search products").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Search products").responseTime().percentile(95).lt(2000),
 
-            // Product detail and inventory assertions
-            details("Get product detail")
-                    .successfulRequests()
-                    .percent()
-                    .gt(SLA_MIN_SUCCESS_PERCENT),
-            details("Get product detail").responseTime().percentile(95).lt(2000),
-            details("Update inventory").successfulRequests().percent().gt(SLA_MIN_SUCCESS_PERCENT),
-            details("Update inventory").responseTime().percentile(95).lt(2000)
+            // Product detail and inventory SLOs
+            slo.request("Get product detail").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Get product detail").responseTime().percentile(95).lt(2000),
+            slo.request("Update inventory").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Update inventory").responseTime().percentile(95).lt(2000)
         };
     }
 
@@ -92,7 +88,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
 
         this.setUpSimulation(
                 rampDuration.plus(plateauDuration).plus(rampDuration).plus(Duration.ofMinutes(1)),
-                getDefaultAssertions(),
+                getDefaultSlos(),
                 mainLoadScenario.injectOpen(
                         rampUsersPerSec(1).to(MAX_USERS).during(rampDuration),
                         constantUsersPerSec(MAX_USERS).during(plateauDuration),

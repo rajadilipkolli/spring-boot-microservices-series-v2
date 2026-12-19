@@ -6,20 +6,19 @@ import static config.Configuration.SLA_GATEWAY_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.enhancedProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
-import static io.gatling.javaapi.core.CoreDsl.details;
 import static io.gatling.javaapi.core.CoreDsl.exec;
-import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.randomSwitch;
 import static io.gatling.javaapi.core.CoreDsl.repeat;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static io.gatling.javaapi.core.CoreDsl.slo;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
 
-import io.gatling.javaapi.core.Assertion;
 import io.gatling.javaapi.core.ChainBuilder;
 import io.gatling.javaapi.core.Choice;
 import io.gatling.javaapi.core.ScenarioBuilder;
+import io.gatling.javaapi.core.Slo;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
@@ -115,18 +114,18 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
                         .plus(SUSTAIN_DURATION)
                         .plus(RAMP_DURATION)
                         .plus(Duration.ofMinutes(1)),
-                new Assertion[] {
+                new Slo[] {
                     // P99 latency SLA across all gateway scenarios
-                    global().responseTime().percentile(99).lt(SLA_GATEWAY_P99_MS),
+                    slo.requests().responseTime().percentile(99).lt(SLA_GATEWAY_P99_MS),
                     // Rate limiting: rapid requests return 429 which is accepted — no timeouts
                     // or 500s allowed
-                    details("Rapid catalog request").failedRequests().percent().is(0.0),
+                    slo.request("Rapid catalog request").errorRatio().is(0.0),
                     // Circuit breaker: error-path requests may return 503 — no true failures
                     // allowed
-                    details("Trigger error path").failedRequests().percent().is(0.0),
+                    slo.request("Trigger error path").errorRatio().is(0.0),
                     // Mixed load: normal browse/search/inventory — must succeed fully
-                    details("Browse catalog").failedRequests().percent().is(0.0),
-                    details("Get inventory").failedRequests().percent().is(0.0)
+                    slo.request("Browse catalog").errorRatio().is(0.0),
+                    slo.request("Get inventory").errorRatio().is(0.0)
                 },
                 rateLimitingScenario.injectOpen(
                         rampUsersPerSec(0).to(RATE_LIMIT_RATE).during(RAMP_DURATION),
