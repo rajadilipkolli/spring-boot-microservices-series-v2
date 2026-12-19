@@ -7,19 +7,18 @@ import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.validProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
-import static io.gatling.javaapi.core.CoreDsl.details;
 import static io.gatling.javaapi.core.CoreDsl.exec;
-import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.repeat;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static io.gatling.javaapi.core.CoreDsl.slo;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
 
-import io.gatling.javaapi.core.Assertion;
 import io.gatling.javaapi.core.ChainBuilder;
 import io.gatling.javaapi.core.Choice;
 import io.gatling.javaapi.core.ScenarioBuilder;
+import io.gatling.javaapi.core.Slo;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
@@ -104,19 +103,19 @@ public class ResilienceTestSimulation extends BaseLoadSimulation {
                         .plus(STEADY_STATE_DURATION)
                         .plus(RAMP_DURATION)
                         .plus(Duration.ofMinutes(1)),
-                new Assertion[] {
+                new Slo[] {
                     // P95 latency SLA across all requests
-                    global().responseTime().percentile(95).lt(SLA_RESILIENCE_P95_MS),
+                    slo.requests().responseTime().percentile(95).lt(SLA_RESILIENCE_P95_MS),
                     // Valid product creation must succeed: no protocol errors or timeouts
-                    details("Create product").failedRequests().percent().is(0.0),
+                    slo.request("Create product").errorRatio().is(0.0),
                     // Invalid product creation is expected to be rejected with 4xx — must not
                     // 500
-                    details("Create invalid product").failedRequests().percent().is(0.0),
+                    slo.request("Create invalid product").errorRatio().is(0.0),
                     // Concurrent read: 200 and 404 are both accepted — this must not timeout
-                    details("Get product concurrently").failedRequests().percent().is(0.0),
+                    slo.request("Get product concurrently").errorRatio().is(0.0),
                     // Circuit breaker probe: 429/503 are accepted — must not produce 500s or
                     // timeouts
-                    details("Circuit breaker probe").failedRequests().percent().is(0.0)
+                    slo.request("Circuit breaker probe").errorRatio().is(0.0)
                 },
                 resilienceScenario.injectOpen(
                         rampUsersPerSec(0).to(TARGET_RATE).during(RAMP_DURATION),

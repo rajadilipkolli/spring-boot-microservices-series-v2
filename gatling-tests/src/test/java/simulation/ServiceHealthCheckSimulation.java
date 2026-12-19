@@ -2,8 +2,8 @@ package simulation;
 
 import static config.Configuration.HTTP_PROTOCOL;
 import static io.gatling.javaapi.core.CoreDsl.atOnceUsers;
-import static io.gatling.javaapi.core.CoreDsl.global;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
+import static io.gatling.javaapi.core.CoreDsl.slo;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
 
@@ -39,6 +39,6 @@ public class ServiceHealthCheckSimulation extends BaseLoadSimulation {
         // Set up the simulation with minimal load since we're just testing health checks
         setUp(healthCheckScenario.injectOpen(atOnceUsers(1)))
                 .protocols(HTTP_PROTOCOL)
-                .assertions(global().failedRequests().count().is(0L));
+                .slos(slo.requests().errorCount().is(0L));
     }
 }
