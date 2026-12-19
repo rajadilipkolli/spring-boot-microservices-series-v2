@@ -325,7 +325,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1400m
+          # Leave room for buildpack JVM overhead with the 768 MiB heap.
+          memory: 1792m
     ports:
       - "18181:18181"
     networks:
@@ -360,7 +361,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1400m
+          # Leave room for buildpack JVM overhead with the 768 MiB heap.
+          memory: 1792m
     ports:
       - "18282:18282"
     networks:
@@ -395,7 +397,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1400m
+          # Leave room for buildpack JVM overhead with the 768 MiB heap.
+          memory: 1792m
     ports:
       - "18085:18085"
     networks:
