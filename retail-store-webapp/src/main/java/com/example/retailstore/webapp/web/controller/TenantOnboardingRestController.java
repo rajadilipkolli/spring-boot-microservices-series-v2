@@ -8,6 +8,8 @@ import com.example.retailstore.webapp.model.response.TenantOnboardingResponse;
 import com.example.retailstore.webapp.model.response.UserSummary;
 import com.example.retailstore.webapp.services.UserRegistrationService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +31,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Validated
 public class TenantOnboardingRestController {
+
+    public record UserTenantReassignmentResponse(String username, String tenantId, String message) {}
+
+    public record BulkTenantReassignmentResponse(
+            List<String> usernames,
+            String tenantId,
+            int updatedCount,
+            Map<String, String> failed,
+            int failedCount,
+            String message) {}
 
     private static final Logger log = LoggerFactory.getLogger(TenantOnboardingRestController.class);
 
@@ -56,24 +68,24 @@ public class TenantOnboardingRestController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, String>> reassignUserTenant(
+    public ResponseEntity<UserTenantReassignmentResponse> reassignUserTenant(
             @PathVariable @NotBlank String username, @Valid @RequestBody TenantReassignmentRequest request) {
         log.info("Admin reassigning user '{}' to tenant '{}'", username, request.tenantId());
         userRegistrationService.reassignUserTenant(username, request.tenantId());
         return ResponseEntity.ok(
-                Map.of(
-                        "username",
+                new UserTenantReassignmentResponse(
                         username,
-                        "tenantId",
                         request.tenantId(),
-                        "message",
                         "User tenant updated in Keycloak. Existing customer records, balances, and orders remain under the previous tenant and are not transferred. User must re-login for the new tenant to take effect."));
     }
 
     @GetMapping(value = "/api/admin/tenants/users", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<UserSummary>> searchUsers(@RequestParam(defaultValue = "") String query) {
-        return ResponseEntity.ok(userRegistrationService.searchUsers(query.trim()));
+    public ResponseEntity<List<UserSummary>> searchUsers(
+            @RequestParam(defaultValue = "") String query,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok(userRegistrationService.searchUsers(query.trim(), page, size));
     }
 
     @PutMapping(
@@ -81,7 +93,7 @@ public class TenantOnboardingRestController {
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, Object>> reassignUsersTenant(
+    public ResponseEntity<BulkTenantReassignmentResponse> reassignUsersTenant(
             @Valid @RequestBody BulkTenantReassignmentRequest request) {
         log.info(
                 "Admin reassigning {} user(s) to tenant '{}'",
@@ -106,18 +118,7 @@ public class TenantOnboardingRestController {
                         + "'. Existing customer records, balances, and orders remain under their previous tenant and are not transferred.";
         HttpStatus status = failedCount == 0 ? HttpStatus.OK : HttpStatus.MULTI_STATUS;
         return ResponseEntity.status(status)
-                .body(Map.of(
-                        "usernames",
-                        result.updated(),
-                        "tenantId",
-                        request.tenantId(),
-                        "updatedCount",
-                        updatedCount,
-                        "failed",
-                        result.failed(),
-                        "failedCount",
-                        failedCount,
-                        "message",
-                        message));
+                .body(new BulkTenantReassignmentResponse(
+                        result.updated(), request.tenantId(), updatedCount, result.failed(), failedCount, message));
     }
 }

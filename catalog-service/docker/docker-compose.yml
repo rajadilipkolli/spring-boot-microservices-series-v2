@@ -150,3 +150,6 @@ services:
 
 networks:
   catalog-network:
+
+volumes:
+  redis_data:

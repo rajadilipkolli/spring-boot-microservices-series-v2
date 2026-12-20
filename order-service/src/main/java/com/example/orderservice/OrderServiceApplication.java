@@ -6,8 +6,8 @@
 
 package com.example.orderservice;
 
+import com.example.orderservice.aot.OrderServiceRuntimeHints;
 import com.example.orderservice.config.ApplicationProperties;
-import com.example.orderservice.config.OrderServiceRuntimeHints;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;

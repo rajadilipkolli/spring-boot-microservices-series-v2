@@ -5,6 +5,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const tableBody = document.getElementById('usersTableBody');
     const selectAllCheckbox = document.getElementById('selectAllUsers');
     const alertBox = document.getElementById('reassignAlert');
+    const prevPageBtn = document.getElementById('prevUsersPageBtn');
+    const nextPageBtn = document.getElementById('nextUsersPageBtn');
+    const pageIndicator = document.getElementById('usersPageIndicator');
+    const pageSize = 50;
+    let currentPage = 0;
 
     if (!searchForm || !bulkForm) {
         return;
@@ -59,20 +64,30 @@ document.addEventListener('DOMContentLoaded', function () {
         resultsSection.classList.remove('d-none');
     }
 
-    async function runSearch(preserveAlert) {
+    async function runSearch(preserveAlert, page = currentPage) {
         const currentGeneration = ++searchGeneration;
         const searchBtn = document.getElementById('searchUsersBtn');
         const query = document.getElementById('userSearchQuery').value.trim();
 
+        currentPage = Math.max(0, page);
         searchBtn.disabled = true;
         try {
-            const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}`);
+            const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${currentPage}&size=${pageSize}`);
             const body = await response.json().catch(() => ([]));
             if (currentGeneration !== searchGeneration) {
                 return;
             }
             if (response.ok) {
                 renderUsers(body, preserveAlert);
+                if (pageIndicator) {
+                    pageIndicator.textContent = `Page ${currentPage + 1}`;
+                }
+                if (prevPageBtn) {
+                    prevPageBtn.disabled = currentPage === 0;
+                }
+                if (nextPageBtn) {
+                    nextPageBtn.disabled = !Array.isArray(body) || body.length < pageSize;
+                }
             } else {
                 showAlert('danger', body.detail || body.message || `Failed to search users (HTTP ${response.status}).`);
             }
@@ -90,8 +105,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
     searchForm.addEventListener('submit', function (event) {
         event.preventDefault();
-        runSearch(false);
+        runSearch(false, 0);
     });
+
+    if (prevPageBtn) {
+        prevPageBtn.addEventListener('click', function () {
+            if (currentPage > 0) {
+                runSearch(false, currentPage - 1);
+            }
+        });
+    }
+
+    if (nextPageBtn) {
+        nextPageBtn.addEventListener('click', function () {
+            runSearch(false, currentPage + 1);
+        });
+    }
 
     selectAllCheckbox.addEventListener('change', function () {
         const checkboxes = tableBody.querySelectorAll('.user-select-checkbox');

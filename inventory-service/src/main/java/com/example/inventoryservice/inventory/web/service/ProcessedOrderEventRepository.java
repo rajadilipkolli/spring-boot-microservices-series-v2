@@ -25,7 +25,7 @@ interface ProcessedOrderEventRepository
      * @param processedAt timestamp of processing
      * @return 1 if claimed successfully, 0 if already claimed
      */
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query(
             value =
                     """
@@ -49,7 +49,7 @@ interface ProcessedOrderEventRepository
      * @param resultStatus outcome status (e.g. ACCEPT, REJECT)
      * @return number of affected rows
      */
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query(
             value =
                     """

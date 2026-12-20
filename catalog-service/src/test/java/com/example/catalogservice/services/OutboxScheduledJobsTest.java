@@ -76,7 +76,7 @@ class OutboxScheduledJobsTest {
         when(repository.reapOrphanedEvents(any(), anyInt()))
                 .thenReturn(work.asMono().doOnSubscribe(ignored -> subscribed.countDown()));
         OutboxHousekeepingService housekeeping =
-                new OutboxHousekeepingService(repository, properties, registry);
+                new OutboxHousekeepingService(repository, properties, registry, 7, 30);
         assertWaits(housekeeping::scheduledReap, subscribed, () -> work.tryEmitValue(1L));
     }
 
@@ -91,7 +91,7 @@ class OutboxScheduledJobsTest {
         when(repository.countByStatus(OutboxEventStatus.FAILED))
                 .thenReturn(work.asMono().doOnSubscribe(ignored -> subscribed.countDown()));
         OutboxHousekeepingService housekeeping =
-                new OutboxHousekeepingService(repository, properties, registry);
+                new OutboxHousekeepingService(repository, properties, registry, 7, 30);
         assertWaits(housekeeping::updateMetrics, subscribed, () -> work.tryEmitValue(3L));
         assertThat(registry.get("outbox.events.failed").gauge().value()).isEqualTo(3);
     }
@@ -105,7 +105,7 @@ class OutboxScheduledJobsTest {
         when(repository.deleteAllByStatusAndCreatedAtBefore(any(), any()))
                 .thenReturn(work.asMono().doOnSubscribe(ignored -> subscribed.countDown()));
         OutboxHousekeepingService housekeeping =
-                new OutboxHousekeepingService(repository, properties, registry);
+                new OutboxHousekeepingService(repository, properties, registry, 7, 30);
         assertWaits(housekeeping::cleanupPublishedEvents, subscribed, () -> work.tryEmitValue(2));
     }
 
@@ -118,7 +118,7 @@ class OutboxScheduledJobsTest {
         when(repository.deleteAllByStatusAndProcessedAtBefore(any(), any()))
                 .thenReturn(work.asMono().doOnSubscribe(ignored -> subscribed.countDown()));
         OutboxHousekeepingService housekeeping =
-                new OutboxHousekeepingService(repository, properties, registry);
+                new OutboxHousekeepingService(repository, properties, registry, 7, 30);
         assertWaits(housekeeping::cleanupFailedEvents, subscribed, () -> work.tryEmitValue(2));
     }
 

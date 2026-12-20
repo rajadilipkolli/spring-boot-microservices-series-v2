@@ -4,7 +4,7 @@
 </p>
 ***/
 
-package com.example.orderservice.services;
+package com.example.orderservice.client;
 
 import com.example.common.logging.Loggable;
 import java.util.List;

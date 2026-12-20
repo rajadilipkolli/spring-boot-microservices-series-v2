@@ -4,7 +4,7 @@
 </p>
 ***/
 
-package com.example.orderservice.config.kafka;
+package com.example.orderservice.streams;
 
 import static com.example.orderservice.utils.AppConstants.ORDERS_TOPIC;
 import static com.example.orderservice.utils.AppConstants.PAYMENT_ORDERS_TOPIC;
@@ -49,6 +49,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.kafka.autoconfigure.KafkaConfigBuilder;
 import org.springframework.boot.kafka.autoconfigure.KafkaProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -122,7 +123,7 @@ class KafkaStreamsConfig {
 
     @Bean
     DeadLetterPublishingRecoverer deadLetterPublishingRecoverer(KafkaProperties properties) {
-        Map<String, Object> props = properties.buildProducerProperties();
+        Map<String, Object> props = KafkaConfigBuilder.of(properties).producer().build();
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
 

@@ -50,9 +50,16 @@ spring:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
+      data-source-properties:
+        reWriteBatchedInserts: true
+        socketTimeout: 30
+        tcpKeepAlive: true
+        ApplicationName: inventory-service
   jpa:
     properties:
       hibernate:
+        order_inserts: true
+        order_updates: true
         session:
           events:
             log:

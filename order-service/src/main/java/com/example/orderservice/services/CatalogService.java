@@ -8,6 +8,7 @@ package com.example.orderservice.services;
 
 import com.example.common.logging.LogSanitizer;
 import com.example.common.logging.Loggable;
+import com.example.orderservice.client.CatalogServiceProxy;
 import com.example.orderservice.config.ApplicationProperties;
 import com.example.orderservice.model.response.ProductVerificationResult;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;

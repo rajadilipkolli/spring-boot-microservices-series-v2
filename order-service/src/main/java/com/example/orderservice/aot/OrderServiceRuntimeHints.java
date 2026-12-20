@@ -4,7 +4,7 @@
 </p>
 ***/
 
-package com.example.orderservice.config;
+package com.example.orderservice.aot;
 
 import com.example.orderservice.entities.OrderItem;
 import com.example.orderservice.mapper.OrderMapperDecorator;
@@ -261,7 +261,7 @@ public class OrderServiceRuntimeHints implements RuntimeHintsRegistrar {
                         MemberCategory.ACCESS_DECLARED_FIELDS)
                 .registerType(
                         TypeReference.of(
-                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder"),
+                                "com.example.orderservice.streams.KafkaStreamsConfig$TenantOrder"),
                         MemberCategory.INVOKE_DECLARED_CONSTRUCTORS,
                         MemberCategory.INVOKE_DECLARED_METHODS,
                         MemberCategory.ACCESS_DECLARED_FIELDS)

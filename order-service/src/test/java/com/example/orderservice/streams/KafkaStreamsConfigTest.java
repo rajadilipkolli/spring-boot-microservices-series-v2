@@ -4,7 +4,7 @@
 </p>
 ***/
 
-package com.example.orderservice.config.kafka;
+package com.example.orderservice.streams;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.any;

@@ -69,6 +69,13 @@ public interface IdentityProviderPort {
     }
 
     /**
+     * Searches users in the identity provider with pagination offset and limit.
+     */
+    default List<UserSummary> searchUsers(String query, int first, int max) {
+        return searchUsers(query);
+    }
+
+    /**
      * Deletes a user account matching the username.
      *
      * @param username the username to remove from the identity provider

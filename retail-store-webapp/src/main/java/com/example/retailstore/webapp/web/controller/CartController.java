@@ -37,23 +37,33 @@ public class CartController {
      */
     @GetMapping
     public CartState getCart(HttpSession session) {
-        return cartService.getCart(session);
+        CartState existing = (CartState) session.getAttribute(CartService.CART_SESSION_KEY);
+        CartState cart = cartService.getOrCreateCart(existing);
+        if (existing == null) {
+            session.setAttribute(CartService.CART_SESSION_KEY, cart);
+        }
+        return cart;
     }
 
     @PostMapping
     public ResponseEntity<?> updateCart(@RequestBody @Valid CartState cart, HttpSession session) {
+        CartState existing = (CartState) session.getAttribute(CartService.CART_SESSION_KEY);
         return cartService
-                .updateCart(cart, session)
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .updateCart(existing, cart)
+                .<ResponseEntity<?>>map(updated -> {
+                    session.setAttribute(CartService.CART_SESSION_KEY, updated);
+                    return ResponseEntity.ok(updated);
+                })
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.CONFLICT).body("Stale cart data"));
     }
 
     @DeleteMapping
     public ResponseEntity<?> deleteCart(@RequestParam(required = false) String revision, HttpSession session) {
-        boolean deleted = cartService.deleteCart(revision, session);
-        if (!deleted) {
+        CartState existing = (CartState) session.getAttribute(CartService.CART_SESSION_KEY);
+        if (!cartService.canDelete(existing, revision)) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body("Stale cart data");
         }
+        session.removeAttribute(CartService.CART_SESSION_KEY);
         return ResponseEntity.noContent().build();
     }
 }

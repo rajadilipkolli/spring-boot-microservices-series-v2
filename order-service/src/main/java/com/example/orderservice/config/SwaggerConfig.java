@@ -25,6 +25,6 @@ class SwaggerConfig {
 
     @Bean
     ForwardedHeaderFilter forwardedHeaderFilter() {
-        return new ForwardedHeaderFilter();
+        return new ForwardedHeaderFilter(true);
     }
 }

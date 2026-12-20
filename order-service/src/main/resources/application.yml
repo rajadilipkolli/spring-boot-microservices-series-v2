@@ -72,9 +72,19 @@ spring:
     hikari:
       maximum-pool-size: 30
       minimum-idle: 10
+      data-source-properties:
+        reWriteBatchedInserts: true
+        socketTimeout: 30
+        tcpKeepAlive: true
+        ApplicationName: order-service
   jpa:
     properties:
       hibernate:
+        default_batch_fetch_size: 25
+        session:
+          events:
+            log:
+              LOG_QUERIES_SLOWER_THAN_MS: 250
         jdbc:
           time_zone: UTC
   testcontainers:

@@ -144,6 +144,15 @@ public class UserRegistrationService {
         return identityProviderPort.searchUsers(query);
     }
 
+    /**
+     * Searches users in the identity provider matching {@code query} with page-based pagination.
+     */
+    public List<UserSummary> searchUsers(String query, int page, int size) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        return identityProviderPort.searchUsers(query, safePage * safeSize, safeSize);
+    }
+
     private CustomerResponse registerUserAndCustomer(
             RegistrationRequest request,
             String tenantId,

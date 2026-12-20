@@ -15,36 +15,32 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpSession;
 
 class CartServiceTest {
 
     private CartService cartService;
-    private MockHttpSession session;
 
     @BeforeEach
     void setUp() {
         cartService = new CartService();
-        session = new MockHttpSession();
     }
 
     @Test
-    @DisplayName("Should initialize empty cart when no cart in session")
+    @DisplayName("Should initialize empty cart when no cart exists")
     void shouldInitializeEmptyCart() {
-        CartState cart = cartService.getCart(session);
+        CartState cart = cartService.getOrCreateCart(null);
 
         assertThat(cart).isNotNull();
         assertThat(cart.items()).isEmpty();
         assertThat(cart.totalAmount()).isEqualTo(BigDecimal.ZERO);
         assertThat(cart.revision()).isNotBlank();
-        assertThat(session.getAttribute(CartService.CART_SESSION_KEY)).isSameAs(cart);
     }
 
     @Test
-    @DisplayName("Should return existing cart when present in session")
+    @DisplayName("Should return existing cart when present")
     void shouldReturnExistingCart() {
-        CartState initial = cartService.getCart(session);
-        CartState retrieved = cartService.getCart(session);
+        CartState initial = cartService.getOrCreateCart(null);
+        CartState retrieved = cartService.getOrCreateCart(initial);
 
         assertThat(retrieved).isSameAs(initial);
     }
@@ -52,12 +48,12 @@ class CartServiceTest {
     @Test
     @DisplayName("Should update cart when revision matches")
     void shouldUpdateCartWhenRevisionMatches() {
-        CartState initial = cartService.getCart(session);
+        CartState initial = cartService.getOrCreateCart(null);
 
         List<CartItem> items = List.of(new CartItem("P100", "Product 100", BigDecimal.valueOf(10.50), 2));
         CartState toUpdate = new CartState(items, BigDecimal.valueOf(21.00), initial.revision());
 
-        Optional<CartState> updated = cartService.updateCart(toUpdate, session);
+        Optional<CartState> updated = cartService.updateCart(initial, toUpdate);
 
         assertThat(updated).isPresent();
         assertThat(updated.get().items()).hasSize(1);
@@ -68,33 +64,27 @@ class CartServiceTest {
     @Test
     @DisplayName("Should reject update when revision is stale")
     void shouldRejectUpdateWhenRevisionIsStale() {
-        cartService.getCart(session);
+        CartState initial = cartService.getOrCreateCart(null);
 
         CartState staleUpdate = new CartState(List.of(), BigDecimal.ZERO, "stale-revision-identifier");
-        Optional<CartState> result = cartService.updateCart(staleUpdate, session);
+        Optional<CartState> result = cartService.updateCart(initial, staleUpdate);
 
         assertThat(result).isEmpty();
     }
 
     @Test
-    @DisplayName("Should delete cart when revision matches")
+    @DisplayName("Should allow delete when revision matches")
     void shouldDeleteCartWhenRevisionMatches() {
-        CartState initial = cartService.getCart(session);
+        CartState initial = cartService.getOrCreateCart(null);
 
-        boolean deleted = cartService.deleteCart(initial.revision(), session);
-
-        assertThat(deleted).isTrue();
-        assertThat(session.getAttribute(CartService.CART_SESSION_KEY)).isNull();
+        assertThat(cartService.canDelete(initial, initial.revision())).isTrue();
     }
 
     @Test
     @DisplayName("Should reject delete when revision is stale")
     void shouldRejectDeleteWhenRevisionIsStale() {
-        cartService.getCart(session);
+        CartState initial = cartService.getOrCreateCart(null);
 
-        boolean deleted = cartService.deleteCart("wrong-revision", session);
-
-        assertThat(deleted).isFalse();
-        assertThat(session.getAttribute(CartService.CART_SESSION_KEY)).isNotNull();
+        assertThat(cartService.canDelete(initial, "wrong-revision")).isFalse();
     }
 }

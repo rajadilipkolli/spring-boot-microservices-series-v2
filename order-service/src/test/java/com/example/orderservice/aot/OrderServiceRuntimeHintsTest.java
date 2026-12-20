@@ -4,7 +4,7 @@
 </p>
 ***/
 
-package com.example.orderservice.config;
+package com.example.orderservice.aot;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -189,13 +189,13 @@ class OrderServiceRuntimeHintsTest {
                                 "org.springframework.modulith.events.kafka."
                                         + "KafkaEventExternalizerConfiguration$KafkaOutboxConfiguration$JobRunrOutboxAutoConfiguration"),
                         TypeReference.of(
-                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder"));
+                                "com.example.orderservice.streams.KafkaStreamsConfig$TenantOrder"));
 
         assertThat(
                         RuntimeHintsPredicates.reflection()
                                 .onType(
                                         TypeReference.of(
-                                                "com.example.orderservice.config.kafka.KafkaStreamsConfig$TenantOrder")))
+                                                "com.example.orderservice.streams.KafkaStreamsConfig$TenantOrder")))
                 .accepts(hints);
 
         assertThat(
