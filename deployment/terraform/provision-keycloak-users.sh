@@ -45,3 +45,25 @@ set_password() {
 
 set_password raja "$KEYCLOAK_RAJA_PASSWORD"
 set_password retail "$KEYCLOAK_RETAIL_PASSWORD"
+
+# The webapp's client-credentials token creates customers for self-registration
+# in the default tenant. The OIDC mapper reads this attribute from the service user.
+admin_url="${TF_VAR_keycloak_url}/admin/realms/retailstore"
+client_id="$(curl --fail --silent --show-error --get \
+  ${CURL_CA_BUNDLE:+--cacert "$CURL_CA_BUNDLE"} \
+  --header "Authorization: Bearer ${token}" \
+  --data-urlencode 'clientId=retailstore-webapp' "${admin_url}/clients" |
+  jq --exit-status --raw-output '.[] | select(.clientId == "retailstore-webapp") | .id')"
+service_user="$(curl --fail --silent --show-error \
+  ${CURL_CA_BUNDLE:+--cacert "$CURL_CA_BUNDLE"} \
+  --header "Authorization: Bearer ${token}" \
+  "${admin_url}/clients/${client_id}/service-account-user")"
+service_user_id="$(printf '%s' "$service_user" | jq --exit-status --raw-output '.id')"
+printf '%s' "$service_user" |
+  jq --compact-output '{attributes: ((.attributes // {}) + {tenant_id: ["default"]})}' |
+  curl --fail --silent --show-error \
+    ${CURL_CA_BUNDLE:+--cacert "$CURL_CA_BUNDLE"} \
+    --request PUT \
+    --header "Authorization: Bearer ${token}" \
+    --header 'Content-Type: application/json' \
+    --data-binary @- "${admin_url}/users/${service_user_id}"
