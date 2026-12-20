@@ -79,7 +79,9 @@ public class TenantDataAutoConfiguration {
 
     @Configuration(proxyBeanMethods = false)
     @ConditionalOnClass({DataSource.class, DelegatingDataSource.class})
-    static class JdbcConfiguration {
+    static final class JdbcConfiguration {
+
+        private JdbcConfiguration() {}
 
         @Bean
         static BeanPostProcessor tenantDataSourceBeanPostProcessor(
