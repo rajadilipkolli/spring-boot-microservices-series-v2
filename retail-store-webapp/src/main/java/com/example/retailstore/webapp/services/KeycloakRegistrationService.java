@@ -116,12 +116,12 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         return users.stream()
                 .map(u -> {
                     String tenantId = "";
-                    if (u.getAttributes() != null && u.getAttributes().get("tenant_id") != null
+                    if (u.getAttributes() != null
+                            && u.getAttributes().get("tenant_id") != null
                             && !u.getAttributes().get("tenant_id").isEmpty()) {
                         tenantId = u.getAttributes().get("tenant_id").getFirst();
                     }
-                    return new UserSummary(
-                            u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
+                    return new UserSummary(u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
                 })
                 .toList();
     }

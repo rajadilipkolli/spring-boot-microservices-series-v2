@@ -82,7 +82,10 @@ public class TenantOnboardingRestController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> reassignUsersTenant(
             @Valid @RequestBody BulkTenantReassignmentRequest request) {
-        log.info("Admin reassigning {} user(s) to tenant '{}'", request.usernames().size(), request.tenantId());
+        log.info(
+                "Admin reassigning {} user(s) to tenant '{}'",
+                request.usernames().size(),
+                request.tenantId());
         userRegistrationService.reassignUsersTenant(request.usernames(), request.tenantId());
         return ResponseEntity.ok(Map.of(
                 "usernames",
