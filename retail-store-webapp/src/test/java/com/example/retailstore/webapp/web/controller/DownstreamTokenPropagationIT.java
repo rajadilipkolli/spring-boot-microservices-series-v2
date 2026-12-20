@@ -1,13 +1,13 @@
 package com.example.retailstore.webapp.web.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
-import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Client;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -200,30 +200,11 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
                         .withHeader("X-Tenant-Id", equalTo("default")));
     }
 
-    @Test
-    void shouldNotSendAuthorizationHeaderForAnonymousPublicProductListing() {
-        gatewayServiceMock.stubFor(get(urlEqualTo("/catalog-service/api/catalog?pageNo=0"))
-                .willReturn(aResponse()
-                        .withStatus(HttpStatus.OK.value())
-                        .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                        .withBody("""
-                            {
-                              "data": [],
-                              "totalElements": 0,
-                              "pageNumber": 1,
-                              "totalPages": 0,
-                              "isFirst": true,
-                              "isLast": true,
-                              "hasNext": false,
-                              "hasPrevious": false
-                            }
-                        """)));
+    @ParameterizedTest
+    @ValueSource(strings = {"/products", "/api/products"})
+    void shouldRedirectAnonymousProductRequestsToLoginWithoutCallingCatalog(String path) {
+        mockMvcTester.get().uri(path).assertThat().hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/login");
 
-        mockMvcTester.get().uri("/api/products").assertThat().hasStatus(HttpStatus.OK);
-
-        gatewayServiceMock.verify(
-                1,
-                getRequestedFor(urlEqualTo("/catalog-service/api/catalog?pageNo=0"))
-                        .withHeader(HttpHeaders.AUTHORIZATION, absent()));
+        gatewayServiceMock.verify(0, getRequestedFor(urlPathEqualTo("/catalog-service/api/catalog")));
     }
 }
