@@ -5,7 +5,10 @@ flowchart LR
     GW["api-gateway"] --> Ord["order-service"]
     Ord --> PG["PostgreSQL (JPA + Outbox)"]
     Ord --> Cat["catalog-service"]
-    Ord --> Kafka["Kafka / Kafka Streams"]
-    Kafka --> Inv["inventory-service"]
-    Kafka --> Pay["payment-service"]
+    Ord -->|"orders"| Kafka["Kafka / Kafka Streams"]
+    Kafka -->|"orders"| Inv["inventory-service"]
+    Kafka -->|"orders"| Pay["payment-service"]
+    Inv -->|"stock-orders"| Kafka
+    Pay -->|"payment-orders"| Kafka
+    Kafka -->|"joined responses / orders"| Ord
 ```

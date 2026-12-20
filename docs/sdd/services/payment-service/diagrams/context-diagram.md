@@ -4,6 +4,7 @@
 flowchart LR
     GW["api-gateway"] --> Pay["payment-service"]
     Pay --> PG["PostgreSQL (jOOQ + RLS + Outbox)"]
-    Pay --> Kafka["Kafka"]
+    Kafka -->|"orders (reserve/confirm)"| Pay
+    Pay -->|"payment-orders (outbox)"| Kafka["Kafka"]
     Pay --> Ord["order-service"]
 ```
