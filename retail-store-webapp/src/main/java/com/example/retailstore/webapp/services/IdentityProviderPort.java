@@ -27,6 +27,28 @@ public interface IdentityProviderPort {
     }
 
     /**
+     * Registers a user under the specified tenant and returns the immutable identity provider user
+     * ID when available.
+     *
+     * @param request profile and credentials for the new user account
+     * @param tenantId the tenant identifier to assign to the user's {@code tenant_id} attribute
+     * @return the created user ID, or {@code null} if the implementation does not return one
+     */
+    default String registerUserAndReturnId(RegistrationRequest request, String tenantId) {
+        registerUser(request, tenantId);
+        return null;
+    }
+
+    /**
+     * Deletes a user account by its immutable identity provider ID.
+     *
+     * @param userId the identity provider user ID to remove
+     */
+    default void deleteUserById(String userId) {
+        throw new UnsupportedOperationException("deleteUserById is not implemented");
+    }
+
+    /**
      * Updates the {@code tenant_id} attribute of an existing user in the identity provider.
      *
      * @param username the username to update

@@ -63,6 +63,11 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
 
     @Override
     public void registerUser(RegistrationRequest request, String tenantId) {
+        registerUserAndReturnId(request, tenantId);
+    }
+
+    @Override
+    public String registerUserAndReturnId(RegistrationRequest request, String tenantId) {
         UserRepresentation user = getUserRepresentation(request, tenantId);
 
         RealmResource realmResource = keycloakClient.realm(realm);
@@ -88,6 +93,51 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
                 }
                 throw e;
             }
+            return userId;
+        }
+    }
+
+    @Override
+    public void updateUserTenant(String username, String tenantId) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().searchByUsername(username, true);
+        if (users == null || users.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + username);
+        }
+        UserRepresentation user = users.getFirst();
+        Map<String, List<String>> attributes =
+                user.getAttributes() != null ? new HashMap<>(user.getAttributes()) : new HashMap<>();
+        attributes.put("tenant_id", List.of(tenantId));
+        user.setAttributes(attributes);
+        realmResource.users().get(user.getId()).update(user);
+    }
+
+    @Override
+    public List<UserSummary> searchUsers(String query) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().search(query, 0, 50);
+        if (users == null) {
+            return List.of();
+        }
+        return users.stream()
+                .map(u -> {
+                    String tenantId = "";
+                    if (u.getAttributes() != null
+                            && u.getAttributes().get("tenant_id") != null
+                            && !u.getAttributes().get("tenant_id").isEmpty()) {
+                        tenantId = u.getAttributes().get("tenant_id").getFirst();
+                    }
+                    return new UserSummary(u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
+                })
+                .toList();
+    }
+
+    @Override
+    public void deleteUserById(String userId) {
+        try {
+            keycloakClient.realm(realm).users().get(userId).remove();
+        } catch (Exception cleanupException) {
+            log.error("Failed to delete Keycloak user by id during registration compensation", cleanupException);
         }
     }
 

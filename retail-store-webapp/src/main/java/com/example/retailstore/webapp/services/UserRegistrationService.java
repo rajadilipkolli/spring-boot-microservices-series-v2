@@ -4,17 +4,23 @@ import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
+import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
 import com.example.retailstore.webapp.model.response.UserSummary;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class UserRegistrationService {
@@ -71,8 +77,29 @@ public class UserRegistrationService {
                 request.zipCode(),
                 request.country());
         BigDecimal balance = request.initialBalance() != null ? request.initialBalance() : BigDecimal.valueOf(10_000);
-        return registerUserAndCustomer(
-                registration, request.tenantId(), balance, customerServiceClient::createTenantCustomer);
+        try {
+            return registerUserAndCustomer(
+                    registration, request.tenantId(), balance, customerServiceClient::createTenantCustomer);
+        } catch (UserAlreadyExistsException ex) {
+            // Resumable onboarding: if a previous attempt created the Keycloak user in this exact
+            // tenant and then failed with an ambiguous payment error (timeout/5xx), resume customer
+            // creation instead of permanently blocking retries.
+            boolean sameTenantUserExists = identityProviderPort.searchUsers(request.username()).stream()
+                    .anyMatch(user -> request.username().equals(user.username())
+                            && request.tenantId().equals(user.tenantId()));
+            if (!sameTenantUserExists) {
+                throw ex;
+            }
+            log.info(
+                    "Keycloak user '{}' already exists in tenant '{}'; resuming customer onboarding",
+                    request.username(),
+                    request.tenantId());
+            CustomerRequest customerRequest = buildCustomerRequest(registration, balance);
+            CustomerResponse customerResponse = TenantContext.callWithTenant(
+                    request.tenantId(), () -> customerServiceClient.createTenantCustomer(customerRequest));
+            verifyCustomerTenant(customerResponse, request.tenantId(), request.username());
+            return customerResponse;
+        }
     }
 
     /**
@@ -85,14 +112,30 @@ public class UserRegistrationService {
     }
 
     /**
-     * Reassigns multiple Keycloak users' {@code tenant_id} attribute to {@code tenantId}.
+     * Reassigns multiple Keycloak users' {@code tenant_id} attribute to {@code tenantId} and
+     * returns per-user outcomes so partial failures are visible to the administrator.
      */
-    public void reassignUsersTenant(List<String> usernames, String tenantId) {
+    public BulkReassignmentResult reassignUsersTenant(List<String> usernames, String tenantId) {
         log.info("Reassigning {} user(s) to tenant {}", usernames.size(), tenantId);
+        List<String> updated = new ArrayList<>();
+        Map<String, String> failed = new LinkedHashMap<>();
         for (String username : usernames) {
-            identityProviderPort.updateUserTenant(username, tenantId);
+            try {
+                identityProviderPort.updateUserTenant(username, tenantId);
+                updated.add(username);
+            } catch (Exception ex) {
+                log.warn("Failed to reassign user '{}' to tenant '{}': {}", username, tenantId, ex.getMessage());
+                failed.put(
+                        username,
+                        ex.getMessage() != null
+                                ? ex.getMessage()
+                                : ex.getClass().getSimpleName());
+            }
         }
+        return new BulkReassignmentResult(updated, failed);
     }
+
+    public record BulkReassignmentResult(List<String> updated, Map<String, String> failed) {}
 
     /**
      * Searches users in the identity provider matching {@code query}.
@@ -107,21 +150,12 @@ public class UserRegistrationService {
             BigDecimal initialBalance,
             Function<CustomerRequest, CustomerResponse> customerCreator) {
         log.info("Received registration request for user: {} in tenant: {}", request.username(), tenantId);
-        identityProviderPort.registerUser(request, tenantId);
+        String createdUserId = identityProviderPort.registerUserAndReturnId(request, tenantId);
         try {
-            CustomerRequest customerRequest = new CustomerRequest(
-                    request.username(),
-                    request.email(),
-                    String.valueOf(request.phone()),
-                    request.addressLine1(),
-                    request.addressLine2(),
-                    request.city(),
-                    request.state(),
-                    request.zipCode(),
-                    request.country(),
-                    initialBalance);
+            CustomerRequest customerRequest = buildCustomerRequest(request, initialBalance);
             CustomerResponse customerResponse =
                     TenantContext.callWithTenant(tenantId, () -> customerCreator.apply(customerRequest));
+            verifyCustomerTenant(customerResponse, tenantId, request.username());
 
             log.info(
                     "User {} registered successfully in tenant {} with id: {}",
@@ -138,9 +172,48 @@ public class UserRegistrationService {
                         request.username(),
                         tenantId,
                         ex);
-                identityProviderPort.deleteUserByUsername(request.username());
+                if (createdUserId != null) {
+                    identityProviderPort.deleteUserById(createdUserId);
+                } else {
+                    identityProviderPort.deleteUserByUsername(request.username());
+                }
             }
             throw ex;
+        }
+    }
+
+    private static CustomerRequest buildCustomerRequest(RegistrationRequest request, BigDecimal initialBalance) {
+        return new CustomerRequest(
+                request.username(),
+                request.email(),
+                String.valueOf(request.phone()),
+                request.addressLine1(),
+                request.addressLine2(),
+                request.city(),
+                request.state(),
+                request.zipCode(),
+                request.country(),
+                initialBalance);
+    }
+
+    // Do not trust echoed headers blindly: in JWT mode api-gateway enforces the caller token's
+    // tenant_id claim. Fail loudly if payment-service wrote the customer under a different tenant
+    // than the Keycloak user so onboarding never reports a silent cross-tenant mismatch.
+    private static void verifyCustomerTenant(
+            CustomerResponse customerResponse, String expectedTenantId, String username) {
+        if (customerResponse.tenantId() != null && !expectedTenantId.equals(customerResponse.tenantId())) {
+            log.error(
+                    "Tenant mismatch during onboarding for user '{}': Keycloak tenant='{}' but payment-service wrote tenant='{}'",
+                    username,
+                    expectedTenantId,
+                    customerResponse.tenantId());
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Customer was created under tenant '"
+                            + customerResponse.tenantId()
+                            + "' instead of requested tenant '"
+                            + expectedTenantId
+                            + "'.");
         }
     }
 }
