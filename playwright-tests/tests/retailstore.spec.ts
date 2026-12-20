@@ -22,6 +22,7 @@ test.describe('RetailStore E2E Flows', () => {
   test('self-registration, login, and products view', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6);
     const username = `pwuser${suffix}`;
+    const password = 'Password@123';
 
     await page.goto('/login');
     await page.getByRole('link', { name: /Register here/i }).click();
@@ -31,7 +32,8 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#email').fill(`${username}@example.com`);
     await page.locator('#firstName').fill('Playwright');
     await page.locator('#lastName').fill('User');
-    await page.locator('#password').fill('Password@123');
+    await page.locator('#password').fill(password);
+    await page.locator('#confirmPassword').fill(password);
     await page.locator('#phone').fill('1234567890');
     await page.locator('#addressLine1').fill('100 Main St');
     await page.locator('#city').fill('Austin');
@@ -46,7 +48,7 @@ test.describe('RetailStore E2E Flows', () => {
     const registerResp = await registerRespPromise;
     expect(registerResp.status()).toBe(200);
 
-    await loginWithKeycloak(page, username, 'Password@123');
+    await loginWithKeycloak(page, username, password);
     await expect(page.getByRole('link', { name: 'Tenants', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Reassign Tenant', exact: true })).toHaveCount(0);
     await expect(page.locator('#createProductBtn')).toHaveCount(0);
@@ -122,8 +124,8 @@ test.describe('RetailStore E2E Flows', () => {
     await page.goto('/products');
     await page.locator('#productCode').fill(productCode);
     await page.locator('#productName').fill(`PW Product ${suffix}`);
-    await page.locator('#productPrice').fill('49.99');
-    await page.locator('#productDescription').fill('Created by Playwright E2E');
+    await page.locator('#price').fill('49.99');
+    await page.locator('#description').fill('Created by Playwright E2E');
 
     const createProductPromise = page.waitForResponse(
       (resp) => resp.url().endsWith('/api/products') && resp.request().method() === 'POST',
@@ -162,7 +164,7 @@ test.describe('RetailStore E2E Flows', () => {
     );
     await page.getByRole('button', { name: /Place Order/i }).click();
     const createOrderResp = await createOrderPromise;
-    expect(createOrderResp.status()).toBe(201);
+    expect(createOrderResp.status()).toBe(200);
 
     await page.goto('/orders');
     const ordersListPromise = page.waitForResponse(

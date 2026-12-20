@@ -7,7 +7,7 @@
 
 ## 1. Local Session Models
 - `CartState`: Holds the user's shopping cart items in the HTTP session.
-- `CartItem`: Individual product line item (`productId`, `productCode`, `productName`, `price`, `quantity`).
+- `CartItem`: Individual product line item (`productCode`, `productName`, `price`, `quantity`).
 
 ## 2. Registration & Tenant Admin DTOs
 - `RegistrationRequest`: `username`, `email`, `firstName`, `lastName`, `password`, `phone`, `addressLine1`, `addressLine2`, `city`, `state`, `zipCode`, `country`.

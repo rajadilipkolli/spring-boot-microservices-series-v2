@@ -22,5 +22,5 @@
 3. On `/admin/tenants`, submit a unique tenant (`POST /api/admin/tenants` → `201`), then resubmit the same tenant/username and assert `409`.
 4. On `/products`, create a unique product (`POST /api/products` → `200`).
 5. On `/admin/tenants/reassign`, search for the created `tenantUser` (`GET /api/admin/tenants/users` → `200`), check `#selectAllUsers`, enter `retail`, and submit (`PUT /api/admin/tenants/users` → `200`).
-6. On `/products`, click `Add to Cart`; on `/cart`, click `Place Order` (`POST /api/orders` → `201`); on `/orders`, verify `GET /api/orders` returns `200` with `totalElements > 0`.
+6. On `/products`, click `Add to Cart`; on `/cart`, click `Place Order` (`POST /api/orders` → `200`); on `/orders`, verify `GET /api/orders` returns `200` with `totalElements > 0`.
 7. Click `Logout`, sign in as `tenantUser`, and verify `/products` returns `200`.

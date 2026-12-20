@@ -31,9 +31,9 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/products?page=0` | Authenticated | `CatalogServiceClient.getProducts` | `200`, `400` |
 | `POST` | `/api/products` | `ROLE_ADMIN` | `CatalogServiceClient.createProduct` | `200`, `400`, `403` |
-| `GET/POST/PUT/DELETE` | `/api/carts/**` | Authenticated | Session `CartService` | `200`, `400` |
+| `GET/POST/DELETE` | `/api/cart` | Authenticated | Session `CartService` | `200` (GET/POST), `204` (DELETE), `400` (invalid POST), `409` (stale POST/DELETE) |
 | `GET` | `/api/orders` | Authenticated | `CustomerServiceClient` + `OrderServiceClient` | `200`, `404` |
-| `POST` | `/api/orders` | Authenticated | `OrderService.createOrder` | `201`, `400` |
+| `POST` | `/api/orders` | Authenticated | `OrderService.createOrder` | `200`, `400` |
 | `GET/PUT` | `/api/inventory/**` | `ROLE_ADMIN` | `InventoryServiceClient` | `200`, `403` |
 | `POST` | `/api/admin/tenants` | `ROLE_ADMIN` | `UserRegistrationService.onboardTenant` | `201`, `400`, `401`, `403`, `409` |
 | `GET` | `/api/admin/tenants/users?query=` | `ROLE_ADMIN` | `IdentityProviderPort.searchUsers` | `200`, `403` |
@@ -42,10 +42,19 @@
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:864040828b819b0c17a8e49e0b01ae891148dd8846c4ed64940a6688487fa43e -->
+
 ## 4. Error Model (`RestExceptionHandler`)
-All REST errors return RFC 7807 `ProblemDetail` with `title`, `status`, `detail`, `type`, `timestamp`, and (for validation failures) `errors: string[]`.
+Errors handled by `RestExceptionHandler` return RFC 7807 `ProblemDetail` with `title`, `status`, `detail`, `type`, `timestamp`, and (for validation failures) `errors: string[]`.
+
+Stale cart updates and deletes are an exception to this format: the cart controller bypasses `RestExceptionHandler` and returns HTTP `409 Conflict` with the plain string `Stale cart data`.
+
 - `MethodArgumentNotValidException` / `ConstraintViolationException` → `400 Bad Request`
 - `UserAlreadyExistsException` → `409 Conflict`
 - `ResponseStatusException` → preserves HTTP status (e.g., `404 Not Found`, `409 Conflict`)
 - `HttpClientErrorException` / `HttpServerErrorException` → preserves downstream status
 - `AccessDeniedException` → `403 Forbidden`
+
+<!-- /coderabbit-ai-generated:v1 -->

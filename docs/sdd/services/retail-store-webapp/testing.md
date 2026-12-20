@@ -20,6 +20,6 @@
 - `RegistrationControllerIT`, `CartControllerIT`, `OrderControllerIT`.
 
 ## 3. End-to-End Tests (`playwright-tests/`)
-- Spec: [retailstore.spec.ts](../../../playwright-tests/tests/retailstore.spec.ts)
-- SDD: [playwright-e2e-spec.md](../../playwright-e2e-spec.md)
+- Spec: [retailstore.spec.ts](../../../../playwright-tests/tests/retailstore.spec.ts)
+- SDD: [Playwright E2E Suite](../playwright-tests/README.md)
 - CI: `.github/workflows/end-to-end-tests.yml` and `.circleci/config.yml` (run after API E2E tests against the Docker-started `retail-store-webapp`).
