@@ -36,6 +36,7 @@ import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -43,6 +44,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
@@ -282,18 +285,48 @@ public class OrderService {
      *
      * @throws OrderNotFoundException if the order is absent or already deleted
      */
-    @Transactional
     public void deleteOrderById(Long id) {
-        Order order =
-                orderRepository
-                        .findByIdAndDeletedFalse(id)
-                        .orElseThrow(() -> new OrderNotFoundException(id));
-        order.setDeleted(true);
-        orderRepository.save(order);
+        TransactionCallback<Void> delete =
+                _ -> {
+                    Order order =
+                            orderRepository
+                                    .findByIdAndDeletedFalse(id)
+                                    .orElseThrow(() -> new OrderNotFoundException(id));
+                    order.setDeleted(true);
+                    orderRepository.save(order);
+                    return null;
+                };
+        executeOrderAction(delete, delete);
     }
 
-    @Transactional
     public OrderResponse updateOrder(OrderRequest orderRequest, Order orderObj) {
+        return executeOrderAction(
+                _ -> applyOrderUpdate(orderRequest, orderObj),
+                _ -> {
+                    Long id = orderObj.getId();
+                    Order currentOrder =
+                            orderRepository
+                                    .findOrderById(id)
+                                    .orElseThrow(() -> new OrderNotFoundException(id));
+                    return applyOrderUpdate(orderRequest, currentOrder);
+                });
+    }
+
+    private <T> T executeOrderAction(TransactionCallback<T> action, TransactionCallback<T> retry) {
+        // An enclosing transaction owns rollback and must retry the whole unit of work.
+        boolean joinsTransaction = TransactionSynchronizationManager.isActualTransactionActive();
+        try {
+            return transactionTemplate.execute(action);
+        } catch (OptimisticLockingFailureException ex) {
+            if (joinsTransaction) {
+                throw ex;
+            }
+            // execute() has completed rollback, including when the conflict surfaced at commit.
+            return transactionTemplate.execute(retry);
+        }
+    }
+
+    private OrderResponse applyOrderUpdate(OrderRequest orderRequest, Order orderObj) {
         this.orderMapper.updateOrderFromOrderRequest(orderRequest, orderObj);
         Order persistedOrder = this.orderRepository.save(orderObj);
         return this.orderMapper.toResponse(persistedOrder);

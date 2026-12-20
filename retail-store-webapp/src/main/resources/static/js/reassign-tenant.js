@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const tableBody = document.getElementById('usersTableBody');
     const selectAllCheckbox = document.getElementById('selectAllUsers');
     const alertBox = document.getElementById('reassignAlert');
+    const pagination = document.getElementById('usersPagination');
     const prevPageBtn = document.getElementById('prevUsersPageBtn');
     const nextPageBtn = document.getElementById('nextUsersPageBtn');
     const pageIndicator = document.getElementById('usersPageIndicator');
@@ -69,16 +70,18 @@ document.addEventListener('DOMContentLoaded', function () {
         const searchBtn = document.getElementById('searchUsersBtn');
         const query = document.getElementById('userSearchQuery').value.trim();
 
-        currentPage = Math.max(0, page);
+        const requestedPage = Math.max(0, page);
         searchBtn.disabled = true;
         try {
-            const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${currentPage}&size=${pageSize}`);
-            const body = await response.json().catch(() => ([]));
+            const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${requestedPage}&size=${pageSize}`);
+            const body = await response.json().catch(() => null);
             if (currentGeneration !== searchGeneration) {
                 return;
             }
-            if (response.ok) {
+            if (response.ok && Array.isArray(body)) {
                 renderUsers(body, preserveAlert);
+                currentPage = requestedPage;
+                pagination.classList.toggle('d-none', currentPage === 0 && body.length === 0);
                 if (pageIndicator) {
                     pageIndicator.textContent = `Page ${currentPage + 1}`;
                 }
@@ -86,10 +89,10 @@ document.addEventListener('DOMContentLoaded', function () {
                     prevPageBtn.disabled = currentPage === 0;
                 }
                 if (nextPageBtn) {
-                    nextPageBtn.disabled = !Array.isArray(body) || body.length < pageSize;
+                    nextPageBtn.disabled = body.length < pageSize;
                 }
             } else {
-                showAlert('danger', body.detail || body.message || `Failed to search users (HTTP ${response.status}).`);
+                showAlert('danger', body?.detail || body?.message || `Failed to search users (HTTP ${response.status}).`);
             }
         } catch (err) {
             if (currentGeneration !== searchGeneration) {

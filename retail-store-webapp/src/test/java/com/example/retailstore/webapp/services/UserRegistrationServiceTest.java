@@ -6,12 +6,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
+import com.example.retailstore.webapp.exception.InvalidRequestException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
@@ -54,6 +56,21 @@ class UserRegistrationServiceTest {
     @BeforeEach
     void setUp() {
         userRegistrationService = new UserRegistrationService(registrationService, customerServiceClient, "shop-a");
+    }
+
+    @Test
+    void pagedSearchAllowsLargestIntOffset() {
+        userRegistrationService.searchUsers("test", Integer.MAX_VALUE, 1);
+
+        verify(registrationService).searchUsers("test", Integer.MAX_VALUE, 1);
+    }
+
+    @Test
+    void pagedSearchRejectsOffsetThatWouldOverflow() {
+        assertThatThrownBy(() -> userRegistrationService.searchUsers("test", Integer.MAX_VALUE, 50))
+                .isInstanceOf(InvalidRequestException.class);
+
+        verifyNoInteractions(registrationService);
     }
 
     private static RegistrationRequest validRegistrationRequest() {

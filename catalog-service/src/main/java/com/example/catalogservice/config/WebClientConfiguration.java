@@ -18,6 +18,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.cloud.client.loadbalancer.reactive.WebClientCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -70,7 +71,8 @@ public class WebClientConfiguration {
 
     @Bean
     WebClientCustomizer webClientCustomizer(
-            ObjectProvider<TenantWebClientFilter> tenantWebClientFilterProvider) {
+            ObjectProvider<TenantWebClientFilter> tenantWebClientFilterProvider,
+            @Value("${spring.http.clients.connect-timeout:PT5S}") Duration connectTimeout) {
         return webClientBuilder -> {
             webClientBuilder
                     .defaultHeaders(httpHeaders -> {
@@ -82,7 +84,8 @@ public class WebClientConfiguration {
                     .filter((request, next) ->
                             next.exchange(request)
                                     .retryWhen(Retry.backoff(3, Duration.ofMillis(100))))
-                    .clientConnector(new ReactorClientHttpConnector(clientConnectorConfig()));
+                    .clientConnector(
+                            new ReactorClientHttpConnector(clientConnectorConfig(connectTimeout)));
             tenantWebClientFilterProvider.ifAvailable(webClientBuilder::filter);
         };
     }
@@ -112,7 +115,7 @@ public class WebClientConfiguration {
         });
     }
 
-    private HttpClient clientConnectorConfig() {
+    private HttpClient clientConnectorConfig(Duration connectTimeout) {
         ConnectionProvider connectionProvider =
                 ConnectionProvider.builder("custom")
                         .maxConnections(10)
@@ -122,7 +125,7 @@ public class WebClientConfiguration {
                         .build();
 
         return HttpClient.create(connectionProvider)
-                .option(CONNECT_TIMEOUT_MILLIS, 10_000)
+                .option(CONNECT_TIMEOUT_MILLIS, Math.toIntExact(connectTimeout.toMillis()))
                 .responseTimeout(Duration.ofSeconds(10))
                 .doOnConnected(conn -> {
                     conn.addHandlerLast(new ReadTimeoutHandler(15, TimeUnit.SECONDS));

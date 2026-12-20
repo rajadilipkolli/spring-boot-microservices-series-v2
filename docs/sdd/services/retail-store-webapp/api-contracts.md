@@ -26,6 +26,10 @@
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:78dfb0afb2fe94b84109c1b9ac566f4ac70729c31792d8ae37e475f3a773d6a4 -->
+
 ## 3. Authenticated REST Routes
 | Method | Path | Auth | Downstream / Action | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
@@ -36,9 +40,11 @@
 | `POST` | `/api/orders` | Authenticated | `OrderService.createOrder` | `200`, `400` |
 | `GET/PUT` | `/api/inventory/**` | `ROLE_ADMIN` | `InventoryServiceClient` | `200`, `403` |
 | `POST` | `/api/admin/tenants` | `ROLE_ADMIN` | `UserRegistrationService.onboardTenant` | `201`, `400`, `401`, `403`, `409` |
-| `GET` | `/api/admin/tenants/users?query=` | `ROLE_ADMIN` | `IdentityProviderPort.searchUsers` | `200`, `403` |
+| `GET` | `/api/admin/tenants/users?query=&page=0&size=50` | `ROLE_ADMIN` | `UserRegistrationService.searchUsers` | `200`, `400` (offset exceeds the integer limit), `403` |
 | `PUT` | `/api/admin/tenants/users/{username}` | `ROLE_ADMIN` | `UserRegistrationService.reassignUserTenant` | `200`, `403`, `404` |
 | `PUT` | `/api/admin/tenants/users` | `ROLE_ADMIN` | `UserRegistrationService.reassignUsersTenant` | `200`, `207`, `403` |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 

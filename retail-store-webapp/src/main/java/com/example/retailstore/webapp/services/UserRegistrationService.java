@@ -4,6 +4,7 @@ import com.example.common.multitenancy.TenantContext;
 import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
+import com.example.retailstore.webapp.exception.InvalidRequestException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
@@ -150,7 +151,11 @@ public class UserRegistrationService {
     public List<UserSummary> searchUsers(String query, int page, int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
-        return identityProviderPort.searchUsers(query, safePage * safeSize, safeSize);
+        long offset = (long) safePage * safeSize;
+        if (offset > Integer.MAX_VALUE) {
+            throw new InvalidRequestException("Requested user search offset is too large.");
+        }
+        return identityProviderPort.searchUsers(query, (int) offset, safeSize);
     }
 
     private CustomerResponse registerUserAndCustomer(
