@@ -8,10 +8,6 @@ The default key format and Redis key layout have changed. Before upgrading, quie
 
 In-memory cleanup runs every minute by default. Set `app.idempotency.cleanup-interval` to a positive duration to change it.
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:93f6b44658c22ed4f33503792381c601782a47c053493c1593e40dd73d34a81c -->
-
 # Using the QuickPerf policy from the test JAR
 
 Add `io.github.rajadilipkolli:microservices-common` as a test scoped dependency with
@@ -35,8 +31,6 @@ the repository root:
 ./mvnw -f common/pom.xml -DskipTests install
 ./mvnw -f common/src/it/quickperf-consumer/pom.xml clean test
 ```
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 # Running Native Tests
 
