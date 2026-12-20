@@ -40,4 +40,15 @@ npx playwright install chromium
 ## Environment Variables
 - `WEBAPP_URL` (default: `http://localhost:8080`)
 - `E2E_ADMIN_USER` (default: `retail`)
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:5e31cf51488360fdad963af83651c018e2adbf44f907b5138a75a351f04e9e5e -->
+
 - `E2E_ADMIN_PASS` (default: `demo-throwaway-retail-pass`)
+- `E2E_KEYCLOAK_ISSUER` (default: `http://localhost:9191/realms/retailstore`)
+- `E2E_GATEWAY_URL` (default: `http://localhost:8765`)
+- `OAUTH2_CLIENT_SECRET` (use the same value as the backend stack if overriding its demo default)
+
+The admin flow uses the Keycloak issuer and gateway to create the admin’s customer record in its assigned tenant if the record does not already exist.
+
+<!-- /coderabbit-ai-generated:v1 -->

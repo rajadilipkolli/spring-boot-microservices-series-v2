@@ -3,6 +3,54 @@ import { expect, test } from '@playwright/test';
 const ADMIN_USER = process.env.E2E_ADMIN_USER || 'retail';
 const ADMIN_PASS = process.env.E2E_ADMIN_PASS || 'demo-throwaway-retail-pass';
 
+async function ensureAdminCustomer() {
+  const issuer = process.env.E2E_KEYCLOAK_ISSUER || 'http://localhost:9191/realms/retailstore';
+  const customers = new URL(
+    '/payment-service/api/customers',
+    process.env.E2E_GATEWAY_URL || 'http://localhost:8765',
+  ).href;
+  // Keep the fixture's client secret and API token out of Playwright traces.
+  const tokenResponse = await fetch(`${issuer}/protocol/openid-connect/token`, {
+    method: 'POST',
+    body: new URLSearchParams({
+      grant_type: 'password',
+      client_id: 'retailstore-webapp',
+      client_secret: process.env.OAUTH2_CLIENT_SECRET || 'demo-throwaway-oauth-secret',
+      username: ADMIN_USER,
+      password: ADMIN_PASS,
+      scope: 'openid email',
+    }),
+  });
+  expect(tokenResponse.ok, 'get a token for the admin fixture').toBe(true);
+  const { access_token } = await tokenResponse.json();
+  const headers = { Authorization: `Bearer ${access_token}` };
+  const profile = await fetch(`${issuer}/protocol/openid-connect/userinfo`, { headers });
+  expect(profile.ok, 'get the admin fixture profile').toBe(true);
+  const { email, tenant_id: tenantId } = await profile.json();
+  expect(tenantId, 'admin fixture has an assigned tenant').toBeTruthy();
+
+  const existing = await fetch(`${customers}/name/${encodeURIComponent(ADMIN_USER)}`, { headers });
+  if (existing.ok) return tenantId;
+  expect(existing.status, 'check for a customer in the admin tenant').toBe(404);
+  const created = await fetch(customers, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: ADMIN_USER,
+      email,
+      phone: '1234567890',
+      addressLine1: '100 Main St',
+      city: 'Austin',
+      state: 'TX',
+      zipCode: '78701',
+      country: 'USA',
+      amountAvailable: 5000,
+    }),
+  });
+  expect(created.status, 'create the customer in the admin tenant').toBe(201);
+  return tenantId;
+}
+
 async function loginWithKeycloak(page: import('@playwright/test').Page, username: string, password: string) {
   await page.goto('/login');
   await page.getByRole('link', { name: /Login with Keycloak/i }).click();
@@ -65,10 +113,12 @@ test.describe('RetailStore E2E Flows', () => {
 
   test('admin onboarding, product creation, cart/orders, and bulk tenant reassignment', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6);
-    const tenantId = `pw-tenant-${suffix}`;
+    const reassignmentTenant = `pw-tenant-${suffix}`;
     const tenantUser = `pwadmin${suffix}`;
     const productCode = `PW-${suffix}`;
 
+    // The gateway writes customer data under the tenant in the admin's token.
+    const tenantId = await ensureAdminCustomer();
     await loginWithKeycloak(page, ADMIN_USER, ADMIN_PASS);
 
     // Cart & Orders
@@ -146,7 +196,7 @@ test.describe('RetailStore E2E Flows', () => {
     expect(searchResp.status()).toBe(200);
 
     await page.locator(`input.user-select-checkbox[value="${tenantUser}"]`).check();
-    await page.locator('#newTenantId').fill('retail');
+    await page.locator('#newTenantId').fill(reassignmentTenant);
 
     const bulkPromise = page.waitForResponse(
       (resp) => resp.url().endsWith('/api/admin/tenants/users') && resp.request().method() === 'PUT',
@@ -166,16 +216,16 @@ test.describe('RetailStore E2E Flows', () => {
     const createOrderResp = await createOrderPromise;
     expect(createOrderResp.status()).toBe(200);
 
-    await page.goto('/orders');
     const ordersListPromise = page.waitForResponse(
-      (resp) => resp.url().includes('/api/orders') && resp.request().method() === 'GET',
+      (resp) => new URL(resp.url()).pathname === '/api/orders' && resp.request().method() === 'GET',
     );
+    await page.goto('/orders');
     const ordersListResp = await ordersListPromise;
     expect(ordersListResp.status()).toBe(200);
     const ordersBody = await ordersListResp.json();
     expect(ordersBody.totalElements).toBeGreaterThan(0);
 
-    // Re-login as reassigned tenantUser and verify products load under retail
+    // Re-login as the reassigned user and verify products load in the new tenant.
     await page.getByRole('button', { name: /Logout/i }).click();
     await loginWithKeycloak(page, tenantUser, 'Password@123');
     const tenantProductsResp = await page.goto('/products');
