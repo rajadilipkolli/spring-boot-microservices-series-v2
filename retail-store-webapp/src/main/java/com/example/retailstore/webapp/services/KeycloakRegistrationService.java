@@ -4,8 +4,11 @@ import com.example.retailstore.webapp.config.KeycloakProperties;
 import com.example.retailstore.webapp.exception.KeyCloakException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
+import com.example.retailstore.webapp.model.response.UserSummary;
 import jakarta.ws.rs.core.Response;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.keycloak.admin.client.CreatedResponseUtil;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
@@ -14,7 +17,9 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class KeycloakRegistrationService implements IdentityProviderPort {
@@ -84,6 +89,41 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
                 throw e;
             }
         }
+    }
+
+    @Override
+    public void updateUserTenant(String username, String tenantId) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().searchByUsername(username, true);
+        if (users == null || users.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + username);
+        }
+        UserRepresentation user = users.getFirst();
+        Map<String, List<String>> attributes =
+                user.getAttributes() != null ? new HashMap<>(user.getAttributes()) : new HashMap<>();
+        attributes.put("tenant_id", List.of(tenantId));
+        user.setAttributes(attributes);
+        realmResource.users().get(user.getId()).update(user);
+    }
+
+    @Override
+    public List<UserSummary> searchUsers(String query) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().search(query, 0, 50);
+        if (users == null) {
+            return List.of();
+        }
+        return users.stream()
+                .map(u -> {
+                    String tenantId = "";
+                    if (u.getAttributes() != null && u.getAttributes().get("tenant_id") != null
+                            && !u.getAttributes().get("tenant_id").isEmpty()) {
+                        tenantId = u.getAttributes().get("tenant_id").getFirst();
+                    }
+                    return new UserSummary(
+                            u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
+                })
+                .toList();
     }
 
     /**

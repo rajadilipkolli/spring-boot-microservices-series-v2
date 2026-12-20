@@ -11,8 +11,17 @@ import org.springframework.web.service.annotation.PostExchange;
 @HttpExchange("/payment-service")
 public interface CustomerServiceClient {
 
+    @ClientRegistrationId("retailstore-webapp-client")
     @PostExchange("/api/customers")
     CustomerResponse getOrCreateCustomer(@RequestBody CustomerRequest customer);
+
+    /**
+     * Creates a tenant customer using the authenticated admin's {@code retailstore-webapp} OAuth2
+     * registration.
+     */
+    @ClientRegistrationId("retailstore-webapp")
+    @PostExchange("/api/customers")
+    CustomerResponse createTenantCustomer(@RequestBody CustomerRequest customer);
 
     /**
      * Retrieves a customer by name using the {@code retailstore-webapp} OAuth2 registration.

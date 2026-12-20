@@ -11,7 +11,9 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.common.AbstractIntegrationTest;
+import com.example.retailstore.webapp.model.request.BulkTenantReassignmentRequest;
 import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
+import com.example.retailstore.webapp.model.request.TenantReassignmentRequest;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -157,5 +159,132 @@ class TenantOnboardingControllerIT extends AbstractIntegrationTest {
                         .idToken(token -> token.claim("tenant_id", "default")))
                 .assertThat()
                 .hasStatus(HttpStatus.OK);
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenReassigningNonExistentUser() {
+        mockMvcTester
+                .put()
+                .uri("/api/admin/tenants/users/missing-user")
+                .with(csrf())
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(new TenantReassignmentRequest("new-tenant")))
+                .assertThat()
+                .hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void shouldSearchUsersAndBulkReassignTenantsForAdmin() {
+        TenantOnboardingRequest onboardRequest = new TenantOnboardingRequest(
+                TENANT_ID,
+                USERNAME,
+                "acmeadmin@example.com",
+                "Acme",
+                "Admin",
+                "Acme@1234",
+                1234567890L,
+                "123 Acme Way",
+                "Suite 100",
+                "Austin",
+                "TX",
+                "78701",
+                "USA",
+                BigDecimal.valueOf(25_000));
+
+        CustomerResponse customerResponse = new CustomerResponse(
+                42L,
+                USERNAME,
+                "acmeadmin@example.com",
+                "1234567890",
+                "123 Acme Way",
+                "Suite 100",
+                "Austin",
+                "TX",
+                "78701",
+                "USA",
+                BigDecimal.valueOf(25_000));
+
+        gatewayServiceMock.stubFor(post(urlEqualTo(CUSTOMER_SERVICE_API_PATH))
+                .willReturn(aResponse()
+                        .withStatus(HttpStatus.CREATED.value())
+                        .withHeader("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                        .withBody(jsonMapper.writeValueAsString(customerResponse))));
+
+        mockMvcTester
+                .post()
+                .uri("/api/admin/tenants")
+                .with(csrf())
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(onboardRequest))
+                .assertThat()
+                .hasStatus(HttpStatus.CREATED);
+
+        mockMvcTester
+                .get()
+                .uri("/api/admin/tenants/users?query=" + USERNAME)
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .assertThat()
+                .hasStatus(HttpStatus.OK)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$[0].username").isEqualTo(USERNAME);
+                    assertThat(json).extractingPath("$[0].tenantId").isEqualTo(TENANT_ID);
+                });
+
+        mockMvcTester
+                .put()
+                .uri("/api/admin/tenants/users")
+                .with(csrf())
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(
+                        new BulkTenantReassignmentRequest(List.of(USERNAME), "reassigned-tenant")))
+                .assertThat()
+                .hasStatus(HttpStatus.OK)
+                .bodyJson()
+                .satisfies(json -> {
+                    assertThat(json).extractingPath("$.tenantId").isEqualTo("reassigned-tenant");
+                    assertThat(json).extractingPath("$.updatedCount").isEqualTo(1);
+                });
+
+        Keycloak adminClient = keycloakContainer.getKeycloakAdminClient();
+        List<UserRepresentation> users = adminClient.realm(REALM_NAME).users().searchByUsername(USERNAME, true);
+        assertThat(users).hasSize(1);
+        assertThat(users.getFirst().getAttributes().get("tenant_id")).containsExactly("reassigned-tenant");
+    }
+
+    @Test
+    void shouldForbidNonAdminFromSearchingOrBulkReassigningUsers() {
+        mockMvcTester
+                .get()
+                .uri("/api/admin/tenants/users?query=acme")
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .assertThat()
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        mockMvcTester
+                .put()
+                .uri("/api/admin/tenants/users")
+                .with(csrf())
+                .with(oidcLogin()
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER"))
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(
+                        new BulkTenantReassignmentRequest(List.of(USERNAME), "reassigned-tenant")))
+                .assertThat()
+                .hasStatus(HttpStatus.FORBIDDEN);
     }
 }

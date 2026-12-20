@@ -3,6 +3,7 @@ package com.example.retailstore.webapp.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,6 +13,7 @@ import com.example.retailstore.webapp.clients.customer.CustomerRequest;
 import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
+import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
 import java.math.BigDecimal;
 import java.net.SocketTimeoutException;
 import java.util.stream.Stream;
@@ -32,7 +34,6 @@ import org.springframework.web.client.RestClientException;
 @ExtendWith(MockitoExtension.class)
 class UserRegistrationServiceTest {
 
-    private static final String REGISTRATION_TENANT = "shop-a";
     private static final String TEST_USERNAME = "testuser";
     private static final String TEST_EMAIL = "test@example.com";
     private static final String TEST_PASSWORD = "AbcXyz@123";
@@ -47,8 +48,7 @@ class UserRegistrationServiceTest {
 
     @BeforeEach
     void setUp() {
-        userRegistrationService =
-                new UserRegistrationService(registrationService, customerServiceClient, REGISTRATION_TENANT);
+        userRegistrationService = new UserRegistrationService(registrationService, customerServiceClient, "shop-a");
     }
 
     private static RegistrationRequest validRegistrationRequest() {
@@ -71,7 +71,7 @@ class UserRegistrationServiceTest {
     void shouldRegisterUserAndCustomerSuccessfully() {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenAnswer(invocation -> {
-                    assertThat(TenantContext.getTenantId()).contains(REGISTRATION_TENANT);
+                    assertThat(TenantContext.getTenantId()).contains("shop-a");
                     return new CustomerResponse(
                             1L,
                             TEST_USERNAME,
@@ -86,28 +86,26 @@ class UserRegistrationServiceTest {
                             BigDecimal.valueOf(10_000));
                 });
 
-        var request = validRegistrationRequest();
-        CustomerResponse response =
-                TenantContext.callWithTenant("caller", () -> userRegistrationService.registerUserAndCustomer(request));
+        CustomerResponse response = TenantContext.callWithTenant(
+                "caller", () -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()));
 
         assertThat(response).isNotNull();
         assertThat(response.customerId()).isEqualTo(1L);
-        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
+        verify(registrationService).registerUser(any(RegistrationRequest.class), eq("shop-a"));
         verify(customerServiceClient).getOrCreateCustomer(any(CustomerRequest.class));
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {400, 409})
+    @ValueSource(ints = {400, 401, 409})
     void shouldCompensateConfirmedCustomerRejectionAndPropagateOriginalException(int status) {
         var failure = new HttpClientErrorException(HttpStatus.valueOf(status));
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenThrow(failure);
 
-        var request = validRegistrationRequest();
-        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(request))
+        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()))
                 .isSameAs(failure);
 
-        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
+        verify(registrationService).registerUser(any(RegistrationRequest.class), eq("shop-a"));
         verify(registrationService).deleteUserByUsername(TEST_USERNAME);
     }
 
@@ -117,12 +115,91 @@ class UserRegistrationServiceTest {
         when(customerServiceClient.getOrCreateCustomer(any(CustomerRequest.class)))
                 .thenThrow(failure);
 
-        var request = validRegistrationRequest();
-        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(request))
+        assertThatThrownBy(() -> userRegistrationService.registerUserAndCustomer(validRegistrationRequest()))
                 .isSameAs(failure);
 
-        verify(registrationService).registerUser(request, REGISTRATION_TENANT);
+        verify(registrationService).registerUser(any(RegistrationRequest.class), eq("shop-a"));
         verify(registrationService, never()).deleteUserByUsername(any());
+    }
+
+    @Test
+    void shouldOnboardTenantUsingAuthenticatedCustomerClient() {
+        TenantOnboardingRequest request = new TenantOnboardingRequest(
+                "acme-corp",
+                TEST_USERNAME,
+                TEST_EMAIL,
+                "Test",
+                "User",
+                TEST_PASSWORD,
+                9848022334L,
+                "junitAddress",
+                null,
+                "Test City",
+                "Test State",
+                "12345",
+                "Test Country",
+                BigDecimal.valueOf(25_000));
+
+        when(customerServiceClient.createTenantCustomer(any(CustomerRequest.class)))
+                .thenAnswer(invocation -> {
+                    assertThat(TenantContext.getTenantId()).contains("acme-corp");
+                    return new CustomerResponse(
+                            2L,
+                            TEST_USERNAME,
+                            TEST_EMAIL,
+                            "9848022334",
+                            "junitAddress",
+                            null,
+                            "Test City",
+                            "Test State",
+                            "12345",
+                            "Test Country",
+                            BigDecimal.valueOf(25_000));
+                });
+
+        CustomerResponse response = userRegistrationService.onboardTenant(request);
+
+        assertThat(response).isNotNull();
+        assertThat(response.customerId()).isEqualTo(2L);
+        verify(registrationService).registerUser(any(RegistrationRequest.class), eq("acme-corp"));
+        verify(customerServiceClient).createTenantCustomer(any(CustomerRequest.class));
+        verify(customerServiceClient, never()).getOrCreateCustomer(any(CustomerRequest.class));
+    }
+
+    @Test
+    void shouldCompensateOnUnauthorizedDuringTenantOnboarding() {
+        TenantOnboardingRequest request = new TenantOnboardingRequest(
+                "acme-corp",
+                TEST_USERNAME,
+                TEST_EMAIL,
+                "Test",
+                "User",
+                TEST_PASSWORD,
+                9848022334L,
+                "junitAddress",
+                null,
+                "Test City",
+                "Test State",
+                "12345",
+                "Test Country",
+                BigDecimal.valueOf(25_000));
+
+        var failure = new HttpClientErrorException(HttpStatus.UNAUTHORIZED);
+        when(customerServiceClient.createTenantCustomer(any(CustomerRequest.class)))
+                .thenThrow(failure);
+
+        assertThatThrownBy(() -> userRegistrationService.onboardTenant(request)).isSameAs(failure);
+
+        verify(registrationService).registerUser(any(RegistrationRequest.class), eq("acme-corp"));
+        verify(registrationService).deleteUserByUsername(TEST_USERNAME);
+        verify(customerServiceClient, never()).getOrCreateCustomer(any(CustomerRequest.class));
+    }
+
+    @Test
+    void shouldReassignUserTenant() {
+        userRegistrationService.reassignUserTenant(TEST_USERNAME, "new-tenant");
+
+        verify(registrationService).updateUserTenant(TEST_USERNAME, "new-tenant");
     }
 
     private static Stream<RuntimeException> indeterminateCustomerFailures() {

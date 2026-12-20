@@ -11,6 +11,14 @@ import org.springframework.web.service.annotation.PostExchange;
 @HttpExchange("/catalog-service")
 public interface CatalogServiceClient {
 
+    /**
+     * Retrieves catalog products using the authenticated user's {@code retailstore-webapp} OAuth2
+     * registration.
+     *
+     * @param pageNo zero-based page number to fetch
+     * @return the paginated product list returned by the catalog service
+     */
+    @ClientRegistrationId("retailstore-webapp")
     @GetExchange("/api/catalog")
     PagedResult<ProductResponse> getProducts(@RequestParam int pageNo);
 

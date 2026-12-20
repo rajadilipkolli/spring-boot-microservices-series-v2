@@ -6,7 +6,10 @@ import com.example.retailstore.webapp.clients.customer.CustomerResponse;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import com.example.retailstore.webapp.model.request.TenantOnboardingRequest;
+import com.example.retailstore.webapp.model.response.UserSummary;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,16 +39,17 @@ public class UserRegistrationService {
      * Registers a user with the identity provider, then gets or creates the payment customer using
      * the supplied address components and an initial available balance of 10,000. Identity provider
      * and customer-service failures propagate, including duplicate-user errors. A customer
-     * validation failure (HTTP 400) or duplicate rejection (HTTP 409) triggers an attempt to delete
-     * the user by username; the customer error is rethrown if deletion returns normally. A deletion
-     * failure propagates instead. Other customer-service failures do not trigger deletion because
-     * customer creation may have completed.
+     * validation failure (HTTP 400), authentication rejection (HTTP 401), or duplicate rejection
+     * (HTTP 409) triggers an attempt to delete the user by username; the customer error is rethrown
+     * if deletion returns normally. A deletion failure propagates instead. Other customer-service
+     * failures do not trigger deletion because customer creation may have completed.
      *
      * @param request validated user and customer registration details
      * @return the customer response after both service calls complete
      */
     public CustomerResponse registerUserAndCustomer(RegistrationRequest request) {
-        return registerUserAndCustomer(request, registrationTenant, BigDecimal.valueOf(10_000));
+        return registerUserAndCustomer(
+                request, registrationTenant, BigDecimal.valueOf(10_000), customerServiceClient::getOrCreateCustomer);
     }
 
     /**
@@ -67,11 +71,41 @@ public class UserRegistrationService {
                 request.zipCode(),
                 request.country());
         BigDecimal balance = request.initialBalance() != null ? request.initialBalance() : BigDecimal.valueOf(10_000);
-        return registerUserAndCustomer(registration, request.tenantId(), balance);
+        return registerUserAndCustomer(
+                registration, request.tenantId(), balance, customerServiceClient::createTenantCustomer);
+    }
+
+    /**
+     * Reassigns an existing Keycloak user's {@code tenant_id} attribute to {@code tenantId}.
+     * The user must re-login to receive a fresh token with the updated tenant claim.
+     */
+    public void reassignUserTenant(String username, String tenantId) {
+        log.info("Reassigning user {} to tenant {}", username, tenantId);
+        identityProviderPort.updateUserTenant(username, tenantId);
+    }
+
+    /**
+     * Reassigns multiple Keycloak users' {@code tenant_id} attribute to {@code tenantId}.
+     */
+    public void reassignUsersTenant(List<String> usernames, String tenantId) {
+        log.info("Reassigning {} user(s) to tenant {}", usernames.size(), tenantId);
+        for (String username : usernames) {
+            identityProviderPort.updateUserTenant(username, tenantId);
+        }
+    }
+
+    /**
+     * Searches users in the identity provider matching {@code query}.
+     */
+    public List<UserSummary> searchUsers(String query) {
+        return identityProviderPort.searchUsers(query);
     }
 
     private CustomerResponse registerUserAndCustomer(
-            RegistrationRequest request, String tenantId, BigDecimal initialBalance) {
+            RegistrationRequest request,
+            String tenantId,
+            BigDecimal initialBalance,
+            Function<CustomerRequest, CustomerResponse> customerCreator) {
         log.info("Received registration request for user: {} in tenant: {}", request.username(), tenantId);
         identityProviderPort.registerUser(request, tenantId);
         try {
@@ -86,8 +120,8 @@ public class UserRegistrationService {
                     request.zipCode(),
                     request.country(),
                     initialBalance);
-            CustomerResponse customerResponse = TenantContext.callWithTenant(
-                    tenantId, () -> customerServiceClient.getOrCreateCustomer(customerRequest));
+            CustomerResponse customerResponse =
+                    TenantContext.callWithTenant(tenantId, () -> customerCreator.apply(customerRequest));
 
             log.info(
                     "User {} registered successfully in tenant {} with id: {}",
@@ -97,7 +131,8 @@ public class UserRegistrationService {
             return customerResponse;
         } catch (HttpClientErrorException ex) {
             // These statuses are explicit rejections in the customer creation API contract.
-            if (ex.getStatusCode().value() == 400 || ex.getStatusCode().value() == 409) {
+            int status = ex.getStatusCode().value();
+            if (status == 400 || status == 401 || status == 409) {
                 log.error(
                         "Customer creation rejected for user {} in tenant {}; compensating Keycloak user",
                         request.username(),

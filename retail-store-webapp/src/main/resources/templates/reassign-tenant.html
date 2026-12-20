@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"
+      xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Reassign User Tenant</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">Reassign User Tenant</h4>
+                </div>
+                <div class="card-body">
+                    <div id="reassignAlert" class="alert d-none" role="alert"></div>
+
+                    <form id="userSearchForm" class="row g-2 align-items-end mb-4">
+                        <div class="col-md-8">
+                            <label for="userSearchQuery" class="form-label">Search Users (username, email, or name)</label>
+                            <input type="text" class="form-control" id="userSearchQuery" name="query"
+                                   placeholder="e.g. e2ereguser1 or @example.com"/>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-outline-primary w-100" id="searchUsersBtn">Search Users</button>
+                        </div>
+                    </form>
+
+                    <div id="searchResultsSection" class="d-none">
+                        <form id="bulkReassignForm" th:action="@{/api/admin/tenants/users}" method="post">
+                            <div class="table-responsive mb-3">
+                                <table class="table table-striped table-hover align-middle">
+                                    <thead>
+                                    <tr>
+                                        <th style="width: 48px;">
+                                            <input type="checkbox" class="form-check-input" id="selectAllUsers"
+                                                   aria-label="Select all users"/>
+                                        </th>
+                                        <th>Username</th>
+                                        <th>Email</th>
+                                        <th>Name</th>
+                                        <th>Current Tenant</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody id="usersTableBody"></tbody>
+                                </table>
+                            </div>
+
+                            <div class="row g-3 align-items-end">
+                                <div class="col-md-6">
+                                    <label for="newTenantId" class="form-label">New Tenant ID</label>
+                                    <input type="text" class="form-control" id="newTenantId" name="tenantId"
+                                           pattern="^[a-zA-Z0-9][a-zA-Z0-9._\-]*$" maxlength="64" required/>
+                                </div>
+                                <div class="col-md-6 d-flex justify-content-end">
+                                    <button type="submit" class="btn btn-primary" id="reassignUsersBtn">
+                                        Update Selected Users
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<div layout:fragment="pageScripts">
+    <script th:src="@{/js/reassign-tenant.js}"></script>
+</div>
+</body>
+</html>

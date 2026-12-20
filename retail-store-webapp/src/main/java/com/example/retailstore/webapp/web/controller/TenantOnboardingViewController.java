@@ -17,4 +17,15 @@ public class TenantOnboardingViewController {
     public String tenantsPage() {
         return "tenants";
     }
+
+    /**
+     * Serves the reassign user tenant page. Access is restricted to users with ADMIN role.
+     *
+     * @return Thymeleaf view name "reassign-tenant"
+     */
+    @GetMapping("/admin/tenants/reassign")
+    @PreAuthorize("hasRole('ADMIN')")
+    public String reassignTenantPage() {
+        return "reassign-tenant";
+    }
 }

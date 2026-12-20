@@ -12,8 +12,6 @@ public final class SecurityConstants {
         "/",
         "/actuator/health/**",
         "/actuator/info",
-        "/products/**",
-        "/api/products/**",
         "/api/register",
         "/registration",
         "/login"
