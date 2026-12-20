@@ -321,11 +321,16 @@ REALM_URL=${OAUTH2_SERVER_URL}/realms/retailstore
 # OAuth2 Client Registration
 spring.security.oauth2.client.registration.retailstore-webapp.client-id=retailstore-webapp
 spring.security.oauth2.client.registration.retailstore-webapp.client-secret=${OAUTH2_CLIENT_SECRET}
-spring.security.oauth2.client.registration.retailstore-webapp.authorization-grant-type=client_credentials
+spring.security.oauth2.client.registration.retailstore-webapp.authorization-grant-type=authorization_code
 spring.security.oauth2.client.registration.retailstore-webapp.scope[0]=openid
 spring.security.oauth2.client.registration.retailstore-webapp.scope[1]=profile
 spring.security.oauth2.client.registration.retailstore-webapp.scope[2]=roles
 spring.security.oauth2.client.registration.retailstore-webapp.redirect-uri={baseUrl}/login/oauth2/code/retailstore-webapp
+
+spring.security.oauth2.client.registration.retailstore-webapp-client.provider=retailstore-webapp
+spring.security.oauth2.client.registration.retailstore-webapp-client.client-id=retailstore-webapp
+spring.security.oauth2.client.registration.retailstore-webapp-client.client-secret=${OAUTH2_CLIENT_SECRET:demo-throwaway-oauth-secret}
+spring.security.oauth2.client.registration.retailstore-webapp-client.authorization-grant-type=client_credentials
 
 # OAuth2 Provider Configuration
 spring.security.oauth2.client.provider.retailstore-webapp.issuer-uri=${REALM_URL}
