@@ -12,11 +12,14 @@ on:
       - run.sh
       - deployment/k8s/**
       - deployment/terraform/**
+      - common/**
   pull_request:
     types:
       - opened
       - synchronize
       - reopened
+    paths-ignore:
+      - common/**
   workflow_dispatch:
 jobs:
   build:
