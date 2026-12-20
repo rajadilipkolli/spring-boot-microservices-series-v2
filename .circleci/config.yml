@@ -13,11 +13,16 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Skip build if last commit is by github-actions[bot]
+          name: Skip build if last commit is by github-actions[bot] or only changes common/
           command: |
             AUTHOR=$(git log -1 --pretty=format:'%an')
             if [ "$AUTHOR" = "github-actions[bot]" ]; then
               echo "Last commit is by github-actions[bot], halting job."
+              circleci-agent step halt
+            fi
+            CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD)
+            if [ -n "$CHANGED" ] && ! echo "$CHANGED" | grep -qv '^common/'; then
+              echo "Last commit only changes common/, halting job."
               circleci-agent step halt
             fi
       - run:
@@ -53,11 +58,16 @@ jobs:
     steps:
       - checkout
       - run:
-          name: Skip build if last commit is by github-actions[bot]
+          name: Skip build if last commit is by github-actions[bot] or only changes common/
           command: |
             AUTHOR=$(git log -1 --pretty=format:'%an')
             if [ "$AUTHOR" = "github-actions[bot]" ]; then
               echo "Last commit is by github-actions[bot], halting job."
+              circleci-agent step halt
+            fi
+            CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD)
+            if [ -n "$CHANGED" ] && ! echo "$CHANGED" | grep -qv '^common/'; then
+              echo "Last commit only changes common/, halting job."
               circleci-agent step halt
             fi
       - run:
