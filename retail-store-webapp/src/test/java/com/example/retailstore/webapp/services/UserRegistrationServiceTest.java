@@ -34,6 +34,7 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
 class UserRegistrationServiceTest {
@@ -269,7 +270,7 @@ class UserRegistrationServiceTest {
                         "default"));
 
         assertThatThrownBy(() -> userRegistrationService.onboardTenant(request))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("instead of requested tenant 'acme-corp'");
     }
 
@@ -294,8 +295,7 @@ class UserRegistrationServiceTest {
         when(registrationService.registerUserAndReturnId(any(RegistrationRequest.class), eq("acme-corp")))
                 .thenThrow(new UserAlreadyExistsException("Username or email is already taken."));
         when(registrationService.searchUsers(TEST_USERNAME))
-                .thenReturn(java.util.List.of(
-                        new UserSummary(TEST_USERNAME, TEST_EMAIL, "Test", "User", "acme-corp")));
+                .thenReturn(List.of(new UserSummary(TEST_USERNAME, TEST_EMAIL, "Test", "User", "acme-corp")));
         when(customerServiceClient.createTenantCustomer(any(CustomerRequest.class)))
                 .thenReturn(new CustomerResponse(
                         99L,
