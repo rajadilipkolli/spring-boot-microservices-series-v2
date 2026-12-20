@@ -134,12 +134,6 @@ jobs:
           path: diagnostics
           retention-days: 5
 
-      - name: Stop Services via Docker Compose
-        if: always()
-        run: |
-          echo "Stopping services for compose file: $COMPOSE_FILE"
-          docker compose -f "$COMPOSE_FILE" --profile terraform down -v --remove-orphans
-
       - name: Stop latency_analyzer.py and collect logs
         if: always()
         run: |
@@ -174,7 +168,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: playwright-tests/package.json
+          cache-dependency-path: playwright-tests/package-lock.json
 
       - name: Run Playwright E2E
         working-directory: playwright-tests
@@ -192,3 +186,9 @@ jobs:
             playwright-tests/playwright-report/
             playwright-tests/test-results/
           retention-days: 5
+
+      - name: Stop Services via Docker Compose
+        if: always()
+        run: |
+          echo "Stopping services for compose file: $COMPOSE_FILE"
+          docker compose -f "$COMPOSE_FILE" --profile terraform down -v --remove-orphans

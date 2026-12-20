@@ -2,13 +2,9 @@ name: Playwright E2E Tests
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["End-to-End Tests (Manual)"]
-    types: [completed]
 
 jobs:
   playwright-e2e:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -24,7 +20,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-          cache-dependency-path: playwright-tests/package.json
+          cache-dependency-path: playwright-tests/package-lock.json
 
       - name: Start backend stack
         run: docker compose -f retail-store-webapp/docker/docker-compose.yml up -d
