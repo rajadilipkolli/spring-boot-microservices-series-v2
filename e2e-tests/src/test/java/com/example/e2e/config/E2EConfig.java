@@ -30,7 +30,6 @@ public final class E2EConfig {
 
     private static final String DEFAULT_BASE_URL = "http://localhost:8765";
     private static final String DEFAULT_KEYCLOAK_URL = "http://localhost:9191";
-    private static final String DEFAULT_WEBAPP_URL = "http://localhost:8080";
 
     /**
      * Guards the one-time warm-up call so only the first test class that calls {@link
@@ -106,7 +105,7 @@ public final class E2EConfig {
         if (env != null && !env.isBlank()) {
             return env.trim();
         }
-        return DEFAULT_WEBAPP_URL;
+        return null;
     }
 
     public static String getJobrunrUrl() {
