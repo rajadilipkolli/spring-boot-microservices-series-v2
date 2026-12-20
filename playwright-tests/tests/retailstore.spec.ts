@@ -145,7 +145,7 @@ test.describe('RetailStore E2E Flows', () => {
     const searchResp = await searchPromise;
     expect(searchResp.status()).toBe(200);
 
-    await page.locator('#selectAllUsers').check();
+    await page.locator(`input.user-select-checkbox[value="${tenantUser}"]`).check();
     await page.locator('#newTenantId').fill('retail');
 
     const bulkPromise = page.waitForResponse(

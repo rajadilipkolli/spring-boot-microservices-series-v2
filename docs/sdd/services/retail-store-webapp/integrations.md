@@ -6,7 +6,7 @@
 ---
 
 ## 1. Downstream Microservices (via `api-gateway`)
-All HTTP interface clients in `com.example.retailstore.webapp.clients` route through `api-gateway` and propagate `Authorization: Bearer <token>` and `X-Tenant-Id`.
+All HTTP interface clients in `com.example.retailstore.webapp.clients` route through `api-gateway` and propagate `Authorization: Bearer <token>`; the configured `X-Tenant-Id` header is sent only when multitenancy is enabled and `TenantContext` contains a tenant.
 
 | Client Interface | Base Path | Auth Registration |
 | :--- | :--- | :--- |

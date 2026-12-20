@@ -4,6 +4,7 @@ End-to-end browser tests for `retail-store-webapp` using `@playwright/test`.
 
 ## Prerequisites
 - Node.js 20+
+- JDK 25+
 - Running backend stack (`retail-store-webapp/docker/docker-compose.yml`)
 - Running `retail-store-webapp` on `http://localhost:8080`
 

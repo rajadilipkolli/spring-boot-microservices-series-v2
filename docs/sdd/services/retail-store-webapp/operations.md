@@ -16,5 +16,6 @@
 
 ## 2. Local & CI Startup
 - Backend stack: `docker compose -f retail-store-webapp/docker/docker-compose.yml up -d`
+- Start webapp: `./mvnw -pl retail-store-webapp spring-boot:run`
 - Health endpoint: `GET /actuator/health` (public)
 - Metrics/Prometheus: `/actuator/prometheus`, `/actuator/metrics/**` (requires `ROLE_OPERATOR`)
