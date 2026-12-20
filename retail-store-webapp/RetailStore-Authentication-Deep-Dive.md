@@ -8,7 +8,7 @@ This document provides an in-depth analysis of the authentication and registrati
 
 ### Core Security Stack
 - **Java 25**
-- **Spring Boot 4.1.2** with **Spring Security** (OAuth2 Client & OIDC support)
+- **Spring Boot 4.2.1** with **Spring Security** (OAuth2 Client & OIDC support)
 - **Keycloak 26.x** as Identity Provider (Port `9191`)
 - **RetailStore WebApp** (Port `8080`)
 - **Keycloak Admin Client** (`keycloak-admin-client:26.0.12`) for user management
