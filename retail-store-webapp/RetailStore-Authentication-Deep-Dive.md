@@ -8,7 +8,7 @@ This document provides an in-depth analysis of the authentication and registrati
 
 ### Core Security Stack
 - **Java 25**
-- **Spring Boot 4.1.2** with **Spring Security** (OAuth2 Client & OIDC support)
+- **Spring Boot 4.2.1** with **Spring Security** (OAuth2 Client & OIDC support)
 - **Keycloak 26.x** as Identity Provider (Port `9191`)
 - **RetailStore WebApp** (Port `8080`)
 - **Keycloak Admin Client** (`keycloak-admin-client:26.0.12`) for user management
@@ -326,6 +326,11 @@ spring.security.oauth2.client.registration.retailstore-webapp.scope[0]=openid
 spring.security.oauth2.client.registration.retailstore-webapp.scope[1]=profile
 spring.security.oauth2.client.registration.retailstore-webapp.scope[2]=roles
 spring.security.oauth2.client.registration.retailstore-webapp.redirect-uri={baseUrl}/login/oauth2/code/retailstore-webapp
+
+spring.security.oauth2.client.registration.retailstore-webapp-client.provider=retailstore-webapp
+spring.security.oauth2.client.registration.retailstore-webapp-client.client-id=retailstore-webapp
+spring.security.oauth2.client.registration.retailstore-webapp-client.client-secret=${OAUTH2_CLIENT_SECRET:demo-throwaway-oauth-secret}
+spring.security.oauth2.client.registration.retailstore-webapp-client.authorization-grant-type=client_credentials
 
 # OAuth2 Provider Configuration
 spring.security.oauth2.client.provider.retailstore-webapp.issuer-uri=${REALM_URL}
