@@ -66,7 +66,7 @@ public class TimeoutGuardedPaymentProvider implements PaymentProviderPort {
             if (e.getCause() instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
-            throw new RuntimeException("Provider execution failed", e);
+            throw new IllegalStateException("Provider execution failed", e);
         }
     }
 
@@ -76,8 +76,8 @@ public class TimeoutGuardedPaymentProvider implements PaymentProviderPort {
      *
      * @return the stored payment outcome, or NOT_FOUND with a null outcome if absent
      * @throws ProviderTimeoutException if the wait times out
-     * @throws RuntimeException if the adapter fails or waiting is interrupted; runtime causes from
-     *     the adapter are rethrown and other failures are wrapped
+     * @throws IllegalStateException if the adapter fails or waiting is interrupted; runtime causes
+     *     from the adapter are rethrown and other failures are wrapped
      */
     @Override
     public ProviderResult lookup(String downstreamKey) {
@@ -94,7 +94,7 @@ public class TimeoutGuardedPaymentProvider implements PaymentProviderPort {
             if (e.getCause() instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             }
-            throw new RuntimeException("Provider lookup failed", e);
+            throw new IllegalStateException("Provider lookup failed", e);
         }
     }
 }

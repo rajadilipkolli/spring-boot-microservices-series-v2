@@ -45,6 +45,7 @@ public class Order extends Auditable<String> implements Serializable {
     @Enumerated(EnumType.STRING)
     private OrderStatus status = OrderStatus.NEW;
 
+    @Column(length = 50)
     private String source;
 
     @Embedded

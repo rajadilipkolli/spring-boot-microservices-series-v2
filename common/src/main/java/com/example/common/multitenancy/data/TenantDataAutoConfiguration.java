@@ -13,6 +13,7 @@ import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.jooq.ExecuteListener;
 import org.jooq.ExecuteListenerProvider;
 import org.jooq.impl.DefaultExecuteListenerProvider;
+import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -81,11 +82,12 @@ public class TenantDataAutoConfiguration {
     static class JdbcConfiguration {
 
         @Bean
-        BeanPostProcessor tenantDataSourceBeanPostProcessor(
+        static BeanPostProcessor tenantDataSourceBeanPostProcessor(
                 ObjectProvider<TenantProperties> propertiesProvider) {
             return new BeanPostProcessor() {
                 @Override
-                public Object postProcessAfterInitialization(Object bean, String beanName) {
+                public Object postProcessAfterInitialization(
+                        @NonNull Object bean, @NonNull String beanName) {
                     if (bean instanceof DataSource dataSource) {
                         return TenantSqlSessionHelper.wrapDataSource(
                                 dataSource, propertiesProvider::getIfAvailable);

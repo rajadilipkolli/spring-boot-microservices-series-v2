@@ -29,6 +29,7 @@ public class ProcessedOrderEvent {
 
     private Instant processedAt;
 
+    @Column(length = 50)
     private String resultStatus;
 
     /** Creates an empty processing record for JPA to populate. */

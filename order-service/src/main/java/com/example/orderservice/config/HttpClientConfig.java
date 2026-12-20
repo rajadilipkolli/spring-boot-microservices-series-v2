@@ -6,7 +6,7 @@
 
 package com.example.orderservice.config;
 
-import com.example.orderservice.services.CatalogServiceProxy;
+import com.example.orderservice.client.CatalogServiceProxy;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

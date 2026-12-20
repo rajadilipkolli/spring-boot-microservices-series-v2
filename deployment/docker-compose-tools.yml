@@ -18,6 +18,14 @@ services:
     - "5432:5432"
     volumes:
     - postgres_data:/var/lib/postgresql
+    command:
+    - "postgres"
+    - "-c"
+    - "shared_preload_libraries=pg_stat_statements"
+    - "-c"
+    - "idle_in_transaction_session_timeout=60000"
+    - "-c"
+    - "track_io_timing=on"
     networks:
     - microservice-network
 

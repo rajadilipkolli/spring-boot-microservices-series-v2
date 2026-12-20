@@ -13,7 +13,11 @@ import org.springframework.boot.context.properties.NestedConfigurationProperty;
 @ConfigurationProperties("application")
 public class ApplicationProperties {
 
-    @NestedConfigurationProperty @Valid private Cors cors = new Cors();
+    @NestedConfigurationProperty @Valid private final Cors cors;
+
+    public ApplicationProperties(Cors cors) {
+        this.cors = cors != null ? cors : new Cors();
+    }
 
     public static final class Cors {
         private String pathPattern = "/api/**";
@@ -65,9 +69,5 @@ public class ApplicationProperties {
 
     public Cors getCors() {
         return cors;
-    }
-
-    public void setCors(Cors cors) {
-        this.cors = cors;
     }
 }

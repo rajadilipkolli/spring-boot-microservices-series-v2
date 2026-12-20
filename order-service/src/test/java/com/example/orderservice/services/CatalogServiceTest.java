@@ -8,6 +8,7 @@ package com.example.orderservice.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.example.orderservice.client.CatalogServiceProxy;
 import com.example.orderservice.config.ApplicationProperties;
 import com.example.orderservice.model.response.ProductVerificationResult;
 import java.util.List;

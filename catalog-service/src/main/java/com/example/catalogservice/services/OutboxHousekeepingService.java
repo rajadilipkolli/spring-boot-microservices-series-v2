@@ -32,18 +32,19 @@ public class OutboxHousekeepingService {
     private final AtomicLong publishedCount = new AtomicLong(0);
     private final AtomicLong failedCount = new AtomicLong(0);
 
-    @Value("${application.outbox.retention-days:7}")
-    private int retentionDays = 7;
-
-    @Value("${application.outbox.failed-retention-days:30}")
-    private int failedRetentionDays = 30;
+    private final int retentionDays;
+    private final int failedRetentionDays;
 
     public OutboxHousekeepingService(
             OutboxEventRepository outboxEventRepository,
             ApplicationProperties properties,
-            MeterRegistry meterRegistry) {
+            MeterRegistry meterRegistry,
+            @Value("${application.outbox.retention-days:7}") int retentionDays,
+            @Value("${application.outbox.failed-retention-days:30}") int failedRetentionDays) {
         this.outboxEventRepository = outboxEventRepository;
         this.properties = properties;
+        this.retentionDays = retentionDays;
+        this.failedRetentionDays = failedRetentionDays;
 
         meterRegistry.gauge("outbox.events.pending", pendingCount);
         meterRegistry.gauge("outbox.events.published", publishedCount);

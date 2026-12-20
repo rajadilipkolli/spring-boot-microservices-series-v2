@@ -524,14 +524,14 @@ public class PaymentOperationEngine {
     /**
      * Serializes a reply payload as JSON.
      *
-     * @throws RuntimeException if serialization fails, retaining the original exception as its
+     * @throws IllegalStateException if serialization fails, retaining the original exception as its
      *     cause
      */
     private String serialize(Object obj) {
         try {
             return jsonMapper.writeValueAsString(obj);
         } catch (Exception e) {
-            throw new RuntimeException("Failed to serialize to JSON", e);
+            throw new IllegalStateException("Failed to serialize to JSON", e);
         }
     }
 

@@ -45,11 +45,16 @@ public class OrderGeneratorService {
 
     @Async
     public void generateOrders(String idempotencyKey, Integer batchSize) {
-        generateOrders(idempotencyKey, batchSize, null);
+        doGenerateOrders(idempotencyKey, batchSize, null);
     }
 
     @Async
     public void generateOrders(
+            String idempotencyKey, Integer batchSize, @Nullable String tenantId) {
+        doGenerateOrders(idempotencyKey, batchSize, tenantId);
+    }
+
+    private void doGenerateOrders(
             String idempotencyKey, Integer batchSize, @Nullable String tenantId) {
         validateBatchSize(batchSize);
         String effectiveTenant =

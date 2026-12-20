@@ -114,8 +114,14 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
 
     @Override
     public List<UserSummary> searchUsers(String query) {
+        return searchUsers(query, 0, 50);
+    }
+
+    @Override
+    public List<UserSummary> searchUsers(String query, int first, int max) {
         RealmResource realmResource = keycloakClient.realm(realm);
-        List<UserRepresentation> users = realmResource.users().search(query, 0, 50);
+        List<UserRepresentation> users =
+                realmResource.users().search(query, Math.max(0, first), Math.max(1, Math.min(max, 100)));
         if (users == null) {
             return List.of();
         }

@@ -44,7 +44,7 @@ public class OrderItem implements Serializable {
     @Column(nullable = false)
     private int quantity;
 
-    @Column(columnDefinition = "NUMERIC(19,2)")
+    @Column(precision = 19, scale = 2, columnDefinition = "NUMERIC(19,2)")
     private BigDecimal productPrice;
 
     @ManyToOne(fetch = FetchType.LAZY)
