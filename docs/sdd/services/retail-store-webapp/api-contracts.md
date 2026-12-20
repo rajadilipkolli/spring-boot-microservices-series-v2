@@ -42,10 +42,6 @@
 
 ---
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:864040828b819b0c17a8e49e0b01ae891148dd8846c4ed64940a6688487fa43e -->
-
 ## 4. Error Model (`RestExceptionHandler`)
 Errors handled by `RestExceptionHandler` return RFC 7807 `ProblemDetail` with `title`, `status`, `detail`, `type`, `timestamp`, and (for validation failures) `errors: string[]`.
 
@@ -56,5 +52,3 @@ Stale cart updates and deletes are an exception to this format: the cart control
 - `ResponseStatusException` → preserves HTTP status (e.g., `404 Not Found`, `409 Conflict`)
 - `HttpClientErrorException` / `HttpServerErrorException` → preserves downstream status
 - `AccessDeniedException` → `403 Forbidden`
-
-<!-- /coderabbit-ai-generated:v1 -->

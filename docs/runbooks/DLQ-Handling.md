@@ -1,8 +1,4 @@
-﻿<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:31754b304a56fa690a952df259d8b3f2e3649969b43cf90f0bfe156a1287a9f2 -->
-
-# Dead Letter Queue (DLQ) & Retry Runbook
+﻿# Dead Letter Queue (DLQ) & Retry Runbook
 
 ## 1. Retry Strategy
 - **Framework**: Spring Kafka @RetryableTopic.
@@ -33,6 +29,3 @@ To replay messages from the DLQ back to the main topic:
 2. Discover the legacy `orders-retry-payment-*` topics and their payment consumer groups. Drain the legacy topics with the old deployment. Check committed offsets against end offsets for every partition of `orders` in the payment group and every legacy retry partition in its group. Wait for in-flight processing and scheduled retries to finish; confirm offsets have caught up and end offsets stay stable across checks. Account separately for records that reached the legacy DLT.
 3. If the backlog cannot drain, defer the switch until the failures are resolved or the pending records have been migrated and reconciled. The DLT replay above does not drain retry topics; it republishes to `orders` and would send the records through both payment and inventory.
 4. Retire the old payment consumers only after accounting for the legacy retry records. Deploy the new payment listeners and verify subscriptions to `orders`, `orders.retry-0`, `orders.retry-1`, and `orders.dlt` before resuming publishers. Watch retry lag and DLT growth after resuming. Keep the legacy DLT available for pre-cutover failures.
-
-
-<!-- /coderabbit-ai-generated:v1 -->

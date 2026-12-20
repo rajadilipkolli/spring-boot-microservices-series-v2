@@ -55,10 +55,6 @@ kubectl scale deployment/keycloak --replicas=3 --context secondary-region -n ret
 kubectl rollout status deployment/api-gateway --context secondary-region -n retailstore
 ```
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:716be880f111ea088b71aa0642e68e61316fb0f8037ce9ba0bea6200edccddff -->
-
 ### Step 3: Switch Global DNS Traffic to Secondary Region
 
 1. From the repository root, verify the secondary Gateway is programmed, all four application HTTPRoutes are accepted with resolved references, and both policies (including JobRunr's SecurityPolicy) are accepted. This runs the same checks as `deploy.sh` without modifying the cluster. Stop if any check fails.
@@ -94,7 +90,6 @@ kubectl rollout status deployment/api-gateway --context secondary-region -n reta
 
 4. Only after all checks pass, lower the DNS TTL to 60 seconds ahead of cutover if possible. Point `retailstore.local`, `api.retailstore.local`, `keycloak.local`, and `jobrunr.local` to the verified secondary load balancer address.
 
-<!-- /coderabbit-ai-generated:v1 -->
 
 ### Step 4: Validate Application Endpoints
 

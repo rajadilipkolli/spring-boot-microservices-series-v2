@@ -1,9 +1,5 @@
 # Self-Healing Docs Demo Walkthrough (3 Minutes)
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:7f95bd97ab08318c42dec7ec107ff13b6d32aecb30ee2e78c3f03deffe678048 -->
-
 ## Before Recording
 
 - Use branches in the same repository. The analyze job runs for opened, updated, or reopened pull requests and for manual dispatches.
@@ -20,7 +16,6 @@
 | 3. Complexity & `TODO` Review | `1:30 – 2:15` | Push branch `demo/self-healing-docs/mermaid-review` affecting a Mermaid section, then open a pull request to `main` | Complexity gate (`MERMAID_EDIT`) blocks auto-fix and posts `TODO(self-healing-docs):` draft in PR comment |
 | 4. No-Action Filter & Full Scan | `2:15 – 3:00` | Push branch `demo/self-healing-docs/whitespace-noop`, open a pull request to `main`, then separately trigger `workflow_dispatch` (`scan_mode=full`) | Whitespace/Javadoc PR filtered with 0 stale sections; full scan evaluates all linked sections and uploads `mapping.json` + `report.md` |
 
-<!-- /coderabbit-ai-generated:v1 -->
 
 ## Demo Artifacts (Populate After Manual PR Runs)
 

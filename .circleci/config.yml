@@ -112,6 +112,7 @@ jobs:
       - run:
           name: Run Playwright UI E2E Tests
           command: |
+            export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npm ci
             npx playwright install --with-deps chromium

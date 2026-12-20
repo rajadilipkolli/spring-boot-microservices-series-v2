@@ -15,9 +15,10 @@
   - Authenticated users view paginated tenant-scoped products on `/products` (`GET /api/products?page=0`).
   - Users with `ROLE_ADMIN` see the Create Product form and submit `POST /api/products` preserving decimal precision.
 - **WEB-FR-004 (Shopping Cart & Checkout)**:
-  - Authenticated users manage items in a session-backed cart (`/cart`, `/api/carts/**`), place orders (`POST /api/orders`), and view order history (`/orders`, `GET /api/orders`).
+  - Authenticated users manage items in a session-backed cart (`/cart`, `/api/cart`), place orders (`POST /api/orders`), and view order history (`/orders`, `GET /api/orders`).
 - **WEB-FR-005 (Admin Inventory Management)**:
-  - Users with `ROLE_ADMIN` view and update inventory on `/inventory` (`/api/inventory/**`). Non-admins receive `403`.
+  - `GET /api/inventory` requires authentication but does not enforce a `ROLE_ADMIN` check, so authenticated non-admin requests may reach the inventory client.
+  - `GET /inventory` (view) and `PUT /inventory` (update) require `ROLE_ADMIN`; non-admins receive `403`.
 - **WEB-FR-006 (Admin Tenant Onboarding)**:
   - Users with `ROLE_ADMIN` submit `POST /api/admin/tenants` on `/admin/tenants`.
   - Creates the Keycloak user with `tenant_id`, creates the customer in `payment-service`, verifies `CustomerResponse.tenantId`, and supports resuming when the Keycloak user already exists in the exact same tenant.

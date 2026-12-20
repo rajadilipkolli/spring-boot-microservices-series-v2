@@ -57,31 +57,13 @@ flowchart LR
 
 ---
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:2c0e50eb5ce79fd317b661f9c82fcd055bd9213737bd53205f776b3fa9389c7f -->
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:ea5db342ed6360c86905e24da36f104ee173ddb583aa67503adf0398fd611af1 -->
-
 Catalog binds the Reactor tenant on each database connection checkout only when both `app.multitenancy.enabled` and `app.multitenancy.rls-enabled` are enabled. With no tenant, product reads return no rows and writes are denied for roles subject to RLS. The outbox worker can still claim rows across tenants. New catalog events explicitly store the subscriber’s tenant (or `default` when absent); publication uses that stored value for the Kafka tenant header.
 
 Order generation claims each idempotency key per effective persistence tenant. An omitted tenant and an explicit tenant share a claim when they resolve to the same tenant, and each batch is saved with that tenant bound.
 
-<!-- /coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:4c20de19869ff6bf965e7a6749be8e64e4bfe52899434445222ac2c20962f238 -->
-
 Payment writes the active tenant on new customers, operations, ledger entries, and outbox events, using `default` for unscoped work. The payment outbox publisher binds the stored tenant while sending each reply to Kafka, so the producer interceptor can add the tenant header. The publisher waits for Kafka acknowledgment after the binding ends. Anonymous retail registration uses the server’s `app.multitenancy.default-tenant` for both the Keycloak account and the payment customer.
 
-<!-- /coderabbit-ai-generated:v1 -->
-
 ## 4. Package Structure in `common`
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 ```text
 com.example.common.multitenancy

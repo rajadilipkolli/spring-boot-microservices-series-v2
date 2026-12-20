@@ -172,6 +172,8 @@ jobs:
 
       - name: Run Playwright E2E
         working-directory: playwright-tests
+        env:
+          E2E_ADMIN_PASS: ${{ env.KEYCLOAK_RETAIL_PASSWORD || env.RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
         run: |
           npm ci
           npx playwright install --with-deps chromium
