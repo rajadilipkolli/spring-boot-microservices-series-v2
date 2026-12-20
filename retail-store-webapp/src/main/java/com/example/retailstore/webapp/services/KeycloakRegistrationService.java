@@ -141,41 +141,6 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         }
     }
 
-    @Override
-    public void updateUserTenant(String username, String tenantId) {
-        RealmResource realmResource = keycloakClient.realm(realm);
-        List<UserRepresentation> users = realmResource.users().searchByUsername(username, true);
-        if (users == null || users.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + username);
-        }
-        UserRepresentation user = users.getFirst();
-        Map<String, List<String>> attributes =
-                user.getAttributes() != null ? new HashMap<>(user.getAttributes()) : new HashMap<>();
-        attributes.put("tenant_id", List.of(tenantId));
-        user.setAttributes(attributes);
-        realmResource.users().get(user.getId()).update(user);
-    }
-
-    @Override
-    public List<UserSummary> searchUsers(String query) {
-        RealmResource realmResource = keycloakClient.realm(realm);
-        List<UserRepresentation> users = realmResource.users().search(query, 0, 50);
-        if (users == null) {
-            return List.of();
-        }
-        return users.stream()
-                .map(u -> {
-                    String tenantId = "";
-                    if (u.getAttributes() != null
-                            && u.getAttributes().get("tenant_id") != null
-                            && !u.getAttributes().get("tenant_id").isEmpty()) {
-                        tenantId = u.getAttributes().get("tenant_id").getFirst();
-                    }
-                    return new UserSummary(u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
-                })
-                .toList();
-    }
-
     /**
      * Deletes an account matching the username, logging and suppressing cleanup errors.
      *
