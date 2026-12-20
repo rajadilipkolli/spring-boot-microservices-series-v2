@@ -216,6 +216,10 @@ test.describe('RetailStore E2E Flows', () => {
     const createOrderResp = await createOrderPromise;
     expect(createOrderResp.status()).toBe(200);
 
+    // Wait for the app to finish navigating to the order detail page before
+    // initiating a new navigation; otherwise page.goto aborts the in-flight redirect.
+    await page.waitForURL(/\/orders\/.+/);
+
     const ordersListPromise = page.waitForResponse(
       (resp) => new URL(resp.url()).pathname === '/api/orders' && resp.request().method() === 'GET',
     );
