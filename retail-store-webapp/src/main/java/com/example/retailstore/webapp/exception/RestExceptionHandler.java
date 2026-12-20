@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.server.ResponseStatusException;
 
 @Order(Ordered.HIGHEST_PRECEDENCE)
 @RestControllerAdvice(annotations = RestController.class)
@@ -87,6 +88,16 @@ public class RestExceptionHandler {
         problemDetail.setDetail(LogSanitizer.sanitizeException(ex));
         problemDetail.setProperty("timestamp", Instant.now());
         return ResponseEntity.status(HttpStatus.CONFLICT).body(problemDetail);
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ProblemDetail> handleResponseStatusException(ResponseStatusException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatus(ex.getStatusCode());
+        problemDetail.setTitle(ex.getReason() != null ? ex.getReason() : "Request Error");
+        problemDetail.setType(URI.create("https://api.retailstore.com/errors/request-error"));
+        problemDetail.setDetail(LogSanitizer.sanitizeException(ex));
+        problemDetail.setProperty("timestamp", Instant.now());
+        return ResponseEntity.status(ex.getStatusCode()).body(problemDetail);
     }
 
     @ExceptionHandler(InvalidRequestException.class)

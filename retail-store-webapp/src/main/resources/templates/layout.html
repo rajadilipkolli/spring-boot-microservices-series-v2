@@ -41,6 +41,16 @@
                             Inventory
                         </a>
                     </li>
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                        <a class="nav-link" href="/admin/tenants" th:href="@{/admin/tenants}">
+                            Tenants
+                        </a>
+                    </li>
+                    <li class="nav-item" sec:authorize="hasRole('ADMIN')">
+                        <a class="nav-link" href="/admin/tenants/reassign" th:href="@{/admin/tenants/reassign}">
+                            Reassign Tenant
+                        </a>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link" href="/cart" th:href="@{/cart}">
                             Cart <span id="cart-item-count">(0)</span>

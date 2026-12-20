@@ -4,8 +4,11 @@ import com.example.retailstore.webapp.config.KeycloakProperties;
 import com.example.retailstore.webapp.exception.KeyCloakException;
 import com.example.retailstore.webapp.exception.UserAlreadyExistsException;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
+import com.example.retailstore.webapp.model.response.UserSummary;
 import jakarta.ws.rs.core.Response;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.keycloak.admin.client.CreatedResponseUtil;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
@@ -14,7 +17,9 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class KeycloakRegistrationService implements IdentityProviderPort {
@@ -53,7 +58,17 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
      */
     @Override
     public void registerUser(RegistrationRequest request) {
-        UserRepresentation user = getUserRepresentation(request);
+        registerUser(request, registrationTenant);
+    }
+
+    @Override
+    public void registerUser(RegistrationRequest request, String tenantId) {
+        registerUserAndReturnId(request, tenantId);
+    }
+
+    @Override
+    public String registerUserAndReturnId(RegistrationRequest request, String tenantId) {
+        UserRepresentation user = getUserRepresentation(request, tenantId);
 
         RealmResource realmResource = keycloakClient.realm(realm);
         try (Response response = realmResource.users().create(user)) {
@@ -78,6 +93,51 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
                 }
                 throw e;
             }
+            return userId;
+        }
+    }
+
+    @Override
+    public void updateUserTenant(String username, String tenantId) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().searchByUsername(username, true);
+        if (users == null || users.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + username);
+        }
+        UserRepresentation user = users.getFirst();
+        Map<String, List<String>> attributes =
+                user.getAttributes() != null ? new HashMap<>(user.getAttributes()) : new HashMap<>();
+        attributes.put("tenant_id", List.of(tenantId));
+        user.setAttributes(attributes);
+        realmResource.users().get(user.getId()).update(user);
+    }
+
+    @Override
+    public List<UserSummary> searchUsers(String query) {
+        RealmResource realmResource = keycloakClient.realm(realm);
+        List<UserRepresentation> users = realmResource.users().search(query, 0, 50);
+        if (users == null) {
+            return List.of();
+        }
+        return users.stream()
+                .map(u -> {
+                    String tenantId = "";
+                    if (u.getAttributes() != null
+                            && u.getAttributes().get("tenant_id") != null
+                            && !u.getAttributes().get("tenant_id").isEmpty()) {
+                        tenantId = u.getAttributes().get("tenant_id").getFirst();
+                    }
+                    return new UserSummary(u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
+                })
+                .toList();
+    }
+
+    @Override
+    public void deleteUserById(String userId) {
+        try {
+            keycloakClient.realm(realm).users().get(userId).remove();
+        } catch (Exception cleanupException) {
+            log.error("Failed to delete Keycloak user by id during registration compensation", cleanupException);
         }
     }
 
@@ -107,7 +167,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
      * @param request profile and password for the new account
      * @return user representation ready for creation
      */
-    private UserRepresentation getUserRepresentation(RegistrationRequest request) {
+    private UserRepresentation getUserRepresentation(RegistrationRequest request, String tenantId) {
         UserRepresentation user = new UserRepresentation();
         user.setUsername(request.username());
         user.setEmail(request.email());
@@ -120,7 +180,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
         credential.setValue(request.password());
         credential.setTemporary(false);
         user.setCredentials(List.of(credential));
-        user.singleAttribute("tenant_id", registrationTenant);
+        user.singleAttribute("tenant_id", tenantId);
         return user;
     }
 }

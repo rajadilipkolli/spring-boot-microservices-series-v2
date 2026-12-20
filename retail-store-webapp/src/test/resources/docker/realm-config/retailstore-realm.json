@@ -37,13 +37,14 @@
       "clientId": "retailstore-webapp",
       "enabled": true,
       "clientAuthenticatorType": "client-secret",
-      "secret": "xDEJkPgmnj4BqeXS9vvlOGPu8BgPCiYk",
+      "secret": "retailstore-integration-test-secret",
       "redirectUris": ["*"],
       "webOrigins": ["*"],
       "directAccessGrantsEnabled": true,
       "publicClient": false,
       "protocol": "openid-connect",
       "standardFlowEnabled": true,
+      "serviceAccountsEnabled": true,
       "attributes": {
         "oauth2.device.authorization.grant.enabled": "true",
         "oidc.ciba.grant.enabled": "false"
