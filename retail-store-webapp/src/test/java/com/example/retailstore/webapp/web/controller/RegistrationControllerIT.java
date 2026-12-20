@@ -2,6 +2,7 @@ package com.example.retailstore.webapp.web.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
@@ -27,6 +28,7 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.util.LinkedMultiValueMap;
@@ -183,6 +185,7 @@ class RegistrationControllerIT extends AbstractIntegrationTest {
         gatewayServiceMock.verify(
                 1, // Ensure it was called exactly once
                 postRequestedFor(urlEqualTo(CUSTOMER_SERVICE_API_PATH))
+                        .withHeader(HttpHeaders.AUTHORIZATION, matching("Bearer .+"))
                         .withRequestBody(equalToJson(jsonMapper.writeValueAsString(expectedCustomerRequest))));
     }
 

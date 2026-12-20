@@ -2,6 +2,7 @@ package com.example.retailstore.webapp.web.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -15,6 +16,7 @@ import com.example.retailstore.webapp.common.AbstractIntegrationTest;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -34,6 +36,7 @@ class ProductControllerIT extends AbstractIntegrationTest {
     void testProducts() {
         // Example stub for catalog service
         gatewayServiceMock.stubFor(get(urlEqualTo("/catalog-service/api/catalog?pageNo=0"))
+                .withHeader(HttpHeaders.AUTHORIZATION, matching("Bearer .+"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBody("""
@@ -61,6 +64,10 @@ class ProductControllerIT extends AbstractIntegrationTest {
         mockMvcTester
                 .get()
                 .uri("/api/products")
+                .with(oidcLogin()
+                        .clientRegistration(clientRegistration())
+                        .idToken(token -> token.claim("tenant_id", "default"))
+                        .authorities(new SimpleGrantedAuthority("ROLE_USER")))
                 .assertThat()
                 .hasContentType(MediaType.APPLICATION_JSON)
                 .hasStatus(HttpStatus.OK)

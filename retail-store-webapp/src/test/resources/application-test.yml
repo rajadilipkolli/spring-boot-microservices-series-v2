@@ -1,3 +1,6 @@
+# Match the client credentials in docker/realm-config/retailstore-realm.json.
+OAUTH2_CLIENT_SECRET: retailstore-integration-test-secret
+
 spring:
   security:
     oauth2:
