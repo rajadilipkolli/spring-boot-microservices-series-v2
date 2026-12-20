@@ -227,10 +227,6 @@ kubectl create namespace retailstore --dry-run=client -o yaml | kubectl apply -f
 kubectl -n retailstore create secret tls retailstore-tls --cert=fullchain.pem --key=privkey.pem
 ```
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:a88ad0158f2e6b48c1b420a82771735feae0b8dee367e0cb32d0e9d62a5a1759 -->
-
 Publish port 443 to NodePort 30443 for TLS termination at Envoy. Publish port 80 to NodePort 30080 for redirects to HTTPS. Ensure the retail webapp pods can resolve and reach `https://keycloak.local` through that HTTPS listener; the production overlay uses this issuer for OIDC discovery.
 
 On upgrades, run the following in Bash before applying `prod`. Delete the old Job first so it cannot restore the mapping. Then remove only `keycloak.local` from the live webapp Deployment, keeping any other aliases. The cleanup skips the patch if the hostname is already absent; the overlay’s `hostAliases: []` does not reliably clear aliases added to the live Deployment. Stop the upgrade if any command fails.
@@ -258,8 +254,6 @@ On upgrades, run the following in Bash before applying `prod`. Delete the old Jo
 ```
 
 If the patch reports a conflict, rerun the cleanup to read the latest Deployment before applying `prod`.
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 Provision a separate `jobrunr-auth` Secret for production. Use `htpasswd -cs jobrunr.htpasswd jobrunr-admin` to generate an Envoy compatible `{SHA}` entry with a strong password, and store the generated file as the `.htpasswd` key:
 
@@ -298,10 +292,6 @@ UNINSTALL_ENVOY_GATEWAY=true ./undeploy.sh dev
 
 ## CI Workflow Validation Locally
 
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:62678ed4b8e254b318ba054a27f891ce167dc06ae4559b176239a950e24f53aa -->
-
 The repository-level [Kubernetes E2E workflow](../.github/workflows/k8s-e2e.yml)
 proves that a fresh Kind cluster can run and serve the stack.
 
@@ -310,8 +300,6 @@ and an in-cluster signing key endpoint. The gateway's liveness and readiness
 GET probes require no credentials, even if decoder configuration is missing.
 
 Reproduce the workflow locally as follows:
-
-<!-- /coderabbit-ai-generated:v1 -->
 
 1. Create Kind with `deployment/k8s/kind-config.yaml`, including port mappings for 80 and 443.
 2. Pull and load every published `dockertmt/mmv2-<service>:0.0.1-SNAPSHOT` image with `kind load docker-image`.

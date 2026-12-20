@@ -446,7 +446,8 @@ services:
       - KEYCLOAK_ADMINUSERNAME=admin
       - KEYCLOAK_ADMINPASSWORD=admin1234
       - OAUTH2_CLIENT_SECRET=${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}
-      - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -XX:MaxDirectMemorySize=64M -Xmx768m
+      # Leave room under the container limit for the buildpack's non-heap memory budget.
+      - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -XX:MaxDirectMemorySize=64M -Xmx400m
     ports:
       - "8080:8080"
     networks:

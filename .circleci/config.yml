@@ -110,6 +110,17 @@ jobs:
               "-Dkeycloak.client.secret=${TF_VAR_webapp_client_secret:-}" \
               "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}"
       - run:
+          name: Run Playwright UI E2E Tests
+          command: |
+            export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
+            cd playwright-tests
+            npm ci
+            npx playwright install --with-deps chromium
+            npx playwright test
+      - store_artifacts:
+          path: playwright-tests/playwright-report
+          destination: playwright-report
+      - run:
           name: Tear Down Services
           when: always
           command: |

@@ -1,7 +1,3 @@
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:6bbe023fd9fafda6638985b8e394a56455604f69708441f583ba78b8f8fb2044 -->
-
 # Operational Runbook: High Kafka Consumer Lag
 
 ## 1. Symptoms
@@ -69,6 +65,3 @@
 2. Verify order processing latency recovers:
    - P99 order completion time returns to < 2.0s.
 3. Confirm Prometheus alert `KafkaConsumerLag` transitions to resolved.
-
-
-<!-- /coderabbit-ai-generated:v1 -->

@@ -53,3 +53,4 @@ order-service/target/
 ### Terraform local state ###
 *.tfstate
 *.tfstate.*
+/playwright-tests/node_modules/

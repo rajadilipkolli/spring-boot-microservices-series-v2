@@ -1,7 +1,3 @@
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:ddc9da4613c589e13d4230c6362d88f1b7cfac5f4a657c6d8c2c94c4d87aaf19 -->
-
 # Operational Runbook: Payment Failure and Elevated Order Rejection Rate
 
 ## 1. Symptoms
@@ -66,6 +62,3 @@
    - Place a test order for available product (e.g., `P1001`).
    - Confirm status transitions to `CONFIRMED` within 3 seconds.
 3. Confirm Prometheus alert `OrderFailureRate` transitions to resolved.
-
-
-<!-- /coderabbit-ai-generated:v1 -->
