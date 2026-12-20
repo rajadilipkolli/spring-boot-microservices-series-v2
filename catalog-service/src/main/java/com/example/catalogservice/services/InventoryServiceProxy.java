@@ -114,7 +114,8 @@ public class InventoryServiceProxy {
                         getInventoryByProductCodesFallBack(
                                 throwable instanceof Exception ex
                                         ? ex
-                                        : new IllegalStateException("Failed to fetch inventory", throwable)));
+                                        : new IllegalStateException(
+                                                "Failed to fetch inventory", throwable)));
     }
 
     private Mono<PagedResult<InventoryResponse>> fetchInventoryPage(
