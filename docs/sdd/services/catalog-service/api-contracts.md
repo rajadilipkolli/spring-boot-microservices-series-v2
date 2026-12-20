@@ -2,8 +2,8 @@
 
 - **Base Path**: `/catalog-service/api/catalog` (`ProductController`, `ProductApi`).
 - **Operations**:
-  - `GET /` (paginated), `GET /id/{id}`, `GET /product-code/{productCode}` (optional `fetchInStock`, `delay`), `GET /exists` (`productCodes`), `GET /search` (`term`, `minPrice`, `maxPrice`, paging).
-  - `POST /` (`201 Created`, idempotent / restores soft-deleted), `PUT /{id}`, `DELETE /{id}` (soft-delete, `200` with pre-delete response or empty `404`).
+  - `GET` on the base path (paginated), `GET /id/{id}`, `GET /product-code/{productCode}` (optional `fetchInStock`, `delay`), `GET /exists` (`productCodes`), `GET /search` (`term`, `minPrice`, `maxPrice`, paging).
+  - `POST` on the base path (`201 Created`, idempotent / restores soft-deleted), `PUT /{id}`, `DELETE /{id}` (soft-delete, `200` with pre-delete response or empty `404`).
 - **Mock Generator**: `POST /catalog-service/api/catalog/generate` (requires `Idempotency-Key`, optional `batchSize` `1..10000`).
 - **Errors**:
   - `ErrorResponseException` subclasses: `ProductNotFoundException` (`404`), `ProductAlreadyExistsException` (`409`), `CustomResponseStatusException` (`503` on open inventory circuit breaker).

@@ -2,8 +2,8 @@
 
 - **Base Path**: `/payment-service/api/customers` (`CustomerController`, `CustomerApi`).
 - **Operations**:
-  - `GET /` (`FindCustomersQuery`), `GET /{id}`, `GET /{id}/orders` (proxies to `order-service` via `OrderProxyService`), `GET /name/{name}`, `GET /by-email` (`email`).
-  - `POST /` (create-only: returns `201 Created` or `409 Conflict` on duplicate email, returning `CustomerResponse` including `tenantId`).
+  - `GET` on the base path with no trailing slash (`FindCustomersQuery`), `GET /{id}`, `GET /{id}/orders` (proxies to `order-service` via `OrderProxyService`), `GET /name/{name}`, `GET /by-email` (`email`).
+  - `POST` on the base path with no trailing slash (create-only: returns `201 Created` or `409 Conflict` on duplicate email, returning `CustomerResponse` including `tenantId`).
   - `PUT /{id}` (updates profile + `amountAvailable`, preserves `amountReserved`), `DELETE /{id}` (soft-delete, `200 OK` with pre-delete `CustomerResponse`).
 <!-- coderabbit-ai-generated:v1 -->
 
