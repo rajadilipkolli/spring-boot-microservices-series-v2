@@ -10,20 +10,26 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
+    let searchGeneration = 0;
+
     function showAlert(type, message) {
         alertBox.className = `alert alert-${type}`;
         alertBox.textContent = message;
     }
 
-    function renderUsers(users) {
+    function renderUsers(users, preserveAlert) {
         tableBody.innerHTML = '';
         selectAllCheckbox.checked = false;
         if (!users || users.length === 0) {
             resultsSection.classList.add('d-none');
-            showAlert('warning', 'No users found matching your search.');
+            if (!preserveAlert) {
+                showAlert('warning', 'No users found matching your search.');
+            }
             return;
         }
-        alertBox.className = 'alert d-none';
+        if (!preserveAlert) {
+            alertBox.className = 'alert d-none';
+        }
         users.forEach(user => {
             const tr = document.createElement('tr');
 
@@ -53,8 +59,8 @@ document.addEventListener('DOMContentLoaded', function () {
         resultsSection.classList.remove('d-none');
     }
 
-    searchForm.addEventListener('submit', async function (event) {
-        event.preventDefault();
+    async function runSearch(preserveAlert) {
+        const currentGeneration = ++searchGeneration;
         const searchBtn = document.getElementById('searchUsersBtn');
         const query = document.getElementById('userSearchQuery').value.trim();
 
@@ -62,16 +68,29 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}`);
             const body = await response.json().catch(() => ([]));
+            if (currentGeneration !== searchGeneration) {
+                return;
+            }
             if (response.ok) {
-                renderUsers(body);
+                renderUsers(body, preserveAlert);
             } else {
                 showAlert('danger', body.detail || body.message || `Failed to search users (HTTP ${response.status}).`);
             }
         } catch (err) {
+            if (currentGeneration !== searchGeneration) {
+                return;
+            }
             showAlert('danger', 'Network error while searching users.');
         } finally {
-            searchBtn.disabled = false;
+            if (currentGeneration === searchGeneration) {
+                searchBtn.disabled = false;
+            }
         }
+    }
+
+    searchForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        runSearch(false);
     });
 
     selectAllCheckbox.addEventListener('change', function () {
@@ -110,7 +129,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const body = await response.json().catch(() => ({}));
             if (response.ok) {
                 showAlert('success', body.message || `Updated ${selectedUsernames.length} user(s) to tenant '${tenantId}'.`);
-                searchForm.dispatchEvent(new Event('submit'));
+                runSearch(true);
             } else {
                 showAlert('danger', body.detail || body.message || `Failed to reassign users (HTTP ${response.status}).`);
             }

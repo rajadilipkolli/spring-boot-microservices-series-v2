@@ -60,13 +60,14 @@ public class TenantOnboardingRestController {
             @PathVariable @NotBlank String username, @Valid @RequestBody TenantReassignmentRequest request) {
         log.info("Admin reassigning user '{}' to tenant '{}'", username, request.tenantId());
         userRegistrationService.reassignUserTenant(username, request.tenantId());
-        return ResponseEntity.ok(Map.of(
-                "username",
-                username,
-                "tenantId",
-                request.tenantId(),
-                "message",
-                "User tenant updated successfully. User must re-login for the new tenant to take effect."));
+        return ResponseEntity.ok(
+                Map.of(
+                        "username",
+                        username,
+                        "tenantId",
+                        request.tenantId(),
+                        "message",
+                        "User tenant updated in Keycloak. Existing customer records, balances, and orders remain under the previous tenant and are not transferred. User must re-login for the new tenant to take effect."));
     }
 
     @GetMapping(value = "/api/admin/tenants/users", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -86,19 +87,37 @@ public class TenantOnboardingRestController {
                 "Admin reassigning {} user(s) to tenant '{}'",
                 request.usernames().size(),
                 request.tenantId());
-        userRegistrationService.reassignUsersTenant(request.usernames(), request.tenantId());
-        return ResponseEntity.ok(Map.of(
-                "usernames",
-                request.usernames(),
-                "tenantId",
-                request.tenantId(),
-                "updatedCount",
-                request.usernames().size(),
-                "message",
-                "Updated "
-                        + request.usernames().size()
+        UserRegistrationService.BulkReassignmentResult result =
+                userRegistrationService.reassignUsersTenant(request.usernames(), request.tenantId());
+        int updatedCount = result.updated().size();
+        int failedCount = result.failed().size();
+        String message = failedCount == 0
+                ? "Updated "
+                        + updatedCount
                         + " user(s) to tenant '"
                         + request.tenantId()
-                        + "'. Users must re-login for the new tenant to take effect."));
+                        + "' in Keycloak. Existing customer records, balances, and orders remain under their previous tenant and are not transferred. Users must re-login for the new tenant to take effect."
+                : "Updated "
+                        + updatedCount
+                        + " user(s) and failed "
+                        + failedCount
+                        + " user(s) for tenant '"
+                        + request.tenantId()
+                        + "'. Existing customer records, balances, and orders remain under their previous tenant and are not transferred.";
+        HttpStatus status = failedCount == 0 ? HttpStatus.OK : HttpStatus.MULTI_STATUS;
+        return ResponseEntity.status(status)
+                .body(Map.of(
+                        "usernames",
+                        result.updated(),
+                        "tenantId",
+                        request.tenantId(),
+                        "updatedCount",
+                        updatedCount,
+                        "failed",
+                        result.failed(),
+                        "failedCount",
+                        failedCount,
+                        "message",
+                        message));
     }
 }

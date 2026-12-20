@@ -63,6 +63,11 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
 
     @Override
     public void registerUser(RegistrationRequest request, String tenantId) {
+        registerUserAndReturnId(request, tenantId);
+    }
+
+    @Override
+    public String registerUserAndReturnId(RegistrationRequest request, String tenantId) {
         UserRepresentation user = getUserRepresentation(request, tenantId);
 
         RealmResource realmResource = keycloakClient.realm(realm);
@@ -88,6 +93,7 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
                 }
                 throw e;
             }
+            return userId;
         }
     }
 
@@ -124,6 +130,15 @@ public class KeycloakRegistrationService implements IdentityProviderPort {
                     return new UserSummary(u.getUsername(), u.getEmail(), u.getFirstName(), u.getLastName(), tenantId);
                 })
                 .toList();
+    }
+
+    @Override
+    public void deleteUserById(String userId) {
+        try {
+            keycloakClient.realm(realm).users().get(userId).remove();
+        } catch (Exception cleanupException) {
+            log.error("Failed to delete Keycloak user by id during registration compensation", cleanupException);
+        }
     }
 
     /**

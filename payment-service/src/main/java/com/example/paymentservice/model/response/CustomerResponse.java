@@ -22,10 +22,40 @@ public record CustomerResponse(
         @Schema(description = "Country", example = "USA") String country,
         @Schema(description = "Available funds amount", example = "1000.00")
                 @JsonFormat(shape = JsonFormat.Shape.NUMBER_FLOAT, pattern = "0.00")
-                BigDecimal amountAvailable) {
+                BigDecimal amountAvailable,
+        @Schema(description = "Tenant identifier owning this customer", example = "default")
+                String tenantId) {
+
+    public CustomerResponse(
+            Long customerId,
+            String name,
+            String email,
+            String phone,
+            String addressLine1,
+            String addressLine2,
+            String city,
+            String state,
+            String zipCode,
+            String country,
+            BigDecimal amountAvailable) {
+        this(
+                customerId,
+                name,
+                email,
+                phone,
+                addressLine1,
+                addressLine2,
+                city,
+                state,
+                zipCode,
+                country,
+                amountAvailable,
+                null);
+    }
 
     /**
-     * Copies customer details and available funds from a record into an API response.
+     * Copies customer details, available funds, and tenant identifier from a record into an API
+     * response.
      *
      * @param customersRecord the source customer record
      * @return the customer response without reserved funds or version metadata
@@ -42,6 +72,7 @@ public record CustomerResponse(
                 customersRecord.getState(),
                 customersRecord.getZipCode(),
                 customersRecord.getCountry(),
-                customersRecord.getAmountAvailable());
+                customersRecord.getAmountAvailable(),
+                customersRecord.getTenantId());
     }
 }

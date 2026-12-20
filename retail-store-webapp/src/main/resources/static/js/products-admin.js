@@ -13,12 +13,19 @@ document.addEventListener('DOMContentLoaded', function () {
         const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
         const csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
 
+        const rawPrice = form.price.value.trim();
+        if (!/^\d+(\.\d+)?$/.test(rawPrice)) {
+            alertBox.className = 'alert alert-danger';
+            alertBox.textContent = 'Please enter a valid non-negative decimal price.';
+            return;
+        }
+
         const payload = {
             productCode: form.productCode.value.trim(),
             productName: form.productName.value.trim(),
             description: form.description.value.trim(),
             imageUrl: form.imageUrl.value.trim() || null,
-            price: Number(form.price.value)
+            price: rawPrice
         };
 
         submitBtn.disabled = true;

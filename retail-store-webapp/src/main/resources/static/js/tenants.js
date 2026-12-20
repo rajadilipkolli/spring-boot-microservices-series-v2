@@ -48,7 +48,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 form.reset();
             } else {
                 alertBox.className = 'alert alert-danger';
-                alertBox.textContent = body.detail || body.message || `Failed to onboard tenant (HTTP ${response.status}).`;
+                const errorMessage = Array.isArray(body.errors) && body.errors.length > 0
+                    ? body.errors.join('; ')
+                    : (body.detail || body.message || `Failed to onboard tenant (HTTP ${response.status}).`);
+                alertBox.textContent = errorMessage;
             }
         } catch (err) {
             alertBox.className = 'alert alert-danger';
