@@ -28,7 +28,7 @@ spec:
     spec:
       containers:
       - env:
-        - name: SERVER_FORWARD_HEADERS_STRATEGY
+        - name: SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
           value: framework
         - name: SPRING_CONFIG_IMPORT
           value: ''
