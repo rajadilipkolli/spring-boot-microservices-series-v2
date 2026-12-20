@@ -4,7 +4,7 @@ import static config.Configuration.BURST_USERS_PER_SEC;
 import static config.Configuration.RAMP_DURATION_SECONDS;
 import static config.Configuration.SLA_GATEWAY_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
-import static data.Feeders.enhancedProductFeeder;
+import static data.Feeders.validProductFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.exec;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
@@ -104,7 +104,7 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
             scenario("Circuit Breaker Test").exec(errorTriggeringRequests);
 
     private final ScenarioBuilder mixedLoadScenario =
-            scenario("Mixed Gateway Load Test").feed(enhancedProductFeeder()).exec(mixedRequests);
+            scenario("Mixed Gateway Load Test").feed(validProductFeeder()).exec(mixedRequests);
 
     public ApiGatewayResilienceSimulation() {
         LOGGER.info("Starting ApiGatewayResilienceSimulation with 3-phase injection profile");

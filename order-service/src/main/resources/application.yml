@@ -68,6 +68,10 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
   jpa:
     properties:
       hibernate:
@@ -83,7 +87,7 @@ jobrunr:
     enabled: true
   background-job-server:
     enabled: true
-    poll-interval-in-seconds: 5  #This is the minimum interval in seconds between two polls for new jobs. Default is 15 seconds.
+    poll-interval-in-seconds: 10  #Reduced polling contention under load. Default is 15 seconds.
     metrics.enabled: true
   dashboard:
     enabled: true

@@ -6,6 +6,7 @@ import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import io.gatling.javaapi.http.HttpProtocolBuilder;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class Configuration {
     private static final Config config = ConfigFactory.load();
@@ -57,6 +58,8 @@ public class Configuration {
                                                 .toString()
                                                 .replace("-", "")
                                                 .substring(0, 16);
-                                return "00-" + traceId + "-" + parentId + "-01";
+                                String traceFlags =
+                                        ThreadLocalRandom.current().nextInt(100) < 10 ? "01" : "00";
+                                return "00-" + traceId + "-" + parentId + "-" + traceFlags;
                             });
 }
