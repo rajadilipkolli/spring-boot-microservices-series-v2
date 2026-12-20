@@ -29,11 +29,6 @@ on:
         required: false
         default: ''
         type: string
-  push:
-    paths:
-      - 'e2e-tests/**'
-      - '.github/workflows/end-to-end-tests.yml'
-    branches: [main]
   pull_request:
     paths:
       - 'e2e-tests/**'
