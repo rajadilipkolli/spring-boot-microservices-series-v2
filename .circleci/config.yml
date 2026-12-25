@@ -283,7 +283,7 @@ jobs:
   k8s-e2e:
     machine:
       image: ubuntu-2404:current
-    resource_class: xlarge
+    resource_class: large
     steps:
       - checkout
       - run:
