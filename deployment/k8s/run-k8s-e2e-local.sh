@@ -141,8 +141,13 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
     --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
     --wait
   kubectl --context "$CHAOS_CONTEXT" create namespace microservices-chaos --dry-run=client -o yaml | kubectl --context "$CHAOS_CONTEXT" apply -f -
-  kubectl --context "$CHAOS_CONTEXT" apply -k "$PROJECT_ROOT/deployment/k8s/chaos"
-  echo "Chaos Mesh installed and chaos manifests applied."
+  kubectl --context "$CHAOS_CONTEXT" port-forward -n "$NAMESPACE" svc/api-gateway 8765:8765 >/dev/null 2>&1 &
+  PF_PID=$!
+  sleep 5
+  APP_HEALTH_URL="http://localhost:8765/actuator/health" \
+    "${BASH:-bash}" "$PROJECT_ROOT/deployment/k8s/chaos/run-chaos-tests.sh"
+  kill "$PF_PID" 2>/dev/null || true
+  echo "Chaos Mesh tests completed."
 fi
 
 # ---------------------------------------------------------------------------

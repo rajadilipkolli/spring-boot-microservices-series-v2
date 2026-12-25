@@ -30,10 +30,16 @@ echo "Applying Chaos Mesh experiments..."
 kubectl apply -k "${CHAOS_DIR}"
 
 echo "Waiting for Chaos Mesh experiments to report AllInjected=True..."
-kubectl wait --for=condition=AllInjected networkchaos --all -n "${CHAOS_NS}" --timeout=60s || \
+if ! kubectl wait --for=condition=AllInjected networkchaos --all -n "${CHAOS_NS}" --timeout=60s; then
     echo "WARNING: Not all NetworkChaos resources reported AllInjected=True within 60s."
-kubectl wait --for=condition=AllInjected podchaos --all -n "${CHAOS_NS}" --timeout=60s || \
+    kubectl describe networkchaos -n "${CHAOS_NS}" || true
+    kubectl get pods -n "${NAMESPACE:-retailstore}" --show-labels || true
+fi
+if ! kubectl wait --for=condition=AllInjected podchaos --all -n "${CHAOS_NS}" --timeout=60s; then
     echo "WARNING: Not all PodChaos resources reported AllInjected=True within 60s."
+    kubectl describe podchaos -n "${CHAOS_NS}" || true
+    kubectl get pods -n "${NAMESPACE:-retailstore}" --show-labels || true
+fi
 
 echo "Validating steady-state SLOs (>99.9% health probe availability)..."
 TOTAL_REQUESTS=100
@@ -48,7 +54,17 @@ for i in $(seq 1 ${TOTAL_REQUESTS}); do
     fi
     if [[ -n "${ORDER_SMOKE_URL:-}" ]]; then
         ORDER_TOTAL=$((ORDER_TOTAL + 1))
-        if ORDER_STATUS=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" "$ORDER_SMOKE_URL") &&
+        ORDER_PAYLOAD="${ORDER_SMOKE_BODY:-{\"customerId\":1,\"items\":[{\"productCode\":\"P001\",\"quantity\":1,\"productPrice\":49.99}]}}"
+        AUTH_ARGS=()
+        if [[ -n "${ORDER_AUTH_TOKEN:-}" ]]; then
+            AUTH_ARGS=(-H "Authorization: Bearer ${ORDER_AUTH_TOKEN}")
+        fi
+        if ORDER_STATUS=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" \
+            -X POST "$ORDER_SMOKE_URL" \
+            -H "Content-Type: application/json" \
+            -H "Idempotency-Key: chaos-${i}-$(date +%s%N)" \
+            "${AUTH_ARGS[@]}" \
+            -d "$ORDER_PAYLOAD") &&
             [[ "$ORDER_STATUS" == "200" || "$ORDER_STATUS" == "201" ]]; then
             ORDER_SUCCESS=$((ORDER_SUCCESS + 1))
         fi
