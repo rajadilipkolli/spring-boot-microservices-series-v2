@@ -50,15 +50,17 @@ Repeat steps 2–3 for each downstream provider:
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:8e27256e22f3ca8ad503d25ad6f8e01a1b31154e13c06003a78e240b69126545 -->
+<!-- coderabbit-ai-generated-section:v1:c10c934dc7e1fbc8bf6c8a5b52fb06c8a146dbccd03460af4cfdc8710d69c7f0 -->
 
 ## 5. CI Execution Order
 
 Once the providers and consumer are configured as described above, run these commands from the repository root on Ubuntu. Install the provider stubs before the separate consumer invocation so Stub Runner in `LOCAL` mode can resolve them from the local Maven repository.
 
 1. `./mvnw -pl catalog-service,order-service,payment-service,inventory-service install`
-2. `./mvnw -pl api-gateway install`
+2. `./mvnw -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest`
 3. `./mvnw -pl retail-store-webapp test -Dtest='*ContractTest'`
+
+The standalone gateway build excludes the generated contract suite by default because it does not install the downstream stubs. Step 2 selects that suite explicitly.
 
 On Windows, use `.\mvnw.cmd` in place of `./mvnw` and pass `-Dtest=*ContractTest` as a single argument.
 

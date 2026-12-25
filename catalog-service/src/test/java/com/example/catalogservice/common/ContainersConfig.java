@@ -22,7 +22,9 @@ public class ContainersConfig {
     @ServiceConnection
     @RestartScope
     KafkaContainer kafkaContainer() {
+        // Testcontainers copies the launcher after startup, so executing it can race the copy.
         return new KafkaContainer(DockerImageName.parse("apache/kafka-native").withTag("4.4.0"))
+                .withStartupAttempts(2)
                 .withReuse(true);
     }
 
@@ -31,6 +33,7 @@ public class ContainersConfig {
     @RestartScope
     RedisContainer redisContainer() {
         return new RedisContainer(DockerImageName.parse("redis").withTag("8.12.2-alpine"))
+                .withStartupAttempts(2)
                 .withReuse(true);
     }
 

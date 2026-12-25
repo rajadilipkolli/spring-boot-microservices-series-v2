@@ -1,0 +1,34 @@
+description: "Should return a paginated list of inventory items via api-gateway"
+name: inventory_list
+request:
+  method: GET
+  url: /inventory-service/api/inventory
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    data:
+      - id: "1"
+        productCode: "P001"
+        availableQuantity: 50000
+        reservedItems: 5
+    totalElements: 1
+    pageNumber: 1
+    totalPages: 1
+    isFirst: true
+    isLast: true
+    hasNext: false
+    hasPrevious: false
+  matchers:
+    body:
+      - path: $.data[0].id
+        type: by_regex
+        value: "[0-9]+"
+      - path: $.data[0].productCode
+        type: by_type
+      - path: $.totalElements
+        type: by_regex
+        value: "[0-9]+"
