@@ -30,6 +30,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
     private static final Field<Integer> ORIGINAL_PARTITION =
             field(name("original_partition"), Integer.class);
     private static final Field<Long> ORIGINAL_OFFSET = field(name("original_offset"), Long.class);
+    private static final Field<String> TENANT_ID = field(name("tenant_id"), String.class);
     private static final Field<String> MESSAGE_KEY = field(name("message_key"), String.class);
     private static final Field<String> PAYLOAD = field(name("payload"), String.class);
     private static final Field<String> EXCEPTION_CLASS =
@@ -63,6 +64,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
                             .set(DLT_TOPIC, record.getDltTopic())
                             .set(ORIGINAL_PARTITION, record.getOriginalPartition())
                             .set(ORIGINAL_OFFSET, record.getOriginalOffset())
+                            .set(TENANT_ID, record.getTenantId())
                             .set(MESSAGE_KEY, record.getMessageKey())
                             .set(PAYLOAD, record.getPayload())
                             .set(EXCEPTION_CLASS, record.getExceptionClass())
@@ -107,6 +109,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
                         DLT_TOPIC,
                         ORIGINAL_PARTITION,
                         ORIGINAL_OFFSET,
+                        TENANT_ID,
                         MESSAGE_KEY,
                         PAYLOAD,
                         EXCEPTION_CLASS,
@@ -130,6 +133,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
                         DLT_TOPIC,
                         ORIGINAL_PARTITION,
                         ORIGINAL_OFFSET,
+                        TENANT_ID,
                         MESSAGE_KEY,
                         PAYLOAD,
                         EXCEPTION_CLASS,
@@ -154,6 +158,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
                         DLT_TOPIC,
                         ORIGINAL_PARTITION,
                         ORIGINAL_OFFSET,
+                        TENANT_ID,
                         MESSAGE_KEY,
                         PAYLOAD,
                         EXCEPTION_CLASS,
@@ -178,6 +183,7 @@ public class DltRecordRepositoryImpl implements DltRecordRepository {
         dlt.setOriginalPartition(partition != null ? partition : -1);
         Long offset = r.get(ORIGINAL_OFFSET);
         dlt.setOriginalOffset(offset != null ? offset : -1L);
+        dlt.setTenantId(r.get(TENANT_ID));
         dlt.setMessageKey(r.get(MESSAGE_KEY));
         dlt.setPayload(r.get(PAYLOAD));
         dlt.setExceptionClass(r.get(EXCEPTION_CLASS));

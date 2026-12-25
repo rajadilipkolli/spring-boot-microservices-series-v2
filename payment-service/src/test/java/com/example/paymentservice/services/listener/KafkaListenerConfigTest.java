@@ -1,11 +1,13 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.services.listener;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.multitenancy.TenantProperties;
@@ -13,6 +15,8 @@ import com.example.paymentservice.services.DltRecordService;
 import com.example.paymentservice.services.PaymentOrderManageService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
+import java.nio.charset.StandardCharsets;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,13 +26,14 @@ class KafkaListenerConfigTest {
 
     private PaymentOrderManageService paymentOrderManageService;
     private KafkaListenerConfig kafkaListenerConfig;
+    private DltRecordService dltRecordService;
     private ValidatorFactory validatorFactory;
 
     @BeforeEach
     void setUp() {
         paymentOrderManageService = mock(PaymentOrderManageService.class);
-        TenantProperties tenantProperties = mock(TenantProperties.class);
-        DltRecordService dltRecordService = mock(DltRecordService.class);
+        TenantProperties tenantProperties = new TenantProperties();
+        dltRecordService = mock(DltRecordService.class);
         JsonMapper jsonMapper = JsonMapper.builder().build();
         validatorFactory = Validation.buildDefaultValidatorFactory();
         kafkaListenerConfig =
@@ -38,6 +43,19 @@ class KafkaListenerConfigTest {
                         validatorFactory.getValidator(),
                         tenantProperties,
                         dltRecordService);
+    }
+
+    @Test
+    void failedCapturePropagatesAndReleasesLatch() {
+        ConsumerRecord<String, String> record =
+                new ConsumerRecord<>("orders.dlt", 0, 1L, null, "malformed");
+        record.headers().add("X-Tenant-Id", "shop-a".getBytes(StandardCharsets.UTF_8));
+        when(dltRecordService.saveDltRecord(
+                        "orders", "orders.dlt", -1, -1L, null, "malformed", null, null, "shop-a"))
+                .thenThrow(new IllegalStateException("database unavailable"));
+        assertThatThrownBy(() -> kafkaListenerConfig.dlt(record))
+                .hasMessage("database unavailable");
+        assertThat(kafkaListenerConfig.getDeadLetterLatch().getCount()).isZero();
     }
 
     @AfterEach

@@ -12,9 +12,11 @@ import com.example.paymentservice.services.PaymentOrderManageService;
 import com.example.paymentservice.utils.AppConstants;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Header;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.BackOff;
@@ -23,8 +25,6 @@ import org.springframework.kafka.annotation.EnableKafka;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.kafka.annotation.RetryableTopic;
 import org.springframework.kafka.retrytopic.TopicSuffixingStrategy;
-import org.springframework.kafka.support.KafkaHeaders;
-import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -126,11 +126,12 @@ public class KafkaListenerConfig {
      * caught so malformed messages still release the latch. Messages can reach the DLT after
      * retries are exhausted or when their failure is excluded from retries.
      *
-     * @param orderDtoStr The failed order message that reached the DLT
-     * @param topic The Kafka topic from which the dead letter message was received
+     * @param record the failed message and its original headers
      */
     @DltHandler
-    public void dlt(String orderDtoStr, @Header(KafkaHeaders.RECEIVED_TOPIC) String topic) {
+    public void dlt(ConsumerRecord<String, String> record) {
+        String orderDtoStr = record.value();
+        String topic = record.topic();
         String operationKey = "unknown";
         try {
             OrderDto dto = jsonMapper.readValue(orderDtoStr, OrderDto.class);
@@ -149,6 +150,7 @@ public class KafkaListenerConfig {
                 topic,
                 orderDtoStr);
         try {
+            Header tenant = record.headers().lastHeader(tenantProperties.getHeaderName());
             dltRecordService.saveDltRecord(
                     AppConstants.ORDERS_TOPIC,
                     topic,
@@ -157,11 +159,13 @@ public class KafkaListenerConfig {
                     "unknown".equals(operationKey) ? null : operationKey,
                     orderDtoStr,
                     null,
-                    null);
-        } catch (Exception ex) {
-            log.error("Failed to persist dead-letter record for topic {}", topic, ex);
+                    null,
+                    tenant == null || tenant.value() == null
+                            ? null
+                            : new String(tenant.value(), StandardCharsets.UTF_8));
+        } finally {
+            deadLetterLatch.countDown();
         }
-        deadLetterLatch.countDown();
     }
 
     public CountDownLatch getDeadLetterLatch() {

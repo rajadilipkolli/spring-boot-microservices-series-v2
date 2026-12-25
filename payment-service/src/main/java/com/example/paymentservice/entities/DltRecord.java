@@ -12,6 +12,7 @@ public class DltRecord {
     private String dltTopic = "";
     private int originalPartition = -1;
     private long originalOffset = -1L;
+    private @Nullable String tenantId;
     private @Nullable String messageKey;
     private @Nullable String payload;
     private @Nullable String exceptionClass;
@@ -61,6 +62,14 @@ public class DltRecord {
 
     public void setOriginalOffset(long originalOffset) {
         this.originalOffset = originalOffset;
+    }
+
+    public @Nullable String getTenantId() {
+        return tenantId;
+    }
+
+    public void setTenantId(@Nullable String tenantId) {
+        this.tenantId = tenantId;
     }
 
     public @Nullable String getMessageKey() {

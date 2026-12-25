@@ -3,13 +3,20 @@ package com.example.paymentservice.services;
 
 import com.example.common.kafka.dlt.DltRecordPayload;
 import com.example.common.kafka.dlt.DltReprocessor;
+import com.example.common.multitenancy.TenantProperties;
+import com.example.paymentservice.config.ApplicationProperties;
 import com.example.paymentservice.entities.DltRecord;
 import com.example.paymentservice.entities.DltRecordStatus;
 import com.example.paymentservice.repositories.DltRecordRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,8 +33,16 @@ public class DltRecordService implements DltReprocessor {
     private final DltRecordRepository dltRecordRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
 
+    private final TenantProperties tenantProperties;
+    private final ApplicationProperties properties;
+
     public DltRecordService(
-            DltRecordRepository dltRecordRepository, KafkaTemplate<String, String> kafkaTemplate) {
+            DltRecordRepository dltRecordRepository,
+            KafkaTemplate<String, String> kafkaTemplate,
+            TenantProperties tenantProperties,
+            ApplicationProperties properties) {
+        this.tenantProperties = tenantProperties;
+        this.properties = properties;
         this.dltRecordRepository = dltRecordRepository;
         this.kafkaTemplate = kafkaTemplate;
     }
@@ -41,12 +56,14 @@ public class DltRecordService implements DltReprocessor {
             @Nullable String messageKey,
             @Nullable String payload,
             @Nullable String exceptionClass,
-            @Nullable String exceptionMessage) {
+            @Nullable String exceptionMessage,
+            @Nullable String tenantId) {
         DltRecord record = new DltRecord();
         record.setOriginalTopic(originalTopic);
         record.setDltTopic(dltTopic);
         record.setOriginalPartition(originalPartition);
         record.setOriginalOffset(originalOffset);
+        record.setTenantId(tenantId);
         record.setMessageKey(messageKey);
         record.setPayload(payload);
         record.setExceptionClass(exceptionClass);
@@ -78,7 +95,32 @@ public class DltRecordService implements DltReprocessor {
                 .findById(id)
                 .map(record -> {
                     String payload = record.getPayload() != null ? record.getPayload() : "";
-                    kafkaTemplate.send(record.getOriginalTopic(), record.getMessageKey(), payload);
+                    ProducerRecord<String, String> message =
+                            new ProducerRecord<>(
+                                    record.getOriginalTopic(), record.getMessageKey(), payload);
+                    String tenant = record.getTenantId();
+                    // A null-valued header prevents the interceptor from inserting the operator's
+                    // tenant.
+                    message.headers()
+                            .add(
+                                    tenantProperties.getHeaderName(),
+                                    tenant == null
+                                            ? null
+                                            : tenant.getBytes(StandardCharsets.UTF_8));
+                    try {
+                        kafkaTemplate
+                                .send(message)
+                                .get(
+                                        properties.getOutbox().getSendTimeout().toMillis(),
+                                        TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(
+                                "Interrupted replaying DLT record " + id, ex);
+                    } catch (ExecutionException | TimeoutException ex) {
+                        throw new IllegalStateException(
+                                "Publication not confirmed for DLT record " + id, ex);
+                    }
                     record.setStatus(DltRecordStatus.REPLAYED);
                     record.setRetryCount(record.getRetryCount() + 1);
                     record.setUpdatedAt(Instant.now());

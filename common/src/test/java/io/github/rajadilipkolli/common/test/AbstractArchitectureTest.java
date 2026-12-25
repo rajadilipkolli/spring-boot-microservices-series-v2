@@ -164,20 +164,21 @@ public abstract class AbstractArchitectureTest {
         return new ArchCondition<>("not return JPA entities, domain entities, or jOOQ records") {
             @Override
             public void check(JavaMethod method, ConditionEvents events) {
-                JavaClass returnType = method.getRawReturnType();
-                String pkg = returnType.getPackageName();
-                boolean isEntity =
-                        returnType.isAnnotatedWith("jakarta.persistence.Entity")
-                                || pkg.contains(".entities")
-                                || returnType.isAssignableTo("org.jooq.TableRecord")
-                                || returnType.isAssignableTo("org.jooq.Record");
-                if (isEntity) {
-                    events.add(
-                            SimpleConditionEvent.violated(
-                                    method,
-                                    method.getFullName()
-                                            + " returns entity/record type "
-                                            + returnType.getName()));
+                for (JavaClass returnType : method.getReturnType().getAllInvolvedRawTypes()) {
+                    String pkg = returnType.getPackageName();
+                    boolean isEntity =
+                            returnType.isAnnotatedWith("jakarta.persistence.Entity")
+                                    || pkg.contains(".entities")
+                                    || returnType.isAssignableTo("org.jooq.TableRecord")
+                                    || returnType.isAssignableTo("org.jooq.Record");
+                    if (isEntity) {
+                        events.add(
+                                SimpleConditionEvent.violated(
+                                        method,
+                                        method.getFullName()
+                                                + " returns entity/record type "
+                                                + returnType.getName()));
+                    }
                 }
             }
         };
