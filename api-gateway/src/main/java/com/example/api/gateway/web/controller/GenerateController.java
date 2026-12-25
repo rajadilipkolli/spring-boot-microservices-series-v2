@@ -15,6 +15,7 @@ import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,7 +41,8 @@ public class GenerateController implements GenerateAPI {
     @Override
     public Mono<ResponseEntity<GenerationResponse>> generate(
             @RequestParam(required = false) @Min(1) @Max(GatewayConstants.MAX_BATCH_SIZE)
-                    Integer batchSize) {
+                    Integer batchSize,
+            @RequestHeader("Idempotency-Key") String idempotencyKey) {
 
         return orchestrator
                 .generate(batchSize)

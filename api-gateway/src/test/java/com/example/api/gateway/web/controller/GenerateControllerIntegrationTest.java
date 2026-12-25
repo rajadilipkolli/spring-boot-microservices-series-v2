@@ -111,6 +111,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -176,6 +177,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
                 .post()
                 .uri(uriBuilder ->
                         uriBuilder.path("/api/v1/generate").queryParam("batchSize", 50).build())
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -215,6 +217,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -254,6 +257,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -302,6 +306,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -333,6 +338,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -363,6 +369,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -418,6 +425,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
         webTestClient
                 .post()
                 .uri("/api/v1/generate")
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
@@ -445,6 +453,7 @@ class GenerateControllerIntegrationTest extends AbstractIntegrationTest {
                                 .path("/api/v1/generate")
                                 .queryParam("batchSize", batchSize)
                                 .build())
+                .header("Idempotency-Key", "test-idempotency-key-12345678901234")
                 .accept(MediaType.APPLICATION_JSON)
                 .exchange()
                 .expectStatus()
