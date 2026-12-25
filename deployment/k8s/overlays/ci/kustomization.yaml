@@ -13,6 +13,18 @@ generatorOptions:
   disableNameSuffixHash: true
 
 patches:
+  # Terraform discovers state with a label selector, which RBAC cannot restrict
+  # by Secret name. Grant list only in the CI namespace with demo credentials.
+  - target:
+      kind: Role
+      name: keycloak-terraform-runner-role
+    patch: |-
+      - op: add
+        path: /rules/-
+        value:
+          apiGroups: [""]
+          resources: ["secrets"]
+          verbs: ["list"]
   - target:
       kind: Deployment
     patch: |-
