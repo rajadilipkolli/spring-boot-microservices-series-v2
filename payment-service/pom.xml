@@ -24,7 +24,8 @@
         <jooq-spring.version>1.2.0</jooq-spring.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
         <shedlock.version>7.13.0</shedlock.version>
-        <microservices-common.version>0.2.18</microservices-common.version>
+        <microservices-common.version>0.2.19</microservices-common.version>
+        <rest-assured.version>7.0.1</rest-assured.version>
 
         <testcontainers-jooq-codegen-maven-plugin.version>1.0.1</testcontainers-jooq-codegen-maven-plugin.version>
         <jooq.codegen.skip>false</jooq.codegen.skip>
@@ -242,10 +243,23 @@
             <version>2.22.0</version>
             <scope>runtime</scope>
         </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-contract-verifier</artifactId>
+            <version>5.0.3</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.rest-assured</groupId>
+                <artifactId>rest-assured-bom</artifactId>
+                <version>${rest-assured.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -265,6 +279,18 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+                <version>5.0.3</version>
+                <extensions>true</extensions>
+                <configuration>
+                    <testFramework>JUNIT5</testFramework>
+                    <testMode>EXPLICIT</testMode>
+                    <baseClassForTests>com.example.paymentservice.contracts.BaseContractTest</baseClassForTests>
+                    <contractsDirectory>${project.basedir}/src/test/resources/contracts</contractsDirectory>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>

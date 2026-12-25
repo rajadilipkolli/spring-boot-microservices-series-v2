@@ -17,6 +17,7 @@
 
     <properties>
         <java.version>25</java.version>
+        <spring-cloud-contract.version>5.0.3</spring-cloud-contract.version>
         <spotless.version>3.12.0</spotless.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
@@ -165,6 +166,18 @@
             <artifactId>wiremock-spring-boot</artifactId>
             <version>4.4.5</version>
             <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.wiremock</groupId>
+                    <artifactId>wiremock-jetty12</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-contract-stub-runner</artifactId>
+            <version>${spring-cloud-contract.version}</version>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
@@ -271,6 +284,8 @@
                     <runOrder>alphabetical</runOrder>
                     <reportsDirectory>${junit.utReportFolder}</reportsDirectory>
                     <excludes>
+                        <!-- Contract tests require the gateway stubs installed by the contract workflow. -->
+                        <exclude>**/*ContractTest.java</exclude>
                         <exclude>**/*IT*</exclude>
                         <exclude>**/*IntTest*</exclude>
                         <exclude>**/*IntegrationTest*</exclude>

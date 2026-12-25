@@ -1,0 +1,40 @@
+description: "Should return a paginated list of inventory items from inventory-service"
+name: inventory_list
+request:
+  method: GET
+  url: /inventory-service/api/inventory
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    data:
+      - id: "1"
+        productCode: "P001"
+        availableQuantity: 50000
+        reservedItems: 5
+      - id: "2"
+        productCode: "P002"
+        availableQuantity: 30
+        reservedItems: 2
+      - id: "3"
+        productCode: "P003"
+        availableQuantity: 25
+        reservedItems: 3
+      - id: "4"
+        productCode: "P004"
+        availableQuantity: 40
+        reservedItems: 1
+      - id: "5"
+        productCode: "P005"
+        availableQuantity: 50000
+        reservedItems: 10
+    totalElements: 5
+    pageNumber: 1
+    totalPages: 1
+    isFirst: true
+    isLast: true
+    hasNext: false
+    hasPrevious: false

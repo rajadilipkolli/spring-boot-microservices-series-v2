@@ -10,7 +10,7 @@ response:
   headers:
     Content-Type: application/json
   body:
-    customerId: 1
+    customerId: "1"
     name: "retail"
     email: "retail@example.com"
   matchers:
