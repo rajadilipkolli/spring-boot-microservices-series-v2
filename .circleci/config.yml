@@ -280,6 +280,48 @@ jobs:
             kubectl delete -k deployment/k8s/chaos --ignore-not-found=true || true
             kind delete cluster || true
 
+  k8s-e2e:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Skip unless k8s/terraform/e2e files changed
+          command: |
+            CHANGED=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || git diff-tree --no-commit-id --name-only -r HEAD)
+            if ! echo "$CHANGED" | grep -qE '^(deployment/k8s/|deployment/terraform/|e2e-tests/|\.github/workflows/k8s-e2e\.yml$)'; then
+              echo "No changes in deployment/k8s/, deployment/terraform/, e2e-tests/, or .github/workflows/k8s-e2e.yml. Halting."
+              circleci-agent step halt
+            fi
+      - run:
+          name: Install JDK 25, kind, kubectl, and helm
+          command: |
+            sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+            if ! command -v kind >/dev/null 2>&1; then
+              curl -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+              chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
+            fi
+            if ! command -v kubectl >/dev/null 2>&1; then
+              KVER=$(curl -sL https://dl.k8s.io/release/stable.txt)
+              curl -sLo /tmp/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
+              chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
+            fi
+            if ! command -v helm >/dev/null 2>&1; then
+              curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+            fi
+      - run:
+          name: Run Kubernetes E2E via run-k8s-e2e-local.sh
+          command: |
+            bash ./deployment/k8s/run-k8s-e2e-local.sh
+      - run:
+          name: Tear down Kind cluster
+          when: always
+          command: |
+            kind delete cluster || true
+
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
@@ -341,6 +383,11 @@ workflows:
             - verify-payment-service
             - verify-api-gateway
             - verify-retail-store-webapp
+          filters:
+            branches:
+              only:
+                - main
+      - k8s-e2e:
           filters:
             branches:
               only:
