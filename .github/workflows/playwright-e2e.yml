@@ -41,12 +41,12 @@ jobs:
       - name: Install Playwright
         working-directory: playwright-tests
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
         working-directory: playwright-tests
-        run: npx playwright test
+        run: ./node_modules/.bin/playwright test
 
       - uses: actions/upload-artifact@v7
         if: always()
