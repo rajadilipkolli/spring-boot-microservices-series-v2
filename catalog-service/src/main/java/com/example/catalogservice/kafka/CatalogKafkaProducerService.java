@@ -27,13 +27,13 @@ import reactor.core.scheduler.Schedulers;
  */
 @Service
 @Loggable
-public class CatalogKafkaProducer {
+public class CatalogKafkaProducerService {
 
     private final StreamBridge streamBridge;
 
     private final String tenantHeader;
 
-    public CatalogKafkaProducer(
+    public CatalogKafkaProducerService(
             StreamBridge streamBridge,
             @Value("${app.multitenancy.header-name:X-Tenant-Id}") String tenantHeader) {
         this.tenantHeader = tenantHeader;

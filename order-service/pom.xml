@@ -40,7 +40,7 @@
         <junit.utReportFolder>${project.testresult.directory}/test</junit.utReportFolder>
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
         <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
-        <microservices-common.version>0.2.13</microservices-common.version>
+        <microservices-common.version>0.2.18</microservices-common.version>
     </properties>
 
     <dependencies>
@@ -269,6 +269,12 @@
             <artifactId>microservices-common</artifactId>
             <version>${microservices-common.version}</version>
             <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.enofex</groupId>
+            <artifactId>taikai</artifactId>
+            <version>3.2.0</version>
             <scope>test</scope>
         </dependency>
 

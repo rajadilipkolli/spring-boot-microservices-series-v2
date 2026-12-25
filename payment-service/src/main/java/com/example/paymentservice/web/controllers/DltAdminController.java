@@ -1,8 +1,8 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.web.controllers;
 
-import com.example.paymentservice.entities.DltRecord;
 import com.example.paymentservice.entities.DltRecordStatus;
+import com.example.paymentservice.model.response.DltRecordResponse;
 import com.example.paymentservice.services.DltRecordService;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -26,31 +26,34 @@ public class DltAdminController {
     }
 
     @GetMapping("/records")
-    public List<DltRecord> listRecords(
+    public List<DltRecordResponse> listRecords(
             @RequestParam(name = "status", required = false) @Nullable DltRecordStatus status) {
-        return dltRecordService.findRecords(status);
+        return dltRecordService.findRecords(status).stream().map(DltRecordResponse::from).toList();
     }
 
     @GetMapping("/records/{id}")
-    public ResponseEntity<DltRecord> getRecord(@PathVariable Long id) {
+    public ResponseEntity<DltRecordResponse> getRecord(@PathVariable Long id) {
         return dltRecordService
                 .findById(id)
+                .map(DltRecordResponse::from)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/records/{id}/replay")
-    public ResponseEntity<DltRecord> replayRecord(@PathVariable Long id) {
+    public ResponseEntity<DltRecordResponse> replayRecord(@PathVariable Long id) {
         return dltRecordService
                 .replay(id)
+                .map(DltRecordResponse::from)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @PostMapping("/records/{id}/quarantine")
-    public ResponseEntity<DltRecord> quarantineRecord(@PathVariable Long id) {
+    public ResponseEntity<DltRecordResponse> quarantineRecord(@PathVariable Long id) {
         return dltRecordService
                 .quarantine(id)
+                .map(DltRecordResponse::from)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }

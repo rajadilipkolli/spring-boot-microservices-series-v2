@@ -9,7 +9,7 @@ package com.example.catalogservice.services;
 import com.example.catalogservice.config.ApplicationProperties;
 import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
-import com.example.catalogservice.kafka.CatalogKafkaProducer;
+import com.example.catalogservice.kafka.CatalogKafkaProducerService;
 import com.example.catalogservice.repositories.OutboxEventRepository;
 import com.example.common.multitenancy.TenantContext;
 import io.micrometer.core.instrument.Counter;
@@ -27,12 +27,12 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 @Service
-public class OutboxPublisher {
+public class OutboxPublisherService {
 
-    private static final Logger log = LoggerFactory.getLogger(OutboxPublisher.class);
+    private static final Logger log = LoggerFactory.getLogger(OutboxPublisherService.class);
 
     private final OutboxEventRepository outboxEventRepository;
-    private final CatalogKafkaProducer catalogKafkaProducer;
+    private final CatalogKafkaProducerService catalogKafkaProducer;
     private final ApplicationProperties properties;
     private final Counter publishedEventCounter;
     private final Counter failedEventCounter;
@@ -46,9 +46,9 @@ public class OutboxPublisher {
      * @param properties configuration for retries and processing lock timeouts
      * @param meterRegistry registry for publishing outcome counters
      */
-    public OutboxPublisher(
+    public OutboxPublisherService(
             OutboxEventRepository outboxEventRepository,
-            CatalogKafkaProducer catalogKafkaProducer,
+            CatalogKafkaProducerService catalogKafkaProducer,
             ApplicationProperties properties,
             MeterRegistry meterRegistry) {
         this.outboxEventRepository = outboxEventRepository;

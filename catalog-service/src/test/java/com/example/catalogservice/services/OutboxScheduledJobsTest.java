@@ -18,7 +18,7 @@ import static org.mockito.Mockito.when;
 import com.example.catalogservice.config.ApplicationProperties;
 import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
-import com.example.catalogservice.kafka.CatalogKafkaProducer;
+import com.example.catalogservice.kafka.CatalogKafkaProducerService;
 import com.example.catalogservice.repositories.OutboxEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -50,9 +50,9 @@ class OutboxScheduledJobsTest {
                 .thenReturn(work.asFlux().doOnSubscribe(ignored -> subscribed.countDown()));
         ApplicationProperties properties =
                 new ApplicationProperties("http://localhost:8082", null, null, null);
-        OutboxPublisher publisher =
-                new OutboxPublisher(
-                        repository, mock(CatalogKafkaProducer.class), properties, registry);
+        OutboxPublisherService publisher =
+                new OutboxPublisherService(
+                        repository, mock(CatalogKafkaProducerService.class), properties, registry);
 
         assertWaits(publisher::scheduledPublish, subscribed, () -> work.tryEmitComplete());
         when(repository.claimPendingEvents(anyInt())).thenReturn(Flux.empty());

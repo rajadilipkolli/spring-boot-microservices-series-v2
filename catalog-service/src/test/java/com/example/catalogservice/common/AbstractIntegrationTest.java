@@ -14,7 +14,7 @@ import com.example.catalogservice.config.TestWebClientConfig;
 import com.example.catalogservice.repositories.OutboxEventRepository;
 import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
-import com.example.catalogservice.services.OutboxPublisher;
+import com.example.catalogservice.services.OutboxPublisherService;
 import com.example.catalogservice.services.ProductService;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,7 +55,7 @@ public abstract class AbstractIntegrationTest {
 
     @Autowired protected TestKafkaListenerConfig testKafkaListenerConfig;
 
-    @Autowired protected OutboxPublisher outboxPublisher;
+    @Autowired protected OutboxPublisherService outboxPublisher;
 
     @Autowired protected OutboxEventRepository outboxEventRepository;
 
