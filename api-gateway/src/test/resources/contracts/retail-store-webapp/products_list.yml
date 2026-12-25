@@ -17,11 +17,14 @@ response:
         productCode: "P001"
         productName: "Sample Product"
         price: 49.99
+        inStock: true
     totalElements: 1
     pageNumber: 1
     totalPages: 1
     isFirst: true
     isLast: true
+    hasNext: false
+    hasPrevious: false
   matchers:
     body:
       - path: $.data[0].id
@@ -30,6 +33,8 @@ response:
       - path: $.data[0].productCode
         type: by_type
       - path: $.data[0].productName
+        type: by_type
+      - path: $.data[0].inStock
         type: by_type
       - path: $.totalElements
         type: by_regex

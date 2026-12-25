@@ -54,7 +54,7 @@ public abstract class BaseContractTest {
                         .willReturn(
                                 okJson(
                                         """
-                                        {"data":[{"id":"1","productCode":"P001","productName":"Sample Product","price":49.99}],"totalElements":1,"pageNumber":1,"totalPages":1,"isFirst":true,"isLast":true}
+                                        {"data":[{"id":"1","productCode":"P001","productName":"Sample Product","price":49.99,"inStock":true}],"totalElements":1,"pageNumber":1,"totalPages":1,"isFirst":true,"isLast":true,"hasNext":false,"hasPrevious":false}
                                         """)));
         downstream.stubFor(
                 post(urlEqualTo("/order-service/api/orders"))
