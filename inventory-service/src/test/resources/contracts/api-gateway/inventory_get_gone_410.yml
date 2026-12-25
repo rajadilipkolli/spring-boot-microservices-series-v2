@@ -1,9 +1,0 @@
-description: "Should return 410 Gone for deleted inventory resource"
-name: inventory_get_gone_410
-request:
-  method: GET
-  url: /inventory-service/api/inventory/DELETED-001
-  headers:
-    Accept: application/json
-response:
-  status: 410

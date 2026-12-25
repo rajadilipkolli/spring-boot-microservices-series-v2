@@ -6,6 +6,8 @@
 
 package com.example.api.gateway.contracts;
 
+import static io.restassured.config.RedirectConfig.redirectConfig;
+
 import com.example.api.gateway.config.ContainerConfig;
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.AfterEach;
@@ -45,6 +47,7 @@ public abstract class BaseContractTest {
     @BeforeEach
     void setupContractTest() {
         RestAssured.baseURI = "http://localhost:" + port;
+        RestAssured.config = RestAssured.config().redirect(redirectConfig().followRedirects(false));
     }
 
     @AfterEach
