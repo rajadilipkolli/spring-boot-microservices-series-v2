@@ -55,6 +55,21 @@ patches:
           name: JDK_JAVA_OPTIONS
           value: "-Djava.net.preferIPv4Stack=true"
 
+  # Keep the token issuer identical through ingress and the chaos job's port forward.
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: keycloak
+        namespace: retailstore
+      spec:
+        template:
+          spec:
+            containers:
+              - name: keycloak
+                env:
+                  - name: KC_HOSTNAME
+                    value: http://keycloak.local
   - target:
       kind: Deployment
       name: api-gateway
