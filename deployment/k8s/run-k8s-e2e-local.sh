@@ -125,16 +125,23 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
     echo "helm is required when using --chaos / chaos" >&2
     exit 1
   fi
+  CHAOS_CONTEXT="kind-${CLUSTER_NAME}"
+  cleanup_chaos() {
+    echo "Cleaning up Chaos Mesh experiments on ${CHAOS_CONTEXT}..."
+    kubectl --context "$CHAOS_CONTEXT" delete -k "$PROJECT_ROOT/deployment/k8s/chaos" --ignore-not-found=true || true
+  }
+  trap cleanup_chaos EXIT INT TERM
   helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
   helm repo update chaos-mesh
   helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+    --kube-context "$CHAOS_CONTEXT" \
     --namespace chaos-mesh \
     --create-namespace \
     --set chaosDaemon.runtime=containerd \
     --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
     --wait
-  kubectl create namespace microservices-chaos --dry-run=client -o yaml | kubectl apply -f -
-  kubectl apply -k "$PROJECT_ROOT/deployment/k8s/chaos"
+  kubectl --context "$CHAOS_CONTEXT" create namespace microservices-chaos --dry-run=client -o yaml | kubectl --context "$CHAOS_CONTEXT" apply -f -
+  kubectl --context "$CHAOS_CONTEXT" apply -k "$PROJECT_ROOT/deployment/k8s/chaos"
   echo "Chaos Mesh installed and chaos manifests applied."
 fi
 

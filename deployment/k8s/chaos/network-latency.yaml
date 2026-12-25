@@ -8,7 +8,7 @@ spec:
   mode: all
   selector:
     namespaces:
-      - microservices
+      - retailstore
     labelSelectors:
       app.kubernetes.io/name: order-service
   delay:
@@ -19,7 +19,7 @@ spec:
   target:
     selector:
       namespaces:
-        - microservices
+        - retailstore
       labelSelectors:
         app.kubernetes.io/part-of: spring-boot-microservices
     mode: all

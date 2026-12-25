@@ -8,7 +8,7 @@ spec:
   mode: one
   selector:
     namespaces:
-      - microservices
+      - retailstore
     labelSelectors:
       app.kubernetes.io/part-of: spring-boot-microservices
   duration: '1m'

@@ -9,7 +9,7 @@ spec:
   duration: '2m'
   selector:
     namespaces:
-      - microservices
+      - retailstore
     labelSelectors:
       app.kubernetes.io/name: kafka
 

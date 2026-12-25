@@ -9,7 +9,7 @@ spec:
   duration: '1m'
   selector:
     namespaces:
-      - microservices
+      - retailstore
     labelSelectors:
       app.kubernetes.io/name: postgresql
 
