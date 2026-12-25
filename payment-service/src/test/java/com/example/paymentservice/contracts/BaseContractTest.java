@@ -3,6 +3,7 @@ package com.example.paymentservice.contracts;
 
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.ActiveProfiles;
@@ -14,8 +15,12 @@ public abstract class BaseContractTest {
 
     @LocalServerPort private int port;
 
+    @Value("${server.servlet.context-path:}")
+    private String basePath;
+
     @BeforeEach
     void setupContractTest() {
         RestAssured.baseURI = "http://localhost:" + port;
+        RestAssured.basePath = basePath;
     }
 }
