@@ -1,0 +1,56 @@
+name: Chaos & Resilience Tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 0' # Weekly on Sunday at 04:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  chaos-resilience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1.13.0
+        with:
+          config: deployment/k8s/kind-config.yaml
+          wait: 120s
+
+      - name: Validate Chaos Mesh manifests
+        run: kubectl kustomize deployment/k8s/chaos > /dev/null
+
+      - name: Install Chaos Mesh via Helm
+        run: |
+          helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
+          helm repo update chaos-mesh
+          helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+            --namespace chaos-mesh \
+            --create-namespace \
+            --set chaosDaemon.runtime=containerd \
+            --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
+            --wait
+
+      - name: Deploy CI overlay
+        run: ./deployment/k8s/deploy.sh ci
+
+      - name: Apply Chaos Mesh experiments
+        run: |
+          kubectl create namespace microservices-chaos --dry-run=client -o yaml | kubectl apply -f -
+          kubectl apply -k deployment/k8s/chaos
+          kubectl get networkchaos,podchaos -n microservices-chaos
+
+      - name: Verify Chaos Mesh controllers and pods
+        run: |
+          kubectl get pods -n chaos-mesh
+          kubectl wait --for=condition=ready pod -l app.kubernetes.io/instance=chaos-mesh -n chaos-mesh --timeout=120s
+
+      - name: Clean up Chaos Mesh experiments
+        if: always()
+        run: |
+          kubectl delete -k deployment/k8s/chaos --ignore-not-found=true

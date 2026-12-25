@@ -1,0 +1,16 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: random-pod-kill
+  namespace: microservices-chaos
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/part-of: spring-boot-microservices
+  duration: '1m'
+  scheduler:
+    cron: '@every 30m'

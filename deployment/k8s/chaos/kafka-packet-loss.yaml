@@ -1,0 +1,27 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: kafka-packet-loss
+  namespace: microservices-chaos
+spec:
+  action: loss
+  mode: all
+  selector:
+    namespaces:
+      - microservices
+    labelSelectors:
+      app.kubernetes.io/part-of: spring-boot-microservices
+  loss:
+    loss: '25'
+    correlation: '25'
+  direction: to
+  target:
+    selector:
+      namespaces:
+        - microservices
+      labelSelectors:
+        app.kubernetes.io/name: kafka
+    mode: all
+  duration: '3m'
+  scheduler:
+    cron: '@every 20m'

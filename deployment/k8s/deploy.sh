@@ -13,6 +13,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if command -v cygpath >/dev/null 2>&1; then
+  SCRIPT_DIR="$(cygpath -m "$SCRIPT_DIR")"
+fi
 OVERLAY="${1:-dev}"
 ENVOY_GATEWAY_VERSION="${ENVOY_GATEWAY_VERSION:-v1.7.5}"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-300s}"
@@ -214,7 +217,7 @@ while true; do
           ([.status.containerStatuses[]?.ready] | any(. == false))
         )
       | .metadata.name
-    ] | length')
+    ] | length' | tr -d '\r')
   if [ "$not_ready" -eq 0 ]; then
     echo "All pods are Running and ready."
     break
