@@ -44,6 +44,11 @@ jobs:
       - name: Deploy CI overlay
         run: ./deployment/k8s/deploy.sh ci
 
+      - name: Scale order-service for HA chaos testing
+        run: |
+          kubectl scale deployment order-service -n retailstore --replicas=2
+          kubectl rollout status deployment/order-service -n retailstore --timeout=180s
+
       - name: Run chaos tests and verify SLOs
         env:
           E2E_ADMIN_USER: ${{ secrets.E2E_ADMIN_USER || 'retail' }}
