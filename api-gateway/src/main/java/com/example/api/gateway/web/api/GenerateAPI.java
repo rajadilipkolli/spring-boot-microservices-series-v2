@@ -18,6 +18,7 @@ import jakarta.validation.constraints.Min;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import reactor.core.publisher.Mono;
 
@@ -54,5 +55,6 @@ public interface GenerateAPI {
                         description = "One of the required services is temporarily unavailable")
             })
     Mono<ResponseEntity<GenerationResponse>> generate(
-            @RequestParam(required = false) @Min(1) @Max(MAX_BATCH_SIZE) Integer batchSize);
+            @RequestParam(required = false) @Min(1) @Max(MAX_BATCH_SIZE) Integer batchSize,
+            @RequestHeader("Idempotency-Key") String idempotencyKey);
 }
