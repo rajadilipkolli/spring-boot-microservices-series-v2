@@ -284,8 +284,6 @@
                     <runOrder>alphabetical</runOrder>
                     <reportsDirectory>${junit.utReportFolder}</reportsDirectory>
                     <excludes>
-                        <!-- Contract tests require the gateway stubs installed by the contract workflow. -->
-                        <exclude>**/*ContractTest.java</exclude>
                         <exclude>**/*IT*</exclude>
                         <exclude>**/*IntTest*</exclude>
                         <exclude>**/*IntegrationTest*</exclude>
