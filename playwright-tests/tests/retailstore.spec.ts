@@ -96,6 +96,10 @@ test.describe('RetailStore E2E Flows', () => {
     const registerResp = await registerRespPromise;
     expect(registerResp.status()).toBe(200);
 
+    // Wait for registration.js to finish redirecting to /login before navigating again;
+    // otherwise loginWithKeycloak's page.goto('/login') aborts the in-flight redirect.
+    await page.waitForURL('**/login?registrationSuccess=true');
+
     await loginWithKeycloak(page, username, password);
     await expect(page.getByRole('link', { name: 'Tenants', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Reassign Tenant', exact: true })).toHaveCount(0);
