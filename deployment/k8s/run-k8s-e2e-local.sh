@@ -140,6 +140,51 @@ if [[ "$OVERLAY" == "prod" ]]; then
     --from-literal=".htpasswd=${HTPASSWD_ENTRY}" \
     --dry-run=client -o yaml | kubectl apply -f -
 
+  # Pre-provision secrets that ExternalSecrets Operator would pull from Vault.
+  # In CI the Vault service does not exist, so we seed placeholder values to
+  # unblock pod scheduling.  ESO will report UpdateFailed but will NOT delete
+  # these pre-provisioned secrets, so pods start normally.
+  kubectl create secret generic postgres-credentials -n "$NAMESPACE" \
+    --from-literal=POSTGRES_USER=appuser \
+    --from-literal=POSTGRES_PASSWORD=demo-throwaway-pg-pass \
+    --from-literal=username=appuser \
+    --from-literal=password=demo-throwaway-pg-pass \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic config-server-credentials -n "$NAMESPACE" \
+    --from-literal=CONFIG_SERVER_USR=dev-usr \
+    --from-literal=CONFIG_SERVER_PWD=demo-throwaway-config-pass \
+    --from-literal=SPRING_CLOUD_CONFIG_USERNAME=dev-usr \
+    --from-literal=SPRING_CLOUD_CONFIG_PASSWORD=demo-throwaway-config-pass \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic app-runtime-credentials -n "$NAMESPACE" \
+    --from-literal=APP_RUNTIME_PASSWORD=demo-throwaway-app-runtime-pass \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic webapp-oauth2-credentials -n "$NAMESPACE" \
+    --from-literal=OAUTH2_CLIENT_SECRET="${TF_VAR_webapp_client_secret:-demo-throwaway-oauth-secret}" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic keycloak-admin-credentials -n "$NAMESPACE" \
+    --from-literal=KEYCLOAK_ADMIN=admin \
+    --from-literal=KEYCLOAK_ADMIN_PASSWORD=demo-throwaway-kc-pass \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic keycloak-user-passwords -n "$NAMESPACE" \
+    --from-literal=RAJA_PASSWORD=demo-throwaway-raja-pass \
+    --from-literal=RETAIL_PASSWORD="${KEYCLOAK_RETAIL_PASSWORD:-demo-throwaway-retail-pass}" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic redis-credentials -n "$NAMESPACE" \
+    --from-literal=REDIS_PASSWORD=demo-throwaway-redis-pass \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  kubectl create secret generic s3-credentials -n "$NAMESPACE" \
+    --from-literal=S3_ACCESS_KEY=demo-throwaway-s3-key \
+    --from-literal=S3_SECRET_KEY=demo-throwaway-s3-secret \
+    --dry-run=client -o yaml | kubectl apply -f -
+
   echo "prod secrets provisioned."
 fi
 
