@@ -1,7 +1,7 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-- ../hardening-base
+- ../../base
 - cluster-issuer.yaml
 - https-redirect.yaml
 - keycloak-internal-tls.yaml
