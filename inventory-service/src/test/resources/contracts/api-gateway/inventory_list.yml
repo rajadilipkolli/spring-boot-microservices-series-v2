@@ -2,7 +2,7 @@ description: "Should return a paginated list of inventory items from inventory-s
 name: inventory_list
 request:
   method: GET
-  url: /api/inventory
+  url: /inventory-service/api/inventory
   headers:
     Accept: application/json
 response:
@@ -11,21 +11,30 @@ response:
     Content-Type: application/json
   body:
     data:
-      - id: 1
+      - id: "1"
         productCode: "P001"
-        quantity: 10
-    totalElements: 1
+        availableQuantity: 50000
+        reservedItems: 5
+      - id: "2"
+        productCode: "P002"
+        availableQuantity: 30
+        reservedItems: 2
+      - id: "3"
+        productCode: "P003"
+        availableQuantity: 25
+        reservedItems: 3
+      - id: "4"
+        productCode: "P004"
+        availableQuantity: 40
+        reservedItems: 1
+      - id: "5"
+        productCode: "P005"
+        availableQuantity: 50000
+        reservedItems: 10
+    totalElements: 5
     pageNumber: 1
     totalPages: 1
     isFirst: true
     isLast: true
-  matchers:
-    body:
-      - path: $.data[0].id
-        type: by_regex
-        value: "[0-9]+"
-      - path: $.data[0].productCode
-        type: by_type
-      - path: $.totalElements
-        type: by_regex
-        value: "[0-9]+"
+    hasNext: false
+    hasPrevious: false
