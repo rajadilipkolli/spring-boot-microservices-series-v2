@@ -47,7 +47,7 @@ SUCCESSFUL_REQUESTS=0
 ORDER_TOTAL=0
 ORDER_SUCCESS=0
 ORDER_FAILURE_REPORTED=false
-DEFAULT_ORDER_PAYLOAD='{"customerId":1,"items":[{"productCode":"P001","quantity":1,"productPrice":49.99}]}'
+DEFAULT_ORDER_PAYLOAD='{"customerId":1,"items":[{"productCode":"P001","quantity":1,"productPrice":49.99}],\"deliveryAddress\":{\"addressLine1\":\"123 Test St\",\"addressLine2\":\"Apt 4B\",\"city\":\"Hyderabad\",\"state\":\"Telangana\",\"zipCode\":\"500081\",\"country\":\"India\"}}'
 ORDER_PAYLOAD="${ORDER_SMOKE_BODY:-$DEFAULT_ORDER_PAYLOAD}"
 
 for i in $(seq 1 ${TOTAL_REQUESTS}); do
