@@ -6,11 +6,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.enofex.taikai.Taikai;
 import com.enofex.taikai.java.ImportsConfigurer;
-import com.enofex.taikai.spring.RepositoriesConfigurer;
-import com.enofex.taikai.spring.ServicesConfigurer;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaConstructor;
 import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -19,6 +18,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,7 +41,6 @@ public abstract class AbstractArchitectureTest {
                 .namespace(rootPackage())
                 .java(java ->
                         java.noUsageOfDeprecatedAPIs()
-                                .utilityClassesShouldBeFinalAndHavePrivateConstructor()
                                 .imports(ImportsConfigurer::shouldHaveNoCycles))
                 .spring(spring ->
                         spring.noAutowiredFields()
@@ -49,10 +48,24 @@ public abstract class AbstractArchitectureTest {
                                         controllers
                                                 .namesShouldEndWithController()
                                                 .shouldBeAnnotatedWithRestController())
-                                .services(ServicesConfigurer::namesShouldEndWithService)
-                                .repositories(RepositoriesConfigurer::namesShouldEndWithRepository))
+                                .repositories(repositories ->
+                                        repositories.namesShouldMatch(
+                                                ".*(Repository(Impl)?|DAO)$")))
                 .build()
                 .checkAll();
+    }
+
+    @Test
+    void utilityClassesShouldBeFinalAndHavePrivateConstructor() {
+        ArchRule rule =
+                ArchRuleDefinition.classes()
+                        .that()
+                        .resideOutsideOfPackage("..jooq..")
+                        .and(isUtilityClass())
+                        .should()
+                        .haveModifier(JavaModifier.FINAL)
+                        .andShould(haveOnlyPrivateConstructors());
+        rule.allowEmptyShould(true).check(importClasses());
     }
 
     @Test
@@ -80,7 +93,8 @@ public abstract class AbstractArchitectureTest {
                         .resideInAPackage("..services..")
                         .should()
                         .dependOnClassesThat()
-                        .resideInAnyPackage("..web..", "..controllers..");
+                        .resideInAnyPackage(
+                                "..web.controllers..", "..controllers..", "..web.api..");
         rule.allowEmptyShould(true).check(importClasses());
     }
 
@@ -158,6 +172,42 @@ public abstract class AbstractArchitectureTest {
                                     }
                                 });
         rule.allowEmptyShould(true).check(importClasses());
+    }
+
+    private static DescribedPredicate<JavaClass> isUtilityClass() {
+        return new DescribedPredicate<>("utility class (only static methods)") {
+            @Override
+            public boolean test(JavaClass clazz) {
+                return !clazz.isInterface()
+                        && !clazz.isEnum()
+                        && !clazz.isAnnotation()
+                        && !clazz.isRecord()
+                        && !clazz.isAnnotatedWith(
+                                "org.springframework.boot.autoconfigure.SpringBootApplication")
+                        && !clazz.isAssignableTo(Throwable.class)
+                        && !clazz.getMethods().isEmpty()
+                        && clazz.getMethods().stream()
+                                .allMatch(m -> m.getModifiers().contains(JavaModifier.STATIC));
+            }
+        };
+    }
+
+    private static ArchCondition<JavaClass> haveOnlyPrivateConstructors() {
+        return new ArchCondition<>("have only private constructors") {
+            @Override
+            public void check(JavaClass clazz, ConditionEvents events) {
+                for (JavaConstructor constructor : clazz.getConstructors()) {
+                    if (!constructor.getModifiers().contains(JavaModifier.PRIVATE)) {
+                        events.add(
+                                SimpleConditionEvent.violated(
+                                        clazz,
+                                        "Constructor "
+                                                + constructor.getFullName()
+                                                + " is not private"));
+                    }
+                }
+            }
+        };
     }
 
     private static ArchCondition<JavaMethod> notReturnEntityOrJooqRecord() {

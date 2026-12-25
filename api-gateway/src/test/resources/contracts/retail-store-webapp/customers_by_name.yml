@@ -1,0 +1,24 @@
+description: "Should return customer details by name via api-gateway"
+name: customers_by_name
+request:
+  method: GET
+  url: /payment-service/api/customers/name/retail
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    customerId: 1
+    name: "retail"
+    email: "retail@example.com"
+  matchers:
+    body:
+      - path: $.customerId
+        type: by_regex
+        value: "[0-9]+"
+      - path: $.name
+        type: by_type
+      - path: $.email
+        type: by_type

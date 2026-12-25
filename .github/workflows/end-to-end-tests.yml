@@ -175,9 +175,9 @@ jobs:
         env:
           E2E_ADMIN_PASS: ${{ env.KEYCLOAK_RETAIL_PASSWORD || env.RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
-          npx playwright test
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium
+          ./node_modules/.bin/playwright test
 
       - name: Upload Playwright report
         if: always()

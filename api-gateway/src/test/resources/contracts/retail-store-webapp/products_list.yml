@@ -1,0 +1,34 @@
+description: "Should return a paginated list of products via api-gateway"
+name: products_list
+request:
+  method: GET
+  url: /catalog-service/api/products
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    data:
+      - id: 1
+        code: "P001"
+        name: "Sample Product"
+        price: 49.99
+    totalElements: 1
+    pageNumber: 1
+    totalPages: 1
+    isFirst: true
+    isLast: true
+  matchers:
+    body:
+      - path: $.data[0].id
+        type: by_regex
+        value: "[0-9]+"
+      - path: $.data[0].code
+        type: by_type
+      - path: $.data[0].name
+        type: by_type
+      - path: $.totalElements
+        type: by_regex
+        value: "[0-9]+"
