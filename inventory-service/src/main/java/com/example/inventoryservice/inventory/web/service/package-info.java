@@ -5,6 +5,6 @@
  ***/
 
 @NullMarked
-package com.example.inventoryservice.services;
+package com.example.inventoryservice.inventory.web.service;
 
 import org.jspecify.annotations.NullMarked;
