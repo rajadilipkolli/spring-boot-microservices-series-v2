@@ -21,7 +21,8 @@
         <java.version>25</java.version>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
-
+        <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
+        <microservices-common.version>0.2.19</microservices-common.version>
         <org-mapstruct.version>1.6.3</org-mapstruct.version>
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
 
@@ -39,8 +40,6 @@
         <jacoco.itReportFile>${jacoco.itReportFolder}/integrationTest.exec</jacoco.itReportFile>
         <junit.utReportFolder>${project.testresult.directory}/test</junit.utReportFolder>
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
-        <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
-        <microservices-common.version>0.2.18</microservices-common.version>
     </properties>
 
     <dependencies>
@@ -291,6 +290,12 @@
             <scope>test</scope>
         </dependency>
         <!-- End of QuickPerf dependencies -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-starter-contract-verifier</artifactId>
+            <version>5.0.3</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
@@ -321,6 +326,18 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-contract-maven-plugin</artifactId>
+                <version>5.0.3</version>
+                <extensions>true</extensions>
+                <configuration>
+                    <testFramework>JUNIT5</testFramework>
+                    <testMode>EXPLICIT</testMode>
+                    <baseClassForTests>com.example.orderservice.contracts.BaseContractTest</baseClassForTests>
+                    <contractsDirectory>${project.basedir}/src/test/resources/contracts</contractsDirectory>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-dependency-plugin</artifactId>
@@ -609,7 +626,6 @@
                         <shortenFullyQualifiedTypes/>
                         <importOrder/>
                         <removeUnusedImports/>
-                        <expandWildcardImports/>
                         <forbidWildcardImports/>
                         <googleJavaFormat>
                             <version>2.0.0</version>

@@ -1,0 +1,34 @@
+description: "Should create an order in order-service with an Idempotency-Key header"
+name: orders_create
+request:
+  method: POST
+  url: /api/orders
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+    Idempotency-Key: "contract-test-key-001"
+  body:
+    customerId: 1
+    items:
+      - productCode: "P001"
+        quantity: 1
+        productPrice: 49.99
+  matchers:
+    headers:
+      - key: Idempotency-Key
+        regex: ".+"
+response:
+  status: 201
+  headers:
+    Content-Type: application/json
+  body:
+    orderId: 1001
+    customerId: 1
+    status: "NEW"
+  matchers:
+    body:
+      - path: $.orderId
+        type: by_regex
+        value: "[0-9]+"
+      - path: $.status
+        type: by_type

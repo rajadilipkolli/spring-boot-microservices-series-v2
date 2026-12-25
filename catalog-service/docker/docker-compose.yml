@@ -66,8 +66,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-    environment:
-      KAFKA_BROKER_ID: 1
+    environment:      
       KAFKA_CONTROLLER_QUORUM_MODE: 'kraft'
       CLUSTER_ID: '4L6g3nShT-eMCtK--X86sw'
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'

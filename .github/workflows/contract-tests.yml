@@ -1,0 +1,42 @@
+name: Contract Tests
+
+on:
+  pull_request:
+    paths:
+      - 'catalog-service/**'
+      - 'inventory-service/**'
+      - 'order-service/**'
+      - 'payment-service/**'
+      - 'api-gateway/**'
+      - 'retail-store-webapp/**'
+      - '.github/workflows/contract-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Verify downstream service contracts and install stubs
+        run: |
+          ./mvnw -B -pl catalog-service,order-service,payment-service,inventory-service install -DskipITs -Dtest=Api_gatewayTest
+
+      - name: Verify api-gateway contracts and install stubs
+        run: |
+          ./mvnw -B -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest
+
+      - name: Run retail-store-webapp consumer contract tests
+        run: |
+          ./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest
