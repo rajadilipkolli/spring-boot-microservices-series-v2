@@ -39,23 +39,18 @@ public abstract class AbstractArchitectureTest {
     void shouldFulfillTaikaiArchitectureConstraints() {
         Taikai.builder()
                 .namespace(rootPackage())
-                .java(
-                        java ->
-                                java.noUsageOfDeprecatedAPIs()
-                                        .utilityClassesShouldBeFinalAndHavePrivateConstructor()
-                                        .imports(ImportsConfigurer::shouldHaveNoCycles))
-                .spring(
-                        spring ->
-                                spring.noAutowiredFields()
-                                        .controllers(
-                                                controllers ->
-                                                        controllers
-                                                                .namesShouldEndWithController()
-                                                                .shouldBeAnnotatedWithRestController())
-                                        .services(ServicesConfigurer::namesShouldEndWithService)
-                                        .repositories(
-                                                RepositoriesConfigurer
-                                                        ::namesShouldEndWithRepository))
+                .java(java ->
+                        java.noUsageOfDeprecatedAPIs()
+                                .utilityClassesShouldBeFinalAndHavePrivateConstructor()
+                                .imports(ImportsConfigurer::shouldHaveNoCycles))
+                .spring(spring ->
+                        spring.noAutowiredFields()
+                                .controllers(controllers ->
+                                        controllers
+                                                .namesShouldEndWithController()
+                                                .shouldBeAnnotatedWithRestController())
+                                .services(ServicesConfigurer::namesShouldEndWithService)
+                                .repositories(RepositoriesConfigurer::namesShouldEndWithRepository))
                 .build()
                 .checkAll();
     }
