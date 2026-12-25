@@ -24,6 +24,9 @@
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
 
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
+        <shedlock.version>7.13.0</shedlock.version>
+        <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
+        <microservices-common.version>0.2.13</microservices-common.version>
 
         <project.testresult.directory>${project.build.directory}/test-results</project.testresult.directory>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
@@ -42,8 +45,6 @@
         <jacoco.itReportFile>${jacoco.itReportFolder}/integrationTest.exec</jacoco.itReportFile>
         <junit.utReportFolder>${project.testresult.directory}/test</junit.utReportFolder>
         <junit.itReportFolder>${project.testresult.directory}/integrationTest</junit.itReportFolder>
-        <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
-        <microservices-common.version>0.2.13</microservices-common.version>
     </properties>
 
     <dependencies>
@@ -193,12 +194,12 @@
         <dependency>
             <groupId>net.javacrumbs.shedlock</groupId>
             <artifactId>shedlock-spring</artifactId>
-            <version>7.12.0</version>
+            <version>${shedlock.version}</version>
         </dependency>
         <dependency>
             <groupId>net.javacrumbs.shedlock</groupId>
             <artifactId>shedlock-provider-redis-spring</artifactId>
-            <version>7.13.0</version>
+            <version>${shedlock.version}</version>
         </dependency>
 
         <dependency>
