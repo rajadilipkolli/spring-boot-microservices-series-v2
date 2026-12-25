@@ -1,6 +1,9 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.contracts;
 
+import static org.mockito.BDDMockito.given;
+
+import com.example.common.dto.PagedResult;
 import com.example.paymentservice.common.AbstractIntegrationTest;
 import io.restassured.RestAssured;
 import java.time.Instant;
@@ -15,15 +18,29 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.context.jdbc.SqlConfig;
 
 /** Base test class for Spring Cloud Contract verification in {@code payment-service}. */
 @Import(BaseContractTest.TestJwtDecoderConfig.class)
+@Sql(
+        scripts = "/contracts-fixtures/customer.sql",
+        config = @SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED))
+@Sql(
+        statements = {
+            "SET LOCAL app.current_tenant = 'default'",
+            "DELETE FROM payment.customers WHERE tenant_id = 'default' AND id = 1"
+        },
+        executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD,
+        config = @SqlConfig(transactionMode = SqlConfig.TransactionMode.ISOLATED))
 public abstract class BaseContractTest extends AbstractIntegrationTest {
 
     @LocalServerPort private int port;
 
     @BeforeEach
     void setupContractTest() {
+        given(orderServiceProxy.getOrdersByCustomerId(1L, 0, 10, "id,asc"))
+                .willReturn(new PagedResult<>(List.of(), 0, 1, 0, true, true, false, false));
         RestAssured.baseURI = "http://localhost:" + port;
     }
 
