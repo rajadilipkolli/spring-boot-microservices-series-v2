@@ -46,6 +46,9 @@ TOTAL_REQUESTS=100
 SUCCESSFUL_REQUESTS=0
 ORDER_TOTAL=0
 ORDER_SUCCESS=0
+ORDER_FAILURE_REPORTED=false
+DEFAULT_ORDER_PAYLOAD='{"customerId":1,"items":[{"productCode":"P001","quantity":1,"productPrice":49.99}]}'
+ORDER_PAYLOAD="${ORDER_SMOKE_BODY:-$DEFAULT_ORDER_PAYLOAD}"
 
 for i in $(seq 1 ${TOTAL_REQUESTS}); do
     if STATUS_CODE=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" "$APP_HEALTH_URL") &&
@@ -54,19 +57,28 @@ for i in $(seq 1 ${TOTAL_REQUESTS}); do
     fi
     if [[ -n "${ORDER_SMOKE_URL:-}" ]]; then
         ORDER_TOTAL=$((ORDER_TOTAL + 1))
-        ORDER_PAYLOAD="${ORDER_SMOKE_BODY:-{\"customerId\":1,\"items\":[{\"productCode\":\"P001\",\"quantity\":1,\"productPrice\":49.99}]}}"
         AUTH_ARGS=()
         if [[ -n "${ORDER_AUTH_TOKEN:-}" ]]; then
             AUTH_ARGS=(-H "Authorization: Bearer ${ORDER_AUTH_TOKEN}")
         fi
+        failure_reason=""
         if ORDER_STATUS=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" \
             -X POST "$ORDER_SMOKE_URL" \
             -H "Content-Type: application/json" \
             -H "Idempotency-Key: chaos-${i}-$(date +%s%N)" \
             "${AUTH_ARGS[@]}" \
-            -d "$ORDER_PAYLOAD") &&
-            [[ "$ORDER_STATUS" == "200" || "$ORDER_STATUS" == "201" ]]; then
-            ORDER_SUCCESS=$((ORDER_SUCCESS + 1))
+            -d "$ORDER_PAYLOAD"); then
+            if [[ "$ORDER_STATUS" == "200" || "$ORDER_STATUS" == "201" ]]; then
+                ORDER_SUCCESS=$((ORDER_SUCCESS + 1))
+            else
+                failure_reason="HTTP $ORDER_STATUS"
+            fi
+        else
+            failure_reason="curl exit code $?"
+        fi
+        if [[ -n "$failure_reason" && "$ORDER_FAILURE_REPORTED" == false ]]; then
+            echo "First failed order smoke request (#${ORDER_TOTAL}): ${failure_reason}" >&2
+            ORDER_FAILURE_REPORTED=true
         fi
     fi
     sleep 0.1
