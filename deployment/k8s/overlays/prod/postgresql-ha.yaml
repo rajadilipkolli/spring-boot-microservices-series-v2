@@ -6,6 +6,8 @@ metadata:
 spec:
   instances: 1
 
+  # Superuser secret must match what we provide in 'postgres-credentials' if desired, 
+  # but CNPG manages its own app user by default. We will inject the existing secret.
   bootstrap:
     initdb:
       database: appdb
@@ -13,8 +15,10 @@ spec:
       secret:
         name: postgres-credentials
 
+  # Encryption and TLS
   enableSuperuserAccess: true
 
+  # Resource requirements
   resources:
     requests:
       memory: "256Mi"

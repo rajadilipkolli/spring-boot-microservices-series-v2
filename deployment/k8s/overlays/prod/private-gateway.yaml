@@ -1,0 +1,53 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: retailstore-private-tls
+  namespace: retailstore
+spec:
+  secretName: retailstore-private-tls
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer
+  dnsNames:
+    - jobrunr.local
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: retailstore-private-gateway
+  namespace: retailstore
+spec:
+  gatewayClassName: eg
+  listeners:
+    - name: https-private
+      protocol: HTTPS
+      port: 443
+      hostname: jobrunr.local
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: retailstore-private-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: internal-jobrunr-route
+  namespace: retailstore
+spec:
+  parentRefs:
+    - name: retailstore-private-gateway
+      sectionName: https-private
+  hostnames:
+    - "jobrunr.local"
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: order-service
+          port: 28282

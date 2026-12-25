@@ -10,6 +10,8 @@ resources:
 - apicurio-registry.yaml
 - strimzi-operator.yaml
 - keycloak-discovery.yaml
+- private-gateway.yaml
+- client-traffic-policy.yaml
 - secrets/external-secrets.yaml
 # Terraform runner Job, RBAC, and ServiceAccount for declarative realm management.
 patches:
@@ -17,7 +19,7 @@ patches:
 - path: gateway-tls.yaml
 - target:
     kind: HTTPRoute
-    name: (retailstore-webapp-route|api-gateway-route|keycloak-route|internal-jobrunr-route)
+    name: (retailstore-webapp-route|api-gateway-route|keycloak-route)
   patch: |-
     - op: add
       path: /spec/parentRefs/0/sectionName
@@ -39,24 +41,11 @@ patches:
               value: https://keycloak.local/realms/retailstore
 - patch: |-
     $patch: delete
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: jobrunr-auth
-      namespace: retailstore
-- patch: |-
-    $patch: delete
     apiVersion: batch/v1
     kind: Job
     metadata:
       name: patch-webapp-hostaliases
       namespace: retailstore
-- target:
-    kind: Deployment
-  patch: |-
-    - op: replace
-      path: /spec/replicas
-      value: 1
 - target:
     kind: Service
     name: keycloak
