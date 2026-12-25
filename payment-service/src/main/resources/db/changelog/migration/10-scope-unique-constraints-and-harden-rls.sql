@@ -64,7 +64,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, payment
 AS $$
 DECLARE
-    v_now timestamptz := NOW() AT TIME ZONE 'UTC';
+    v_now timestamptz := NOW();
     v_claimed_ids bigint[];
 BEGIN
     IF p_limit <= 0 THEN
@@ -102,7 +102,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, payment
 AS $$
 DECLARE
-    v_now timestamptz := NOW() AT TIME ZONE 'UTC';
+    v_now timestamptz := NOW();
     v_updated integer;
 BEGIN
     UPDATE payment.outbox_events
@@ -137,7 +137,7 @@ SECURITY DEFINER
 SET search_path = pg_catalog, payment
 AS $$
 DECLARE
-    v_now timestamptz := NOW() AT TIME ZONE 'UTC';
+    v_now timestamptz := NOW();
     v_claimed_ids bigint[];
 BEGIN
     IF p_limit <= 0 THEN

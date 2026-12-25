@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 
 import com.example.common.dto.OrderDto;
 import com.example.common.multitenancy.TenantProperties;
+import com.example.paymentservice.services.DltRecordService;
 import com.example.paymentservice.services.PaymentOrderManageService;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
@@ -27,6 +28,7 @@ class KafkaListenerConfigTest {
     void setUp() {
         paymentOrderManageService = mock(PaymentOrderManageService.class);
         TenantProperties tenantProperties = mock(TenantProperties.class);
+        DltRecordService dltRecordService = mock(DltRecordService.class);
         JsonMapper jsonMapper = JsonMapper.builder().build();
         validatorFactory = Validation.buildDefaultValidatorFactory();
         kafkaListenerConfig =
@@ -34,7 +36,8 @@ class KafkaListenerConfigTest {
                         paymentOrderManageService,
                         jsonMapper,
                         validatorFactory.getValidator(),
-                        tenantProperties);
+                        tenantProperties,
+                        dltRecordService);
     }
 
     @AfterEach

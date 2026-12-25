@@ -7,6 +7,7 @@ import com.example.common.multitenancy.TenantProperties;
 import com.example.common.multitenancy.kafka.TenantKafkaSupport;
 import com.example.paymentservice.exception.CustomerNotFoundException;
 import com.example.paymentservice.exception.OperationConflictException;
+import com.example.paymentservice.services.DltRecordService;
 import com.example.paymentservice.services.PaymentOrderManageService;
 import com.example.paymentservice.utils.AppConstants;
 import jakarta.validation.ConstraintViolation;
@@ -39,22 +40,25 @@ public class KafkaListenerConfig {
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final TenantProperties tenantProperties;
+    private final DltRecordService dltRecordService;
 
     private final CountDownLatch deadLetterLatch = new CountDownLatch(1);
 
     /**
-     * Creates the listener with payment processing, JSON deserialization, validation, and
-     * multitenancy configuration.
+     * Creates the listener with payment processing, JSON deserialization, validation, multitenancy
+     * configuration, and DLT record persistence.
      */
     public KafkaListenerConfig(
             PaymentOrderManageService paymentOrderManageService,
             JsonMapper jsonMapper,
             Validator validator,
-            TenantProperties tenantProperties) {
+            TenantProperties tenantProperties,
+            DltRecordService dltRecordService) {
         this.paymentOrderManageService = paymentOrderManageService;
         this.jsonMapper = jsonMapper;
         this.validator = validator;
         this.tenantProperties = tenantProperties;
+        this.dltRecordService = dltRecordService;
     }
 
     /**
@@ -144,6 +148,19 @@ public class KafkaListenerConfig {
                 operationKey,
                 topic,
                 orderDtoStr);
+        try {
+            dltRecordService.saveDltRecord(
+                    AppConstants.ORDERS_TOPIC,
+                    topic,
+                    -1,
+                    -1L,
+                    "unknown".equals(operationKey) ? null : operationKey,
+                    orderDtoStr,
+                    null,
+                    null);
+        } catch (Exception ex) {
+            log.error("Failed to persist dead-letter record for topic {}", topic, ex);
+        }
         deadLetterLatch.countDown();
     }
 
