@@ -47,8 +47,8 @@ jobs:
       - name: Scale stateless services for HA chaos testing
         run: |
           kubectl scale deployment order-service inventory-service -n retailstore --replicas=2
-          kubectl rollout status deployment/order-service -n retailstore --timeout=180s
-          kubectl rollout status deployment/inventory-service -n retailstore --timeout=180s
+          kubectl rollout status deployment/order-service -n retailstore --timeout=300s || (kubectl describe pods -n retailstore -l app=order-service && exit 1)
+          kubectl rollout status deployment/inventory-service -n retailstore --timeout=300s || (kubectl describe pods -n retailstore -l app=inventory-service && exit 1)
 
       - name: Run chaos tests and verify SLOs
         env:
