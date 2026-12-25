@@ -117,6 +117,33 @@ for image in "${images[@]}"; do
 done
 
 # ---------------------------------------------------------------------------
+# 3b. Provision required secrets for prod overlay
+# deploy.sh enforces that retailstore-tls (kubernetes.io/tls) and
+# jobrunr-auth (.htpasswd) exist before it proceeds with the prod overlay.
+# In CI/kind we create a self-signed cert and a throwaway password.
+# ---------------------------------------------------------------------------
+if [[ "$OVERLAY" == "prod" ]]; then
+  echo "=> Step 3b: Provisioning required prod secrets..."
+  kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+
+  TLS_TMPDIR=$(mktemp -d)
+  openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
+    -keyout "$TLS_TMPDIR/tls.key" -out "$TLS_TMPDIR/tls.crt" \
+    -subj "/CN=retailstore.local"
+  kubectl create secret tls retailstore-tls -n "$NAMESPACE" \
+    --cert="$TLS_TMPDIR/tls.crt" --key="$TLS_TMPDIR/tls.key" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  rm -rf "$TLS_TMPDIR"
+
+  HTPASSWD_ENTRY="admin:$(openssl passwd -apr1 'admin')"
+  kubectl create secret generic jobrunr-auth -n "$NAMESPACE" \
+    --from-literal=".htpasswd=${HTPASSWD_ENTRY}" \
+    --dry-run=client -o yaml | kubectl apply -f -
+
+  echo "prod secrets provisioned."
+fi
+
+# ---------------------------------------------------------------------------
 # 4. Deploy Overlay (Mirrors CI: Deploy CI Overlay via deploy.sh)
 # ---------------------------------------------------------------------------
 echo "=> Step 4: Deploying '${OVERLAY}' Overlay via unified deploy.sh..."
