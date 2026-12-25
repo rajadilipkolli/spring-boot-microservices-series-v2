@@ -17,6 +17,21 @@ spec:
       type: persistent-claim
       size: 50Gi
       deleteClaim: false
+  template:
+    pod:
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            strimzi.io/cluster: kafka
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            strimzi.io/cluster: kafka
 ---
 apiVersion: kafka.strimzi.io/v1
 kind: Kafka
@@ -31,20 +46,22 @@ spec:
     version: 4.4.0
     metadataVersion: 4.3-IV0
     listeners:
-    - name: plain
-      port: 9092
-      type: internal
-      tls: false
     - name: tls
       port: 9093
       type: internal
       tls: true
+      authentication:
+        type: tls
+    authorization:
+      type: simple
     config:
       offsets.topic.replication.factor: 1
       transaction.state.log.replication.factor: 1
       transaction.state.log.min.isr: 1
       default.replication.factor: 1
       min.insync.replicas: 1
+      auto.create.topics.enable: false
+      unclean.leader.election.enable: false
     template:
       pod:
         securityContext:

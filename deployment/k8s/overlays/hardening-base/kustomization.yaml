@@ -144,5 +144,58 @@ patches:
     \      exec:\n        command: [\"sh\", \"-c\", \"sleep 10\"]\n"
   target:
     kind: Deployment
+# Enforce 2-replica floor for critical stateless workloads in hardened overlays.
+- patch: |-
+    - op: replace
+      path: /spec/replicas
+      value: 2
+  target:
+    kind: Deployment
+    name: "^(api-gateway|catalog-service|config-server|inventory-service|order-service|payment-service|retail-store-webapp|service-registry|keycloak)$"
+# Remove static Secret ownership from hardened overlays (staging/prod).
+# External Secrets Operator (Vault-backed SecretStores) is the sole owner of
+# Secrets in hardened environments. Local dev and CI overlays keep base/secrets.yaml.
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: config-server-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: keycloak-admin-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: postgres-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: app-runtime-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: jobrunr-auth
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: keycloak-user-passwords
+      namespace: retailstore
 resources:
 - ../../base
