@@ -126,11 +126,22 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
     exit 1
   fi
   CHAOS_CONTEXT="kind-${CLUSTER_NAME}"
+  PF_PID=
+  stop_port_forward() {
+    if [[ -n "$PF_PID" ]]; then
+      kill "$PF_PID" 2>/dev/null || true
+      wait "$PF_PID" 2>/dev/null || true
+      PF_PID=
+    fi
+  }
   cleanup_chaos() {
+    stop_port_forward
     echo "Cleaning up Chaos Mesh experiments on ${CHAOS_CONTEXT}..."
     kubectl --context "$CHAOS_CONTEXT" delete -k "$PROJECT_ROOT/deployment/k8s/chaos" --ignore-not-found=true || true
   }
-  trap cleanup_chaos EXIT INT TERM
+  trap cleanup_chaos EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
   helm repo update chaos-mesh
   helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
@@ -146,7 +157,7 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
   sleep 5
   APP_HEALTH_URL="http://localhost:8765/actuator/health" \
     "${BASH:-bash}" "$PROJECT_ROOT/deployment/k8s/chaos/run-chaos-tests.sh"
-  kill "$PF_PID" 2>/dev/null || true
+  stop_port_forward
   echo "Chaos Mesh tests completed."
 fi
 
