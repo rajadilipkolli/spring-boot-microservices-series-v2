@@ -21,10 +21,30 @@ kubectl get ns "${CHAOS_NS}" > /dev/null 2>&1 || kubectl create ns "${CHAOS_NS}"
 cleanup() {
     echo "Cleaning up chaos experiments..."
     kubectl delete -k "${CHAOS_DIR}" --ignore-not-found=true
+    echo "Verifying post-chaos recovery (RTO <= ${STATEFUL_RTO_SECONDS:-60}s)..."
+    local rto_deadline=$((SECONDS + ${STATEFUL_RTO_SECONDS:-60}))
+    while ! probe_health; do
+        if (( SECONDS >= rto_deadline )); then
+            echo "ERROR: Recovery exceeded RTO of ${STATEFUL_RTO_SECONDS:-60}s." >&2
+            return 1
+        fi
+        sleep 5
+    done
+    echo "Recovery verified within RTO: $APP_HEALTH_URL returned HTTP 200."
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+echo "Checking pre-chaos baseline steady state..."
+for _ in $(seq 1 3); do
+    BASELINE_STATUS=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" "$APP_HEALTH_URL")
+    if [[ "$BASELINE_STATUS" != "200" ]]; then
+        echo "ERROR: Pre-chaos baseline failed (HTTP ${BASELINE_STATUS}) at $APP_HEALTH_URL." >&2
+        exit 1
+    fi
+done
+echo "Baseline healthy (3/3 HTTP 200)."
 
 TOTAL_REQUESTS=100
 DEFAULT_ORDER_PAYLOAD='{"customerId":1,"items":[{"productCode":"P001","quantity":1,"productPrice":49.99}],"deliveryAddress":{"addressLine1":"123 Test St","addressLine2":"Apt 4B","city":"Hyderabad","state":"Telangana","zipCode":"500081","country":"India"}}'
