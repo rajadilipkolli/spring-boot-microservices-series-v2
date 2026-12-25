@@ -1,17 +1,15 @@
 /*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
 package com.example.paymentservice.contracts;
 
+import com.example.paymentservice.common.AbstractIntegrationTest;
 import io.restassured.RestAssured;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.ActiveProfiles;
 
 /** Base test class for Spring Cloud Contract verification in {@code payment-service}. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-public abstract class BaseContractTest {
+public abstract class BaseContractTest extends AbstractIntegrationTest {
 
     @LocalServerPort private int port;
 
@@ -22,5 +20,10 @@ public abstract class BaseContractTest {
     void setupContractTest() {
         RestAssured.baseURI = "http://localhost:" + port;
         RestAssured.basePath = basePath;
+    }
+
+    @AfterEach
+    void resetContractClient() {
+        RestAssured.reset();
     }
 }
