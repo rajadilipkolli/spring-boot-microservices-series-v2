@@ -5,10 +5,72 @@ version: 2.1
 # Define a job to be invoked later in a workflow.
 # See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#jobs-overview & https://circleci.com/docs/reference/configuration-reference/#jobs
 jobs:
+  # Builds and installs the shared common module before parallel service verification.
+  build-common:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Install JDK 25
+          command: |
+            sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+      - run:
+          name: Generate Maven cache key
+          command: |
+            set -o pipefail
+            git ls-files -z -- 'pom.xml' ':(glob)**/pom.xml' |
+              LC_ALL=C sort -z |
+              xargs -0 -r sha256sum > /tmp/pom-checksums
+      - restore_cache:
+          keys:
+            - m2-v2-{{ checksum "/tmp/pom-checksums" }}
+      - run:
+          name: Build and install common
+          command: mvn -B -pl common install
+      - save_cache:
+          key: m2-v2-{{ checksum "/tmp/pom-checksums" }}
+          paths:
+            - ~/.m2
+
+  # Parameterized job to verify an individual service module in parallel.
+  verify-module:
+    parameters:
+      module:
+        type: string
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Install JDK 25
+          command: |
+            sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+      - run:
+          name: Generate Maven cache key
+          command: |
+            set -o pipefail
+            git ls-files -z -- 'pom.xml' ':(glob)**/pom.xml' |
+              LC_ALL=C sort -z |
+              xargs -0 -r sha256sum > /tmp/pom-checksums
+      - restore_cache:
+          keys:
+            - m2-v2-{{ checksum "/tmp/pom-checksums" }}
+      - run:
+          name: Verify << parameters.module >>
+          command: mvn -B -pl << parameters.module >> verify
+
   # Below is the definition of your job to build and test your app, you can rename and customize it as you want.
   build-and-test:
     machine:
       image: ubuntu-2404:current
+    resource_class: large
 
     steps:
       - checkout
@@ -45,7 +107,7 @@ jobs:
           name: Build and Test
           command: |
             java -version && mvn -v
-            mvn -B verify
+            mvn -B -T 1C verify
       - save_cache:
           key: m2-v2-{{ checksum "/tmp/pom-checksums" }}
           paths:
@@ -54,6 +116,7 @@ jobs:
   e2e-tests:
     machine:
       image: ubuntu-2404:current
+    resource_class: large
 
     steps:
       - checkout
@@ -136,21 +199,160 @@ jobs:
           command: |
             docker compose -f deployment/docker-compose.yml down -v
 
+  chaos-resilience:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Install kind, kubectl, and helm
+          command: |
+            if ! command -v kind >/dev/null 2>&1; then
+              curl -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+              chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
+            fi
+            if ! command -v kubectl >/dev/null 2>&1; then
+              KVER=$(curl -sL https://dl.k8s.io/release/stable.txt)
+              curl -sLo /tmp/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
+              chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
+            fi
+            if ! command -v helm >/dev/null 2>&1; then
+              curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+            fi
+      - run:
+          name: Create Kind cluster
+          command: |
+            kind create cluster --config deployment/k8s/kind-config.yaml --wait 120s
+      - run:
+          name: Validate Chaos Mesh manifests
+          command: |
+            kubectl kustomize deployment/k8s/chaos > /dev/null
+      - run:
+          name: Install Chaos Mesh via Helm
+          command: |
+            helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
+            helm repo update chaos-mesh
+            helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+              --namespace chaos-mesh \
+              --create-namespace \
+              --set chaosDaemon.runtime=containerd \
+              --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
+              --wait
+            kubectl get pods --namespace chaos-mesh -l app.kubernetes.io/instance=chaos-mesh
+      - run:
+          name: Deploy CI overlay
+          command: |
+            ./deployment/k8s/deploy.sh ci
+      - run:
+          name: Scale order-service and inventory-service for HA chaos testing
+          command: |
+            kubectl scale deployment order-service inventory-service -n retailstore --replicas=2
+            kubectl rollout status deployment/order-service -n retailstore --timeout=300s
+            kubectl rollout status deployment/inventory-service -n retailstore --timeout=300s
+      - run:
+          name: Run chaos tests and verify SLOs
+          command: |
+            E2E_ADMIN_USER="${E2E_ADMIN_USER:-retail}"
+            E2E_ADMIN_PASS="${E2E_ADMIN_PASS:-demo-throwaway-retail-pass}"
+            OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}"
+            kubectl port-forward -n retailstore svc/api-gateway 8765:8765 &
+            GW_PF_PID=$!
+            kubectl port-forward -n retailstore svc/keycloak 9191:8080 &
+            KC_PF_PID=$!
+            trap 'kill $GW_PF_PID $KC_PF_PID 2>/dev/null || true' EXIT
+            sleep 5
+            ORDER_AUTH_TOKEN=$(curl -sf -X POST "http://localhost:9191/realms/retailstore/protocol/openid-connect/token" \
+              -d "grant_type=password" \
+              -d "client_id=retailstore-webapp" \
+              -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
+              -d "username=${E2E_ADMIN_USER}" \
+              -d "password=${E2E_ADMIN_PASS}" \
+              -d "scope=openid email" | jq -r '.access_token')
+            APP_HEALTH_URL="http://localhost:8765/actuator/health" \
+              ORDER_SMOKE_URL="http://localhost:8765/order-service/api/orders" \
+              ORDER_AUTH_TOKEN="${ORDER_AUTH_TOKEN}" \
+              bash ./deployment/k8s/chaos/run-chaos-tests.sh
+      - run:
+          name: Clean up chaos experiments and Kind cluster
+          when: always
+          command: |
+            kubectl delete -k deployment/k8s/chaos --ignore-not-found=true || true
+            kind delete cluster || true
+
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
   all-modules-test: # This is the name of the workflow, feel free to change it to better match your workflow.
     # Inside the workflow, you define the jobs you want to run.
     jobs:
-      - build-and-test:
+      - build-common:
           filters:
             branches:
               only:
                 - main
+      - verify-module:
+          name: verify-catalog-service
+          module: catalog-service
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
+      - verify-module:
+          name: verify-inventory-service
+          module: inventory-service
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
+      - verify-module:
+          name: verify-order-service
+          module: order-service
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
+      - verify-module:
+          name: verify-payment-service
+          module: payment-service
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
+      - verify-module:
+          name: verify-api-gateway
+          module: api-gateway
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
+      - verify-module:
+          name: verify-retail-store-webapp
+          module: retail-store-webapp
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
       - e2e-tests:
           requires:
-            - build-and-test
+            - verify-catalog-service
+            - verify-inventory-service
+            - verify-order-service
+            - verify-payment-service
+            - verify-api-gateway
+            - verify-retail-store-webapp
           filters:
             branches:
               only:
                 - main
+
+  chaos-resilience-scheduled:
+    triggers:
+      - schedule:
+          cron: "0 4 * * 0"
+          filters:
+            branches:
+              only:
+                - main
+    jobs:
+      - chaos-resilience
