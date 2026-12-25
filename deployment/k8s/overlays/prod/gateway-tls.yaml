@@ -1,18 +1,3 @@
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: retailstore-public-tls
-  namespace: retailstore
-spec:
-  secretName: retailstore-tls
-  issuerRef:
-    name: letsencrypt-prod
-    kind: ClusterIssuer
-  dnsNames:
-    - retailstore.local
-    - api.retailstore.local
-    - keycloak.local
----
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:

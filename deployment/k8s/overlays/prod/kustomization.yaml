@@ -11,6 +11,7 @@ resources:
 - strimzi-operator.yaml
 - keycloak-discovery.yaml
 - private-gateway.yaml
+- public-certificate.yaml
 - client-traffic-policy.yaml
 - secrets/external-secrets.yaml
 # Terraform runner Job, RBAC, and ServiceAccount for declarative realm management.
@@ -24,6 +25,18 @@ patches:
     - op: add
       path: /spec/parentRefs/0/sectionName
       value: https
+- target:
+    group: gateway.networking.k8s.io
+    version: v1
+    kind: HTTPRoute
+    name: internal-jobrunr-route
+    namespace: retailstore
+  patch: |-
+    - op: replace
+      path: /spec/parentRefs
+      value:
+      - name: retailstore-private-gateway
+        sectionName: https-private
 - path: webapp-https.yaml
 - patch: |-
     apiVersion: apps/v1
