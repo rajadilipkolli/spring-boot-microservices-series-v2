@@ -12,5 +12,4 @@ spec:
       - microservices
     labelSelectors:
       app.kubernetes.io/name: postgresql
-  scheduler:
-    cron: '@every 30m'
+

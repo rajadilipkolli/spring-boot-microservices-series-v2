@@ -23,5 +23,3 @@ spec:
         app.kubernetes.io/name: kafka
     mode: all
   duration: '3m'
-  scheduler:
-    cron: '@every 20m'

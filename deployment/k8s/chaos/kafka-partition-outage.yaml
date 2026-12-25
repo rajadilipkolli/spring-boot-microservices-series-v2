@@ -12,5 +12,4 @@ spec:
       - microservices
     labelSelectors:
       app.kubernetes.io/name: kafka
-  scheduler:
-    cron: '@every 20m'
+

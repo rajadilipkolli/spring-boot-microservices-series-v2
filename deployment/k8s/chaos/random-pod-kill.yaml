@@ -12,5 +12,3 @@ spec:
     labelSelectors:
       app.kubernetes.io/part-of: spring-boot-microservices
   duration: '1m'
-  scheduler:
-    cron: '@every 30m'
