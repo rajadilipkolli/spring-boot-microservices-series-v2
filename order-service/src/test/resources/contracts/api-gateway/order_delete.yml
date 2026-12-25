@@ -2,6 +2,6 @@ description: "Should delete an order by ID"
 name: order_delete
 request:
   method: DELETE
-  url: /order-service/api/orders/1
+  url: /order-service/api/orders/901
 response:
   status: 202
