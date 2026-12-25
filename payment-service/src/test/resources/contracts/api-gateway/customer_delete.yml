@@ -1,0 +1,7 @@
+description: "Should delete a customer by ID"
+name: customer_delete
+request:
+  method: DELETE
+  url: /payment-service/api/customers/1
+response:
+  status: 200

@@ -1,0 +1,7 @@
+description: "Should delete inventory by ID"
+name: inventory_delete
+request:
+  method: DELETE
+  url: /inventory-service/api/inventory/1
+response:
+  status: 200

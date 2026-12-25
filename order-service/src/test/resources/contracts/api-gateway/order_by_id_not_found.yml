@@ -1,0 +1,9 @@
+description: "Should return 404 when order ID does not exist"
+name: order_by_id_not_found
+request:
+  method: GET
+  url: /order-service/api/orders/999999
+  headers:
+    Accept: application/json
+response:
+  status: 404

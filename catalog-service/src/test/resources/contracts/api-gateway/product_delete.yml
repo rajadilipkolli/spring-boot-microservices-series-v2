@@ -1,0 +1,7 @@
+description: "Should delete a product by ID"
+name: product_delete
+request:
+  method: DELETE
+  url: /catalog-service/api/catalog/1
+response:
+  status: 200

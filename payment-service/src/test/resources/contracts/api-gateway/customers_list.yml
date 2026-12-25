@@ -1,0 +1,11 @@
+description: "Should return a paginated list of customers"
+name: customers_list
+request:
+  method: GET
+  url: /payment-service/api/customers
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

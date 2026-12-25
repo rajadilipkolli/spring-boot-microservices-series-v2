@@ -1,0 +1,13 @@
+description: "Should return customer details by email"
+name: customer_by_email
+request:
+  method: GET
+  urlPath: /payment-service/api/customers/by-email
+  queryParameters:
+    email: retail@example.com
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

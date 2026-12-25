@@ -1,0 +1,15 @@
+description: "Should update inventory by ID"
+name: inventory_update_by_id
+request:
+  method: PUT
+  url: /inventory-service/api/inventory/1
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    productCode: "P001"
+    quantity: 20
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

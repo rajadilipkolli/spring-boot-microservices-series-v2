@@ -1,0 +1,9 @@
+description: "Should return 404 when customer ID does not exist"
+name: customer_by_id_not_found
+request:
+  method: GET
+  url: /payment-service/api/customers/999999
+  headers:
+    Accept: application/json
+response:
+  status: 404

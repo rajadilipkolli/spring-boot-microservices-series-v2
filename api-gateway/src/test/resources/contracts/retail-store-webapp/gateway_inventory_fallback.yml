@@ -1,0 +1,9 @@
+description: "Should return 503 Service Unavailable from inventory fallback endpoint"
+name: gateway_inventory_fallback
+request:
+  method: GET
+  url: /fallback/api/inventory
+  headers:
+    Accept: application/json
+response:
+  status: 503

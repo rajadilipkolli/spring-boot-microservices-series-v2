@@ -1,0 +1,9 @@
+description: "Should return 400 when generating inventory without Idempotency-Key"
+name: inventory_generate_missing_idempotency_key
+request:
+  method: POST
+  url: /inventory-service/api/inventory/generate
+  headers:
+    Accept: application/json
+response:
+  status: 400
