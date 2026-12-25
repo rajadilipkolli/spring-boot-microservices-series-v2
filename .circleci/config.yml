@@ -322,6 +322,45 @@ jobs:
           command: |
             kind delete cluster || true
 
+  contract-tests:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - run:
+          name: Install JDK 25
+          command: |
+            sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
+            echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
+            echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+      - run:
+          name: Generate Maven cache key
+          command: |
+            set -o pipefail
+            git ls-files -z -- 'pom.xml' ':(glob)**/pom.xml' |
+              LC_ALL=C sort -z |
+              xargs -0 -r sha256sum > /tmp/pom-checksums
+      - restore_cache:
+          keys:
+            - m2-v2-{{ checksum "/tmp/pom-checksums" }}
+      - run:
+          name: Verify downstream service contracts and install stubs
+          command: |
+            ./mvnw -B -pl catalog-service,order-service,payment-service,inventory-service install -DskipITs -Dtest=Api_gatewayTest -DfailIfNoTests=true
+      - run:
+          name: Verify api-gateway contracts and install stubs
+          command: |
+            ./mvnw -B -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest -DfailIfNoTests=true
+      - run:
+          name: Run retail-store-webapp consumer contract tests
+          command: |
+            ./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest -DfailIfNoTests=true
+      - save_cache:
+          key: m2-v2-{{ checksum "/tmp/pom-checksums" }}
+          paths:
+            - ~/.m2
+
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
@@ -333,6 +372,11 @@ workflows:
             branches:
               only:
                 - main
+      - contract-tests:
+          requires: [build-common]
+          filters:
+            branches:
+              only: [main]
       - verify-module:
           name: verify-catalog-service
           module: catalog-service
