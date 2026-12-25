@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS dlt_records
     original_offset    BIGINT       NOT NULL DEFAULT -1,
     message_key        VARCHAR(255),
     payload            TEXT,
+    tenant_id          TEXT,
     exception_class    VARCHAR(512),
     exception_message  TEXT,
     status             VARCHAR(32)  NOT NULL DEFAULT 'PENDING',
