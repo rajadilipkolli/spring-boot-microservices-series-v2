@@ -6,21 +6,25 @@
 
 package com.example.orderservice.contracts;
 
+import com.example.orderservice.common.AbstractIntegrationTest;
 import io.restassured.RestAssured;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.ActiveProfiles;
 
 /** Base test class for Spring Cloud Contract verification in {@code order-service}. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-public abstract class BaseContractTest {
+public abstract class BaseContractTest extends AbstractIntegrationTest {
 
     @LocalServerPort private int port;
 
     @BeforeEach
     void setupContractTest() {
-        RestAssured.baseURI = "http://localhost:" + port;
+        mockProductsExistsRequest(true, "P001");
+        RestAssured.port = port;
+    }
+
+    @AfterEach
+    void resetContractClient() {
+        RestAssured.reset();
     }
 }

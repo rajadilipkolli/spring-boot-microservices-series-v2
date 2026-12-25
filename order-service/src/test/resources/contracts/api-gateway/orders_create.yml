@@ -2,7 +2,7 @@ description: "Should create an order in order-service with an Idempotency-Key he
 name: orders_create
 request:
   method: POST
-  url: /api/orders
+  url: /order-service/api/orders
   headers:
     Content-Type: application/json
     Accept: application/json
@@ -13,6 +13,13 @@ request:
       - productCode: "P001"
         quantity: 1
         productPrice: 49.99
+    deliveryAddress:
+      addressLine1: "123 Main St"
+      addressLine2: "Apt 1"
+      city: "Springfield"
+      state: "IL"
+      zipCode: "62701"
+      country: "US"
   matchers:
     headers:
       - key: Idempotency-Key
@@ -22,13 +29,11 @@ response:
   headers:
     Content-Type: application/json
   body:
-    orderId: 1001
-    customerId: 1
+    orderId: "1001"
+    customerId: "1"
     status: "NEW"
   matchers:
     body:
       - path: $.orderId
         type: by_regex
         value: "[0-9]+"
-      - path: $.status
-        type: by_type
