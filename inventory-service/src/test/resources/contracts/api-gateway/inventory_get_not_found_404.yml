@@ -1,0 +1,9 @@
+description: "Should return 404 Not Found for absent inventory"
+name: inventory_get_not_found_404
+request:
+  method: GET
+  url: /inventory-service/api/inventory/MISSING-001
+  headers:
+    Accept: application/json
+response:
+  status: 404

@@ -19,7 +19,7 @@ Maps every service HTTP operation (with context prefix preserved) to its executa
 | Method | Path Template | Contract YAML | Status |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/inventory-service/api/inventory` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_list.yml` | Covered |
-| `GET` | `/inventory-service/api/inventory/{productCode}` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_get_gone_410.yml` | Covered (`410`) |
+| `GET` | `/inventory-service/api/inventory/{productCode}` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_get_not_found_404.yml` | Covered (`404`) |
 | `GET` | `/inventory-service/api/inventory/product` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_by_product_codes.yml` | Covered |
 | `POST` | `/inventory-service/api/inventory/generate` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_generate_missing_idempotency_key.yml` | Covered (`400`) |
 | `POST` | `/inventory-service/api/inventory` | `inventory-service/src/test/resources/contracts/api-gateway/inventory_create_invalid_400.yml` | Covered (`400`) |
@@ -61,7 +61,7 @@ Maps every service HTTP operation (with context prefix preserved) to its executa
 | `POST` | `/api/v1/generate` | `api-gateway/src/test/resources/contracts/retail-store-webapp/gateway_generate_missing_idempotency_key.yml` | Direct handler |
 | `ANY` | `/fallback/api/inventory`, `/fallback/api/inventory/`, `/fallback/api/inventory/{id}` | `api-gateway/src/test/resources/contracts/retail-store-webapp/gateway_inventory_fallback.yml` | Unrestricted fallback mapping |
 | `GET` | `/` | `api-gateway/src/test/resources/contracts/retail-store-webapp/gateway_root_redirect.yml` | Functional redirect |
-| `GET` | `/catalog-service/api/products` | `api-gateway/src/test/resources/contracts/retail-store-webapp/products_list.yml` | Forwarded route |
+| `GET` | `/catalog-service/api/catalog` | `api-gateway/src/test/resources/contracts/retail-store-webapp/products_list.yml` | Forwarded route |
 | `GET` | `/inventory-service/api/inventory` | `api-gateway/src/test/resources/contracts/retail-store-webapp/inventory_list.yml` | Forwarded route |
 | `POST` | `/order-service/api/orders` | `api-gateway/src/test/resources/contracts/retail-store-webapp/orders_create.yml` | Forwarded route |
 | `GET` | `/payment-service/api/customers/name/{name}` | `api-gateway/src/test/resources/contracts/retail-store-webapp/customers_by_name.yml` | Forwarded route |

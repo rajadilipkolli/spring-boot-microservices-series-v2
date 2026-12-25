@@ -4,4 +4,4 @@ request:
   method: DELETE
   url: /order-service/api/orders/1
 response:
-  status: 200
+  status: 202
