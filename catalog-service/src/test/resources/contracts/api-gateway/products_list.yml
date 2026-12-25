@@ -2,7 +2,7 @@ description: "Should return a paginated list of products from catalog-service"
 name: products_list
 request:
   method: GET
-  url: /api/products
+  url: /catalog-service/api/catalog
   headers:
     Accept: application/json
 response:
@@ -11,23 +11,25 @@ response:
     Content-Type: application/json
   body:
     data:
-      - id: 1
-        code: "P001"
-        name: "Sample Product"
+      - id: "1"
+        productCode: "P001"
+        productName: "Sample Product"
         price: 49.99
     totalElements: 1
     pageNumber: 1
     totalPages: 1
     isFirst: true
     isLast: true
+    hasNext: false
+    hasPrevious: false
   matchers:
     body:
       - path: $.data[0].id
         type: by_regex
         value: "[0-9]+"
-      - path: $.data[0].code
+      - path: $.data[0].productCode
         type: by_type
-      - path: $.data[0].name
+      - path: $.data[0].productName
         type: by_type
       - path: $.totalElements
         type: by_regex
