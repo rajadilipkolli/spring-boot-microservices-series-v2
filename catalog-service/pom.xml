@@ -26,7 +26,7 @@
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <shedlock.version>7.13.0</shedlock.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
-        <microservices-common.version>0.2.13</microservices-common.version>
+        <microservices-common.version>0.2.16</microservices-common.version>
 
         <project.testresult.directory>${project.build.directory}/test-results</project.testresult.directory>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
