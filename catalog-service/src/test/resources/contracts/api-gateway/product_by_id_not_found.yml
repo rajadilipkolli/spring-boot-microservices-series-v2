@@ -1,0 +1,9 @@
+description: "Should return 404 when product ID does not exist"
+name: product_by_id_not_found
+request:
+  method: GET
+  url: /catalog-service/api/catalog/id/999999
+  headers:
+    Accept: application/json
+response:
+  status: 404

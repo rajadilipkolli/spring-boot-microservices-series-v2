@@ -1,0 +1,11 @@
+description: "Should return a paginated list of orders"
+name: orders_list
+request:
+  method: GET
+  url: /order-service/api/orders
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

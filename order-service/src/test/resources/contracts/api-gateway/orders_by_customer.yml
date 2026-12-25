@@ -1,0 +1,11 @@
+description: "Should return orders for a customer"
+name: orders_by_customer
+request:
+  method: GET
+  url: /order-service/api/orders/customer/1
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

@@ -1,0 +1,7 @@
+description: "Should return 307 redirect from root path to Swagger UI"
+name: gateway_root_redirect
+request:
+  method: GET
+  url: /
+response:
+  status: 307

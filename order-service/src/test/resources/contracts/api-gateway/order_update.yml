@@ -1,0 +1,24 @@
+description: "Should update an order by ID"
+name: order_update
+request:
+  method: PUT
+  url: /order-service/api/orders/902
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    customerId: 1
+    items:
+      - productCode: "P001"
+        quantity: 2
+        productPrice: 49.99
+    deliveryAddress:
+      addressLine1: "123 Main St"
+      city: "Springfield"
+      state: "IL"
+      zipCode: "62701"
+      country: "US"
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

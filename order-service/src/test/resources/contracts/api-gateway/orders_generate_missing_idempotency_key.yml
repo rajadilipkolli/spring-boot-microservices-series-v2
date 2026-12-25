@@ -1,0 +1,9 @@
+description: "Should return 400 when generating orders without required Idempotency-Key"
+name: orders_generate_missing_idempotency_key
+request:
+  method: POST
+  url: /order-service/api/orders/generate
+  headers:
+    Accept: application/json
+response:
+  status: 400

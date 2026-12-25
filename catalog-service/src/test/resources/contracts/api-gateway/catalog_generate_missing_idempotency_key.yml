@@ -1,0 +1,9 @@
+description: "Should return 400 when generating catalog products without Idempotency-Key"
+name: catalog_generate_missing_idempotency_key
+request:
+  method: POST
+  url: /catalog-service/api/catalog/generate
+  headers:
+    Accept: application/json
+response:
+  status: 400

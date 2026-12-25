@@ -1,0 +1,10 @@
+description: "Should return 403 when listing DLT records without ADMIN role"
+name: dlt_records_forbidden
+request:
+  method: GET
+  url: /payment-service/api/admin/dlt/records
+  headers:
+    Accept: application/json
+    Authorization: Bearer user-token
+response:
+  status: 403

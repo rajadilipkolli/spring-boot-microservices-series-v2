@@ -24,6 +24,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -148,6 +149,16 @@ public class GlobalExceptionHandler {
         problemDetail.setProperty("timestamp", Instant.now());
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problemDetail);
+    }
+
+    /** Returns HTTP 400 problem details when a required request header is missing. */
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<@NonNull ProblemDetail> handleMissingRequestHeader(
+            MissingRequestHeaderException ex) {
+        log.warn("Missing request header: {}", LogSanitizer.sanitizeException(ex));
+        ProblemDetail problemDetail = ex.getBody();
+        problemDetail.setProperty("timestamp", Instant.now());
+        return ResponseEntity.status(ex.getStatusCode()).body(problemDetail);
     }
 
     /** Returns HTTP 500 problem details with a generic message for an unexpected error. */

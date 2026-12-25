@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import com.example.retailstore.webapp.clients.catalog.CatalogServiceClient;
 import com.example.retailstore.webapp.clients.customer.CustomerServiceClient;
+import com.example.retailstore.webapp.clients.inventory.InventoryServiceClient;
 import com.example.retailstore.webapp.clients.order.Address;
 import com.example.retailstore.webapp.clients.order.CreateOrderRequest;
 import com.example.retailstore.webapp.clients.order.OrderItemRequest;
@@ -46,6 +47,9 @@ class GatewayContractTest {
     @Autowired
     private CustomerServiceClient customers;
 
+    @Autowired
+    private InventoryServiceClient inventories;
+
     @Test
     void listsProducts() {
         var page = catalog.getProducts(0);
@@ -78,6 +82,16 @@ class GatewayContractTest {
         assertThat(customer.customerId()).isEqualTo(1L);
         assertThat(customer.name()).isEqualTo("retail");
         assertThat(customer.email()).isEqualTo("retail@example.com");
+    }
+
+    @Test
+    void listsInventory() {
+        var page = inventories.getInventories(0);
+        assertThat(page.totalElements()).isEqualTo(1);
+        assertThat(page.data()).singleElement().satisfies(inv -> {
+            assertThat(inv.id()).isEqualTo(1L);
+            assertThat(inv.productCode()).isEqualTo("P001");
+        });
     }
 
     @Configuration(proxyBeanMethods = false)

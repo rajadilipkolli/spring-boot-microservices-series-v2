@@ -1,0 +1,13 @@
+description: "Should search orders by term"
+name: orders_search
+request:
+  method: GET
+  urlPath: /order-service/api/orders/search
+  queryParameters:
+    term: NEW
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

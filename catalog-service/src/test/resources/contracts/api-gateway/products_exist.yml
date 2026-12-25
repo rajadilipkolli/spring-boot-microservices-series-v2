@@ -1,0 +1,13 @@
+description: "Should check product existence by product codes"
+name: products_exist
+request:
+  method: GET
+  urlPath: /catalog-service/api/catalog/exists
+  queryParameters:
+    productCodes: P001
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

@@ -2,14 +2,9 @@ name: Contract Tests
 
 on:
   pull_request:
-    paths:
-      - 'catalog-service/**'
-      - 'inventory-service/**'
-      - 'order-service/**'
-      - 'payment-service/**'
-      - 'api-gateway/**'
-      - 'retail-store-webapp/**'
-      - '.github/workflows/contract-tests.yml'
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -31,12 +26,12 @@ jobs:
 
       - name: Verify downstream service contracts and install stubs
         run: |
-          ./mvnw -B -pl catalog-service,order-service,payment-service,inventory-service install -DskipITs -Dtest=Api_gatewayTest
+          ./mvnw -B -pl catalog-service,order-service,payment-service,inventory-service install -DskipITs -Dtest=Api_gatewayTest -DfailIfNoTests=true
 
       - name: Verify api-gateway contracts and install stubs
         run: |
-          ./mvnw -B -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest
+          ./mvnw -B -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest -DfailIfNoTests=true
 
       - name: Run retail-store-webapp consumer contract tests
         run: |
-          ./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest
+          ./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest -DfailIfNoTests=true

@@ -1,0 +1,10 @@
+description: "Should return 403 when replaying a DLT record without ADMIN role"
+name: dlt_record_replay_forbidden
+request:
+  method: POST
+  url: /payment-service/api/admin/dlt/records/1/replay
+  headers:
+    Accept: application/json
+    Authorization: Bearer user-token
+response:
+  status: 403

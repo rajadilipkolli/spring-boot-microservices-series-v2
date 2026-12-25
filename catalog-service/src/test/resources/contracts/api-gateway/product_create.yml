@@ -1,0 +1,17 @@
+description: "Should create a product"
+name: product_create
+request:
+  method: POST
+  url: /catalog-service/api/catalog
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    productCode: "P-NEW"
+    productName: "New Product"
+    description: "Contract test product"
+    price: 19.99
+response:
+  status: 201
+  headers:
+    Content-Type: application/json

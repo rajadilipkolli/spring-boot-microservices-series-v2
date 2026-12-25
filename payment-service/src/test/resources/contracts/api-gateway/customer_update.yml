@@ -1,0 +1,22 @@
+description: "Should update a customer by ID"
+name: customer_update
+request:
+  method: PUT
+  url: /payment-service/api/customers/1
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    name: "retail"
+    email: "retail@example.com"
+    phone: "1234567890"
+    addressLine1: "100 Main St"
+    city: "Austin"
+    state: "TX"
+    zipCode: "78701"
+    country: "USA"
+    amountAvailable: 5000
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
