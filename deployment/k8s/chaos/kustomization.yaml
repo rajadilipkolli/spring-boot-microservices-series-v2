@@ -3,6 +3,25 @@ kind: Kustomization
 
 resources:
   - pod-failure.yaml
+  - random-pod-kill.yaml
   - network-latency.yaml
+  - db-network-latency.yaml
   - kafka-partition-outage.yaml
+  - kafka-packet-loss.yaml
   - postgres-failover.yaml
+
+patches:
+  - target:
+      kind: NetworkChaos
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value:
+          chaos-phase: network
+  - target:
+      kind: PodChaos
+    patch: |-
+      - op: add
+        path: /metadata/labels
+        value:
+          chaos-phase: outage

@@ -17,6 +17,9 @@ set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
+if command -v cygpath >/dev/null 2>&1; then
+  PROJECT_ROOT="$(cygpath -m "$PROJECT_ROOT")"
+fi
 KIND_CONFIG="$PROJECT_ROOT/deployment/k8s/kind-config.yaml"
 
 CLUSTER_NAME="kind"
@@ -24,13 +27,15 @@ NAMESPACE="retailstore"
 
 SKIP_CLUSTER="${SKIP_CLUSTER:-false}"
 TEARDOWN="${TEARDOWN:-false}"
+INSTALL_CHAOS="${INSTALL_CHAOS:-false}"
 
 while (($# > 0)); do
   case "$1" in
     --skip-cluster) SKIP_CLUSTER=true ;;
     --teardown) TEARDOWN=true ;;
+    --chaos|chaos) INSTALL_CHAOS=true ;;
     --help)
-      echo "Usage: ./run-k8s-e2e-local.sh [--skip-cluster] [--teardown]"
+      echo "Usage: ./run-k8s-e2e-local.sh [--skip-cluster] [--teardown] [--chaos|chaos]"
       exit 0
       ;;
     *)
@@ -99,14 +104,62 @@ for image in "${images[@]}"; do
   if [[ "$image" != "dockertmt/mmv2-keycloak-terraform-runner"* ]]; then
     docker pull "$image" || echo "Using local image for $image"
   fi
-  kind load docker-image "$image" --name "$CLUSTER_NAME"
+  if ! kind load docker-image "$image" --name "$CLUSTER_NAME"; then
+    echo "Falling back to docker save | ctr import for $image..."
+    docker save "$image" | docker exec -i "${CLUSTER_NAME}-control-plane" ctr --namespace=k8s.io images import -
+  fi
 done
 
 # ---------------------------------------------------------------------------
 # 4. Deploy Overlay (Mirrors CI: Deploy CI Overlay via deploy.sh)
 # ---------------------------------------------------------------------------
 echo "=> Step 4: Deploying CI Overlay via unified deploy.sh..."
-"$PROJECT_ROOT/deployment/k8s/deploy.sh" ci
+(cd "$SCRIPT_DIR" && "${BASH:-bash}" ./deploy.sh ci)
+
+# ---------------------------------------------------------------------------
+# 5. Optional: Install Chaos Mesh controller & CRDs
+# ---------------------------------------------------------------------------
+if [[ "$INSTALL_CHAOS" == "true" ]]; then
+  echo "=> Step 5: Installing Chaos Mesh controller & CRDs..."
+  if ! command -v helm >/dev/null 2>&1; then
+    echo "helm is required when using --chaos / chaos" >&2
+    exit 1
+  fi
+  CHAOS_CONTEXT="kind-${CLUSTER_NAME}"
+  PF_PID=
+  stop_port_forward() {
+    if [[ -n "$PF_PID" ]]; then
+      kill "$PF_PID" 2>/dev/null || true
+      wait "$PF_PID" 2>/dev/null || true
+      PF_PID=
+    fi
+  }
+  cleanup_chaos() {
+    stop_port_forward
+    echo "Cleaning up Chaos Mesh experiments on ${CHAOS_CONTEXT}..."
+    kubectl --context "$CHAOS_CONTEXT" delete -k "$PROJECT_ROOT/deployment/k8s/chaos" --ignore-not-found=true || true
+  }
+  trap cleanup_chaos EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
+  helm repo update chaos-mesh
+  helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+    --kube-context "$CHAOS_CONTEXT" \
+    --namespace chaos-mesh \
+    --create-namespace \
+    --set chaosDaemon.runtime=containerd \
+    --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
+    --wait
+  kubectl --context "$CHAOS_CONTEXT" create namespace microservices-chaos --dry-run=client -o yaml | kubectl --context "$CHAOS_CONTEXT" apply -f -
+  kubectl --context "$CHAOS_CONTEXT" port-forward -n "$NAMESPACE" svc/api-gateway 8765:8765 >/dev/null 2>&1 &
+  PF_PID=$!
+  sleep 5
+  APP_HEALTH_URL="http://localhost:8765/actuator/health" \
+    "${BASH:-bash}" "$PROJECT_ROOT/deployment/k8s/chaos/run-chaos-tests.sh"
+  stop_port_forward
+  echo "Chaos Mesh tests completed."
+fi
 
 # ---------------------------------------------------------------------------
 # 6. Validate NetworkPolicy and PDBs (Mirrors CI: Validate NetworkPolicy and PDBs)

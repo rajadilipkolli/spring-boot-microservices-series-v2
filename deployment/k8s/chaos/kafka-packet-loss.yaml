@@ -1,0 +1,25 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: kafka-packet-loss
+  namespace: microservices-chaos
+spec:
+  action: loss
+  mode: all
+  selector:
+    namespaces:
+      - retailstore
+    labelSelectors:
+      app: order-service
+  loss:
+    loss: '25'
+    correlation: '25'
+  direction: to
+  target:
+    selector:
+      namespaces:
+        - retailstore
+      labelSelectors:
+        app: kafka
+    mode: all
+  duration: '3m'

@@ -1,0 +1,14 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: random-pod-kill
+  namespace: microservices-chaos
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - retailstore
+    labelSelectors:
+      app: inventory-service
+  duration: '1m'

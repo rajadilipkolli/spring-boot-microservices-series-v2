@@ -10,9 +10,7 @@ spec:
   duration: '3m'
   selector:
     namespaces:
-      - microservices
+      - retailstore
     labelSelectors:
-      app.kubernetes.io/part-of: spring-boot-microservices
-      app.kubernetes.io/name: order-service
-  scheduler:
-    cron: '@every 10m'
+      app: order-service
+

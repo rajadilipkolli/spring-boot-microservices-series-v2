@@ -1,0 +1,79 @@
+name: Chaos & Resilience Tests
+
+on:
+  pull_request:
+    paths:
+      - 'deployment/k8s/chaos/**'
+      - '.github/workflows/chaos-resilience.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '0 4 * * 0' # Weekly on Sunday at 04:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  chaos-resilience:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1.13.0
+        with:
+          config: deployment/k8s/kind-config.yaml
+          wait: 120s
+
+      - name: Validate Chaos Mesh manifests
+        run: kubectl kustomize deployment/k8s/chaos > /dev/null
+
+      - name: Install Chaos Mesh via Helm
+        run: |
+          helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
+          helm repo update chaos-mesh
+          helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
+            --namespace chaos-mesh \
+            --create-namespace \
+            --set chaosDaemon.runtime=containerd \
+            --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
+            --wait
+          kubectl get pods --namespace chaos-mesh -l app.kubernetes.io/instance=chaos-mesh
+
+      - name: Deploy CI overlay
+        run: ./deployment/k8s/deploy.sh ci
+
+      - name: Scale Inventory service for HA chaos testing
+        run: |
+          kubectl scale deployment inventory-service -n retailstore --replicas=2
+          kubectl rollout status deployment/inventory-service -n retailstore --timeout=300s || (kubectl describe pods -n retailstore -l app=inventory-service && exit 1)
+
+      - name: Run chaos tests and verify SLOs
+        env:
+          E2E_ADMIN_USER: ${{ secrets.E2E_ADMIN_USER || 'retail' }}
+          E2E_ADMIN_PASS: ${{ secrets.E2E_ADMIN_PASS || 'demo-throwaway-retail-pass' }}
+          OAUTH2_CLIENT_SECRET: ${{ secrets.OAUTH2_CLIENT_SECRET || 'demo-throwaway-oauth-secret' }}
+        run: |
+          kubectl port-forward -n retailstore svc/api-gateway 8765:8765 &
+          GW_PF_PID=$!
+          kubectl port-forward -n retailstore svc/keycloak 9191:8080 &
+          KC_PF_PID=$!
+          trap 'kill $GW_PF_PID $KC_PF_PID 2>/dev/null || true' EXIT
+          sleep 5
+          ORDER_AUTH_TOKEN=$(curl -sf -X POST "http://localhost:9191/realms/retailstore/protocol/openid-connect/token" \
+            -d "grant_type=password" \
+            -d "client_id=retailstore-webapp" \
+            -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
+            -d "username=${E2E_ADMIN_USER}" \
+            -d "password=${E2E_ADMIN_PASS}" \
+            -d "scope=openid email" | jq -r '.access_token')
+          APP_HEALTH_URL="http://localhost:8765/actuator/health" \
+            ORDER_SMOKE_URL="http://localhost:8765/order-service/api/orders" \
+            ORDER_AUTH_TOKEN="${ORDER_AUTH_TOKEN}" \
+            ./deployment/k8s/chaos/run-chaos-tests.sh
+
+      - name: Clean up Chaos Mesh experiments
+        if: always()
+        run: |
+          kubectl delete -k deployment/k8s/chaos --ignore-not-found=true

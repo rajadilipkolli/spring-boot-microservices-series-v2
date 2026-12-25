@@ -13,6 +13,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+if command -v cygpath >/dev/null 2>&1; then
+  SCRIPT_DIR="$(cygpath -m "$SCRIPT_DIR")"
+fi
 OVERLAY="${1:-dev}"
 ENVOY_GATEWAY_VERSION="${ENVOY_GATEWAY_VERSION:-v1.7.5}"
 ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-300s}"
@@ -214,7 +217,7 @@ while true; do
           ([.status.containerStatuses[]?.ready] | any(. == false))
         )
       | .metadata.name
-    ] | length')
+    ] | length' | tr -d '\r')
   if [ "$not_ready" -eq 0 ]; then
     echo "All pods are Running and ready."
     break
@@ -230,7 +233,8 @@ done
 
 # Use the same read-only checks as the deployment and recovery guides.
 echo "Verifying Gateway API resource reconciliation..."
-KUBE_CONTEXT= "${SCRIPT_DIR}/verify-gateway.sh" "$OVERLAY"
+VERIFY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+KUBE_CONTEXT= "${BASH:-bash}" "${VERIFY_DIR}/verify-gateway.sh" "$OVERLAY"
 
 scheme=http
 if [[ "$OVERLAY" == "prod" ]]; then

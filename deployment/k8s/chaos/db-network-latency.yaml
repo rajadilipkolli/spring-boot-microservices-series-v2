@@ -1,0 +1,26 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: db-network-latency
+  namespace: microservices-chaos
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+      - retailstore
+    labelSelectors:
+      app: order-service
+  delay:
+    latency: '200ms'
+    jitter: '20ms'
+    correlation: '50'
+  direction: to
+  target:
+    selector:
+      namespaces:
+        - retailstore
+      labelSelectors:
+        app: postgresql
+    mode: all
+  duration: '5m'
