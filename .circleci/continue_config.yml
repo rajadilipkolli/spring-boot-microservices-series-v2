@@ -398,6 +398,23 @@ workflows:
   all-modules-test: # This is the name of the workflow, feel free to change it to better match your workflow.
     # Inside the workflow, you define the jobs you want to run.
     jobs:
+      - k8s-e2e:
+          filters:
+            branches:
+              only:
+                - main
+
+  contract-and-e2e-tests:
+    when:
+      or:
+        - << pipeline.parameters.common-changed >>
+        - << pipeline.parameters.catalog-service-changed >>
+        - << pipeline.parameters.inventory-service-changed >>
+        - << pipeline.parameters.order-service-changed >>
+        - << pipeline.parameters.payment-service-changed >>
+        - << pipeline.parameters.api-gateway-changed >>
+        - << pipeline.parameters.retail-store-webapp-changed >>
+    jobs:
       - contract-tests:
           filters:
             branches:
@@ -405,11 +422,6 @@ workflows:
       - e2e-tests:
           requires:
             - contract-tests
-          filters:
-            branches:
-              only:
-                - main
-      - k8s-e2e:
           filters:
             branches:
               only:
