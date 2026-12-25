@@ -1,0 +1,12 @@
+description: "Should return empty 400 for invalid inventory creation request"
+name: inventory_create_invalid_400
+request:
+  method: POST
+  url: /inventory-service/api/inventory
+  headers:
+    Content-Type: application/json
+  body:
+    productCode: ""
+    quantity: -1
+response:
+  status: 400

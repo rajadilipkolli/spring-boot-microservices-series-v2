@@ -14,6 +14,7 @@ Initial contracts added for `retail-store-webapp` ↔ `api-gateway`:
 - `api-gateway/src/test/resources/contracts/retail-store-webapp/products_list.yml`
 - `api-gateway/src/test/resources/contracts/retail-store-webapp/orders_create.yml`
 - `api-gateway/src/test/resources/contracts/retail-store-webapp/customers_by_name.yml`
+- `api-gateway/src/test/resources/contracts/retail-store-webapp/inventory_list.yml`
 
 <!-- coderabbit-ai-generated:v1 -->
 
@@ -56,9 +57,13 @@ Repeat steps 2–3 for each downstream provider:
 
 Once the providers and consumer are configured as described above, run these commands from the repository root on Ubuntu. Install the provider stubs before the separate consumer invocation so Stub Runner in `LOCAL` mode can resolve them from the local Maven repository.
 
-1. `./mvnw -pl catalog-service,order-service,payment-service,inventory-service install`
-2. `./mvnw -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest`
-3. `./mvnw -pl retail-store-webapp test -Dtest='*ContractTest'`
+1. `./mvnw -B -pl catalog-service,order-service,payment-service,inventory-service install -DskipITs -Dtest=Api_gatewayTest -DfailIfNoTests=true`
+2. `./mvnw -B -pl api-gateway install -DskipITs -Dtest=Retail_store_webappTest -DfailIfNoTests=true`
+3. `./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest -DfailIfNoTests=true`
+
+See [Contract Inventory & OpenAPI Snapshot Policy](contract-inventory.md) for the complete endpoint scope, explicit exclusions (Actuator, Swagger/OpenAPI, framework/dev UI), and reviewed process for intentional contract or snapshot changes.
+
+> **Note:** Requiring the `Contract Tests` workflow to pass before merging depends on repository branch protection settings in GitHub (**Settings → Branches**). OpenAPI snapshots supplement runtime verification and do not replace contract tests.
 
 The standalone gateway build excludes the generated contract suite by default because it does not install the downstream stubs. Step 2 selects that suite explicitly.
 

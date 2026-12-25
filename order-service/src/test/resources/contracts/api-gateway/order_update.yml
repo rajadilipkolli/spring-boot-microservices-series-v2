@@ -1,0 +1,18 @@
+description: "Should update an order by ID"
+name: order_update
+request:
+  method: PUT
+  url: /order-service/api/orders/1
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    customerId: 1
+    items:
+      - productCode: "P001"
+        quantity: 2
+        productPrice: 49.99
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

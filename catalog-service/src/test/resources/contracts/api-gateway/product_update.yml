@@ -1,0 +1,17 @@
+description: "Should update a product by ID"
+name: product_update
+request:
+  method: PUT
+  url: /catalog-service/api/catalog/1
+  headers:
+    Content-Type: application/json
+    Accept: application/json
+  body:
+    code: "P001"
+    name: "Updated Product"
+    description: "Updated description"
+    price: 29.99
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

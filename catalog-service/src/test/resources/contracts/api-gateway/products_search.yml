@@ -1,0 +1,13 @@
+description: "Should search products by query term"
+name: products_search
+request:
+  method: GET
+  urlPath: /catalog-service/api/catalog/search
+  queryParameters:
+    term: Sample
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

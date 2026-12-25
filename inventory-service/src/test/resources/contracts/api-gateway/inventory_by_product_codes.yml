@@ -1,0 +1,13 @@
+description: "Should return inventory items by product codes"
+name: inventory_by_product_codes
+request:
+  method: GET
+  urlPath: /inventory-service/api/inventory/product
+  queryParameters:
+    codes: P001
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json

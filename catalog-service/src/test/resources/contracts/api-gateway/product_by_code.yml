@@ -1,0 +1,17 @@
+description: "Should return a product by productCode"
+name: product_by_code
+request:
+  method: GET
+  url: /catalog-service/api/catalog/product-code/P001
+  headers:
+    Accept: application/json
+response:
+  status: 200
+  headers:
+    Content-Type: application/json
+  body:
+    productCode: "P001"
+  matchers:
+    body:
+      - path: $.productCode
+        type: by_type

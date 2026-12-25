@@ -1,0 +1,9 @@
+description: "Should return 400 when calling gateway generate endpoint without Idempotency-Key"
+name: gateway_generate_missing_idempotency_key
+request:
+  method: POST
+  url: /api/v1/generate
+  headers:
+    Accept: application/json
+response:
+  status: 400
