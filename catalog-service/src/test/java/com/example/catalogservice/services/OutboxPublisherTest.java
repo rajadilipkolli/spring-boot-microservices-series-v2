@@ -15,7 +15,7 @@ import com.example.catalogservice.config.ApplicationProperties;
 import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.entities.OutboxPayload;
-import com.example.catalogservice.kafka.CatalogKafkaProducer;
+import com.example.catalogservice.kafka.CatalogKafkaProducerService;
 import com.example.catalogservice.repositories.OutboxEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.OffsetDateTime;
@@ -32,12 +32,12 @@ class OutboxPublisherTest {
     @ValueSource(booleans = {false, true})
     void recordsFailureTimeOnlyWhenRetriesAreExhausted(boolean sendThrows) {
         OutboxEventRepository repository = mock(OutboxEventRepository.class);
-        CatalogKafkaProducer producer = mock(CatalogKafkaProducer.class);
+        CatalogKafkaProducerService producer = mock(CatalogKafkaProducerService.class);
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         ApplicationProperties.Outbox outbox = new ApplicationProperties.Outbox();
         outbox.setMaxRetries(1);
-        OutboxPublisher publisher =
-                new OutboxPublisher(
+        OutboxPublisherService publisher =
+                new OutboxPublisherService(
                         repository,
                         producer,
                         new ApplicationProperties("http://localhost:8082", null, null, outbox),

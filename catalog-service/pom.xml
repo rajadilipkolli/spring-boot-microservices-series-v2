@@ -26,7 +26,7 @@
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <shedlock.version>7.13.0</shedlock.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
-        <microservices-common.version>0.2.16</microservices-common.version>
+        <microservices-common.version>0.2.18</microservices-common.version>
 
         <project.testresult.directory>${project.build.directory}/test-results</project.testresult.directory>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
@@ -264,6 +264,19 @@
             <groupId>com.squareup.okhttp3</groupId>
             <artifactId>mockwebserver3</artifactId>
             <version>5.5.1</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.github.rajadilipkolli</groupId>
+            <artifactId>microservices-common</artifactId>
+            <version>${microservices-common.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.enofex</groupId>
+            <artifactId>taikai</artifactId>
+            <version>3.2.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

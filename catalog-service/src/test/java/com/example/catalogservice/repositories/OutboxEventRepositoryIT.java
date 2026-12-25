@@ -12,7 +12,7 @@ import com.example.catalogservice.common.AbstractIntegrationTest;
 import com.example.catalogservice.entities.OutboxEvent;
 import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.entities.OutboxPayload;
-import com.example.catalogservice.services.OutboxPublisher;
+import com.example.catalogservice.services.OutboxPublisherService;
 import com.example.catalogservice.services.OutboxService;
 import com.example.common.multitenancy.TenantContext;
 import java.time.OffsetDateTime;
@@ -26,7 +26,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.test.StepVerifier;
 
 // A fixed delay still allows an immediate first run that can claim the test fixtures.
-@MockitoBean(types = OutboxPublisher.class)
+@MockitoBean(types = OutboxPublisherService.class)
 class OutboxEventRepositoryIT extends AbstractIntegrationTest {
 
     @Autowired OutboxService outboxService;

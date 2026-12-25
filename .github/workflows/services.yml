@@ -69,7 +69,7 @@ jobs:
           native-image --version
 
       - name: Build and analyze
-        run: ./mvnw clean verify
+        run: ./mvnw clean install
 
       - name: Verify CycloneDX SBOM Generation
         run: |

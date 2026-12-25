@@ -40,7 +40,7 @@
 - **Join Aggregator**: Invokes `OrderManageService.confirm(paymentOrder, stockOrder)`. Non-null outcomes are republished to topic `orders` keyed by `orderId`.
 
 ### 2.3 Upstream Producer: Catalog Service
-- **Producer**: `catalog-service` via `OutboxPublisher.java` and Spring Cloud Stream binding `inventory-out-0`.
+- **Producer**: `catalog-service` via `OutboxPublisherService.java` and Spring Cloud Stream binding `inventory-out-0`.
 - **Destination**: `productTopic`.
 - **Payload**: `ProductDto`.
 
