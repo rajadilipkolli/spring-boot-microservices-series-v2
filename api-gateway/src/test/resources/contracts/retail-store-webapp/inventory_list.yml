@@ -11,14 +11,17 @@ response:
     Content-Type: application/json
   body:
     data:
-      - id: 1
+      - id: "1"
         productCode: "P001"
-        quantity: 10
+        availableQuantity: 50000
+        reservedItems: 5
     totalElements: 1
     pageNumber: 1
     totalPages: 1
     isFirst: true
     isLast: true
+    hasNext: false
+    hasPrevious: false
   matchers:
     body:
       - path: $.data[0].id

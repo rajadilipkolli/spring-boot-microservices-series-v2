@@ -179,12 +179,6 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.wiremock.integrations</groupId>
-            <artifactId>wiremock-spring-boot</artifactId>
-            <version>4.4.5</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>com.redis</groupId>
             <artifactId>testcontainers-redis</artifactId>
             <version>3.0.1</version>
