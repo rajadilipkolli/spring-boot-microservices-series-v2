@@ -7,8 +7,8 @@ request:
     Content-Type: application/json
     Accept: application/json
   body:
-    code: "P-NEW"
-    name: "New Product"
+    productCode: "P-NEW"
+    productName: "New Product"
     description: "Contract test product"
     price: 19.99
 response:
