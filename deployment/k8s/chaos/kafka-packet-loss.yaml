@@ -10,7 +10,7 @@ spec:
     namespaces:
       - retailstore
     labelSelectors:
-      app.kubernetes.io/part-of: spring-boot-microservices
+      app: order-service
   loss:
     loss: '25'
     correlation: '25'
@@ -20,6 +20,6 @@ spec:
       namespaces:
         - retailstore
       labelSelectors:
-        app.kubernetes.io/name: kafka
+        app: kafka
     mode: all
   duration: '3m'

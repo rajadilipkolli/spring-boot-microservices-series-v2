@@ -39,17 +39,34 @@ jobs:
             --set chaosDaemon.runtime=containerd \
             --set chaosDaemon.socketPath=/run/containerd/containerd.sock \
             --wait
+          kubectl get pods --namespace chaos-mesh -l app.kubernetes.io/instance=chaos-mesh
 
       - name: Deploy CI overlay
         run: ./deployment/k8s/deploy.sh ci
 
       - name: Run chaos tests and verify SLOs
+        env:
+          E2E_ADMIN_USER: ${{ secrets.E2E_ADMIN_USER || 'retail' }}
+          E2E_ADMIN_PASS: ${{ secrets.E2E_ADMIN_PASS || 'demo-throwaway-retail-pass' }}
+          OAUTH2_CLIENT_SECRET: ${{ secrets.OAUTH2_CLIENT_SECRET || 'demo-throwaway-oauth-secret' }}
         run: |
           kubectl port-forward -n retailstore svc/api-gateway 8765:8765 &
-          PF_PID=$!
-          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+          GW_PF_PID=$!
+          kubectl port-forward -n retailstore svc/keycloak 9191:8080 &
+          KC_PF_PID=$!
+          trap 'kill $GW_PF_PID $KC_PF_PID 2>/dev/null || true' EXIT
           sleep 5
-          APP_HEALTH_URL="http://localhost:8765/actuator/health" ./deployment/k8s/chaos/run-chaos-tests.sh
+          ORDER_AUTH_TOKEN=$(curl -sf -X POST "http://localhost:9191/realms/retailstore/protocol/openid-connect/token" \
+            -d "grant_type=password" \
+            -d "client_id=retailstore-webapp" \
+            -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
+            -d "username=${E2E_ADMIN_USER}" \
+            -d "password=${E2E_ADMIN_PASS}" \
+            -d "scope=openid email" | jq -r '.access_token')
+          APP_HEALTH_URL="http://localhost:8765/actuator/health" \
+            ORDER_SMOKE_URL="http://localhost:8765/order-service/api/orders" \
+            ORDER_AUTH_TOKEN="${ORDER_AUTH_TOKEN}" \
+            ./deployment/k8s/chaos/run-chaos-tests.sh
 
       - name: Clean up Chaos Mesh experiments
         if: always()

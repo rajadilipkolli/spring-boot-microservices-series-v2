@@ -11,5 +11,5 @@ spec:
     namespaces:
       - retailstore
     labelSelectors:
-      app.kubernetes.io/name: postgresql
+      app: postgresql
 
