@@ -313,9 +313,9 @@ jobs:
               curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
             fi
       - run:
-          name: Run Kubernetes E2E via run-k8s-e2e-local.sh
+          name: Run Kubernetes E2E (prod overlay)
           command: |
-            bash ./deployment/k8s/run-k8s-e2e-local.sh
+            bash ./deployment/k8s/run-k8s-e2e-local.sh prod
       - run:
           name: Tear down Kind cluster
           when: always

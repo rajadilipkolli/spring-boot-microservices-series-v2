@@ -28,14 +28,20 @@ NAMESPACE="retailstore"
 SKIP_CLUSTER="${SKIP_CLUSTER:-false}"
 TEARDOWN="${TEARDOWN:-false}"
 INSTALL_CHAOS="${INSTALL_CHAOS:-false}"
+OVERLAY="${OVERLAY:-ci}"
 
 while (($# > 0)); do
   case "$1" in
     --skip-cluster) SKIP_CLUSTER=true ;;
     --teardown) TEARDOWN=true ;;
     --chaos|chaos) INSTALL_CHAOS=true ;;
+    dev|ci|staging|prod) OVERLAY="$1" ;;
+    --overlay)
+      shift
+      OVERLAY="${1:-ci}"
+      ;;
     --help)
-      echo "Usage: ./run-k8s-e2e-local.sh [--skip-cluster] [--teardown] [--chaos|chaos]"
+      echo "Usage: ./run-k8s-e2e-local.sh [--skip-cluster] [--teardown] [--chaos|chaos] [dev|ci|staging|prod|--overlay <env>]"
       exit 0
       ;;
     *)
@@ -113,8 +119,8 @@ done
 # ---------------------------------------------------------------------------
 # 4. Deploy Overlay (Mirrors CI: Deploy CI Overlay via deploy.sh)
 # ---------------------------------------------------------------------------
-echo "=> Step 4: Deploying CI Overlay via unified deploy.sh..."
-(cd "$SCRIPT_DIR" && "${BASH:-bash}" ./deploy.sh ci)
+echo "=> Step 4: Deploying '${OVERLAY}' Overlay via unified deploy.sh..."
+(cd "$SCRIPT_DIR" && "${BASH:-bash}" ./deploy.sh "$OVERLAY")
 
 # ---------------------------------------------------------------------------
 # 5. Optional: Install Chaos Mesh controller & CRDs
