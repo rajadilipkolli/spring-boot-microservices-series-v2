@@ -233,7 +233,8 @@ done
 
 # Use the same read-only checks as the deployment and recovery guides.
 echo "Verifying Gateway API resource reconciliation..."
-KUBE_CONTEXT= "${SCRIPT_DIR}/verify-gateway.sh" "$OVERLAY"
+VERIFY_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+KUBE_CONTEXT= "${BASH:-bash}" "${VERIFY_DIR}/verify-gateway.sh" "$OVERLAY"
 
 scheme=http
 if [[ "$OVERLAY" == "prod" ]]; then

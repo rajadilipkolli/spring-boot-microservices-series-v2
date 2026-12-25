@@ -39,16 +39,13 @@ jobs:
       - name: Deploy CI overlay
         run: ./deployment/k8s/deploy.sh ci
 
-      - name: Apply Chaos Mesh experiments
+      - name: Run chaos tests and verify SLOs
         run: |
-          kubectl create namespace microservices-chaos --dry-run=client -o yaml | kubectl apply -f -
-          kubectl apply -k deployment/k8s/chaos
-          kubectl get networkchaos,podchaos -n microservices-chaos
-
-      - name: Verify Chaos Mesh controllers and pods
-        run: |
-          kubectl get pods -n chaos-mesh
-          kubectl wait --for=condition=ready pod -l app.kubernetes.io/instance=chaos-mesh -n chaos-mesh --timeout=120s
+          kubectl port-forward -n retailstore svc/api-gateway 8765:8765 &
+          PF_PID=$!
+          trap 'kill $PF_PID 2>/dev/null || true' EXIT
+          sleep 5
+          APP_HEALTH_URL="http://localhost:8765/actuator/health" ./deployment/k8s/chaos/run-chaos-tests.sh
 
       - name: Clean up Chaos Mesh experiments
         if: always()
