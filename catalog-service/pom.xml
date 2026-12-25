@@ -22,6 +22,7 @@
         <java.version>25</java.version>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
+        <rest-assured.version>7.0.1</rest-assured.version>
 
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <shedlock.version>7.13.0</shedlock.version>
@@ -285,10 +286,23 @@
             <version>5.0.3</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>spring-web-test-client</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
         <dependencies>
+            <!-- Keep the verifier's REST Assured modules aligned with the Spring 7 adapter. -->
+            <dependency>
+                <groupId>io.rest-assured</groupId>
+                <artifactId>rest-assured-bom</artifactId>
+                <version>${rest-assured.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -308,7 +322,7 @@
                 <extensions>true</extensions>
                 <configuration>
                     <testFramework>JUNIT5</testFramework>
-                    <testMode>EXPLICIT</testMode>
+                    <testMode>WEBTESTCLIENT</testMode>
                     <baseClassForTests>com.example.catalogservice.contracts.BaseContractTest</baseClassForTests>
                     <contractsDirectory>${project.basedir}/src/test/resources/contracts</contractsDirectory>
                 </configuration>
