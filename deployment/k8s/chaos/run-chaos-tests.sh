@@ -26,80 +26,112 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-echo "Applying Chaos Mesh experiments..."
-kubectl apply -k "${CHAOS_DIR}"
-
-echo "Waiting for Chaos Mesh experiments to report AllInjected=True..."
-if ! kubectl wait --for=condition=AllInjected networkchaos --all -n "${CHAOS_NS}" --timeout=60s; then
-    echo "WARNING: Not all NetworkChaos resources reported AllInjected=True within 60s."
-    kubectl describe networkchaos -n "${CHAOS_NS}" || true
-    kubectl get pods -n "${NAMESPACE:-retailstore}" --show-labels || true
-fi
-if ! kubectl wait --for=condition=AllInjected podchaos --all -n "${CHAOS_NS}" --timeout=60s; then
-    echo "WARNING: Not all PodChaos resources reported AllInjected=True within 60s."
-    kubectl describe podchaos -n "${CHAOS_NS}" || true
-    kubectl get pods -n "${NAMESPACE:-retailstore}" --show-labels || true
-fi
-
-echo "Validating steady-state SLOs (>99.9% health probe availability)..."
 TOTAL_REQUESTS=100
-SUCCESSFUL_REQUESTS=0
-ORDER_TOTAL=0
-ORDER_SUCCESS=0
-ORDER_FAILURE_REPORTED=false
 DEFAULT_ORDER_PAYLOAD='{"customerId":1,"items":[{"productCode":"P001","quantity":1,"productPrice":49.99}],"deliveryAddress":{"addressLine1":"123 Test St","addressLine2":"Apt 4B","city":"Hyderabad","state":"Telangana","zipCode":"500081","country":"India"}}'
 ORDER_PAYLOAD="${ORDER_SMOKE_BODY:-$DEFAULT_ORDER_PAYLOAD}"
+AUTH_ARGS=()
+if [[ -n "${ORDER_AUTH_TOKEN:-}" ]]; then
+    AUTH_ARGS=(-H "Authorization: Bearer ${ORDER_AUTH_TOKEN}")
+fi
 
-for i in $(seq 1 ${TOTAL_REQUESTS}); do
-    if STATUS_CODE=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" "$APP_HEALTH_URL") &&
-        [[ "$STATUS_CODE" == "200" ]]; then
-        SUCCESSFUL_REQUESTS=$((SUCCESSFUL_REQUESTS + 1))
-    fi
-    if [[ -n "${ORDER_SMOKE_URL:-}" ]]; then
-        ORDER_TOTAL=$((ORDER_TOTAL + 1))
-        AUTH_ARGS=()
-        if [[ -n "${ORDER_AUTH_TOKEN:-}" ]]; then
-            AUTH_ARGS=(-H "Authorization: Bearer ${ORDER_AUTH_TOKEN}")
+probe_health() {
+    local status
+    status=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" "$APP_HEALTH_URL") &&
+        [[ "$status" == "200" ]]
+}
+
+probe_order() {
+    local status
+    if status=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" \
+        -X POST "$ORDER_SMOKE_URL" \
+        -H "Content-Type: application/json" \
+        -H "Idempotency-Key: $1" \
+        "${AUTH_ARGS[@]}" \
+        -d "$ORDER_PAYLOAD"); then
+        if [[ "$status" == "200" || "$status" == "201" ]]; then
+            return 0
         fi
-        failure_reason=""
-        if ORDER_STATUS=$(curl --silent --max-time 5 --output /dev/null --write-out "%{http_code}" \
-            -X POST "$ORDER_SMOKE_URL" \
-            -H "Content-Type: application/json" \
-            -H "Idempotency-Key: chaos-${i}-$(date +%s%N)" \
-            "${AUTH_ARGS[@]}" \
-            -d "$ORDER_PAYLOAD"); then
-            if [[ "$ORDER_STATUS" == "200" || "$ORDER_STATUS" == "201" ]]; then
-                ORDER_SUCCESS=$((ORDER_SUCCESS + 1))
-            else
-                failure_reason="HTTP $ORDER_STATUS"
+        echo "HTTP $status"
+    else
+        echo "curl exit code $?"
+    fi
+    return 1
+}
+
+wait_for_order() {
+    local stage=$1 deadline=$((SECONDS + 90)) result key
+    key="chaos-${stage}-$(date +%s%N)"
+    while ! result=$(probe_order "$key"); do
+        if (( SECONDS >= deadline )); then
+            echo "ERROR: Order smoke check failed during ${stage}: ${result}." >&2
+            return 1
+        fi
+        sleep 2
+    done
+    echo "Order smoke check passed during ${stage}."
+}
+
+apply_phase() {
+    local phase=$1 kind=$2
+    echo "Applying ${phase} experiments..."
+    kubectl apply -k "${CHAOS_DIR}" -l "chaos-phase=${phase}"
+    if ! kubectl wait --for=condition=AllInjected "$kind" -l "chaos-phase=${phase}" \
+        -n "${CHAOS_NS}" --timeout=60s; then
+        kubectl describe "$kind" -l "chaos-phase=${phase}" -n "${CHAOS_NS}" || true
+        return 1
+    fi
+}
+
+validate_slos() {
+    local phase=$1 health_success=0 order_success=0 order_failure_reported=false result i
+    echo "Validating gateway health during ${phase} experiments..."
+    for ((i = 1; i <= TOTAL_REQUESTS; i++)); do
+        if probe_health; then
+            health_success=$((health_success + 1))
+        fi
+        if [[ "$phase" == network && -n "${ORDER_SMOKE_URL:-}" ]]; then
+            if result=$(probe_order "chaos-${i}-$(date +%s%N)"); then
+                order_success=$((order_success + 1))
+            elif [[ "$order_failure_reported" == false ]]; then
+                echo "First failed order smoke request (#${i}): ${result}" >&2
+                order_failure_reported=true
             fi
-        else
-            failure_reason="curl exit code $?"
         fi
-        if [[ -n "$failure_reason" && "$ORDER_FAILURE_REPORTED" == false ]]; then
-            echo "First failed order smoke request (#${ORDER_TOTAL}): ${failure_reason}" >&2
-            ORDER_FAILURE_REPORTED=true
+        sleep 0.1
+    done
+
+    echo "${phase}: ${health_success}/${TOTAL_REQUESTS} health requests succeeded."
+    if [[ "$phase" == network && -n "${ORDER_SMOKE_URL:-}" ]]; then
+        echo "Order smoke check: ${order_success}/${TOTAL_REQUESTS} requests succeeded."
+        if (( order_success * 100 < TOTAL_REQUESTS * 95 )); then
+            echo "ERROR: Order smoke success rate dropped below 95% during network faults." >&2
+            return 1
         fi
     fi
-    sleep 0.1
+    if (( health_success * 1000 <= TOTAL_REQUESTS * 999 )); then
+        echo "ERROR: Gateway health availability did not exceed 99.9% during ${phase} faults." >&2
+        return 1
+    fi
+}
+
+if [[ -n "${ORDER_SMOKE_URL:-}" ]]; then
+    wait_for_order baseline
+fi
+
+# The CI overlay has one replica of each dependency. A pod outage can therefore
+# make order creation impossible, while gateway health should still hold.
+apply_phase outage podchaos
+validate_slos outage
+kubectl delete -k "${CHAOS_DIR}" -l chaos-phase=outage --timeout=60s
+
+echo "Waiting for workloads to recover from pod faults..."
+for workload in statefulset/postgresql statefulset/kafka deployment/inventory-service deployment/order-service; do
+    kubectl rollout status "$workload" -n "${NAMESPACE:-retailstore}" --timeout=90s
 done
-
-SUCCESS_RATE=$(awk "BEGIN {print ($SUCCESSFUL_REQUESTS / $TOTAL_REQUESTS) * 100}")
-echo "Chaos test completed: ${SUCCESSFUL_REQUESTS}/${TOTAL_REQUESTS} health requests succeeded (${SUCCESS_RATE}% availability)."
-
-if (( ORDER_TOTAL > 0 )); then
-    ORDER_RATE=$(awk "BEGIN {print ($ORDER_SUCCESS / $ORDER_TOTAL) * 100}")
-    echo "Order smoke check: ${ORDER_SUCCESS}/${ORDER_TOTAL} requests succeeded (${ORDER_RATE}%)."
-    if (( ORDER_SUCCESS * 100 < ORDER_TOTAL * 95 )); then
-        echo "WARNING: Order smoke success rate dropped below 95% threshold during chaos injection."
-        exit 1
-    fi
+if [[ -n "${ORDER_SMOKE_URL:-}" ]]; then
+    wait_for_order recovery
 fi
 
-if (( SUCCESSFUL_REQUESTS * 1000 > TOTAL_REQUESTS * 999 )); then
-    echo "SUCCESS: SLOs maintained during chaos injection."
-    exit 0
-else
-    echo "WARNING: Availability dropped below threshold during chaos injection."
-    exit 1
-fi
+apply_phase network networkchaos
+validate_slos network
+echo "SUCCESS: SLOs maintained during chaos injection."
