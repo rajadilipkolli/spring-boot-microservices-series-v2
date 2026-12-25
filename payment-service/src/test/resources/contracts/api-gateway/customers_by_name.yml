@@ -2,7 +2,7 @@ description: "Should return customer details by name from payment-service"
 name: customers_by_name
 request:
   method: GET
-  url: /api/customers/name/retail
+  url: /payment-service/api/customers/name/retail
   headers:
     Accept: application/json
 response:
