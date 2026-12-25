@@ -307,6 +307,8 @@
                     <runOrder>alphabetical</runOrder>
                     <reportsDirectory>${junit.utReportFolder}</reportsDirectory>
                     <excludes>
+                        <!-- The contract workflow selects this test after installing downstream stubs. -->
+                        <exclude>**/Retail_store_webappTest.java</exclude>
                         <exclude>**/*IT*</exclude>
                         <exclude>**/*IntTest*</exclude>
                         <exclude>**/*IntegrationTest*</exclude>
