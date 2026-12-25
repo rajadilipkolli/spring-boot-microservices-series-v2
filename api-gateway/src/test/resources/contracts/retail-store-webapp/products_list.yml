@@ -2,7 +2,9 @@ description: "Should return a paginated list of products via api-gateway"
 name: products_list
 request:
   method: GET
-  url: /catalog-service/api/products
+  urlPath: /catalog-service/api/catalog
+  queryParameters:
+    pageNo: "0"
   headers:
     Accept: application/json
 response:
@@ -11,9 +13,9 @@ response:
     Content-Type: application/json
   body:
     data:
-      - id: 1
-        code: "P001"
-        name: "Sample Product"
+      - id: "1"
+        productCode: "P001"
+        productName: "Sample Product"
         price: 49.99
     totalElements: 1
     pageNumber: 1
@@ -25,9 +27,9 @@ response:
       - path: $.data[0].id
         type: by_regex
         value: "[0-9]+"
-      - path: $.data[0].code
+      - path: $.data[0].productCode
         type: by_type
-      - path: $.data[0].name
+      - path: $.data[0].productName
         type: by_type
       - path: $.totalElements
         type: by_regex

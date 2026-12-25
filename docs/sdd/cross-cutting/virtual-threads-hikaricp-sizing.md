@@ -36,11 +36,19 @@ spring:
       keepalive-time: 300000
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fc0a6cecdf62fd5a15772bd3d812aa01b1f4f03f6ac6a3e9b8f847b31d6fea2e -->
+
 ## 5. Observability & Tuning Signals
-Monitor these Micrometer/Grafana metrics (`http://grafana:3000/d/hikaricp-metrics`):
+With the default Compose stack, open [Grafana Explore](http://localhost:3000/explore) and query the metrics below. The tools stack (`deployment/docker-compose-tools.yml`) provisions the [Spring Boot 4.1 Statistics dashboard](http://localhost:3000/d/spring_boot_34/spring-boot-4-1-statistics) with a **HikariCP Statistics** section.
+
+Monitor these Micrometer metrics:
 - `hikaricp_connections_active` — sustained near `maximumPoolSize` indicates DB bottleneck or long transactions.
 - `hikaricp_connections_pending` — growing pending count means virtual threads are waiting for connections; shorten transactions before increasing pool size.
 - `hikaricp_connections_acquire_seconds` — p99 spike signals contention.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 6. Anti-Patterns to Avoid
 - **Do not** set `maximumPoolSize` to match HTTP concurrency or virtual thread count (e.g. 200+).

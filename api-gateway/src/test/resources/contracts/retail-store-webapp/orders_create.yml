@@ -1,4 +1,4 @@
-description: "Should create an order via api-gateway with an Idempotency-Key header"
+description: "Should create an order via api-gateway without an Idempotency-Key header"
 name: orders_create
 request:
   method: POST
@@ -6,24 +6,26 @@ request:
   headers:
     Content-Type: application/json
     Accept: application/json
-    Idempotency-Key: "contract-test-key-001"
   body:
     customerId: 1
     items:
       - productCode: "P001"
         quantity: 1
         productPrice: 49.99
-  matchers:
-    headers:
-      - key: Idempotency-Key
-        regex: ".+"
+    deliveryAddress:
+      addressLine1: "123 Main St"
+      addressLine2: "Apt 1"
+      city: "Springfield"
+      state: "IL"
+      zipCode: "62701"
+      country: "US"
 response:
   status: 201
   headers:
     Content-Type: application/json
   body:
-    orderId: 1001
-    customerId: 1
+    orderId: "1001"
+    customerId: "1"
     status: "NEW"
   matchers:
     body:
