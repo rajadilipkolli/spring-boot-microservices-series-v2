@@ -312,6 +312,7 @@ jobs:
       - checkout
       - install-jdk-25
       - maven/with_cache:
+          verify_dependencies: false
           steps:
             - run:
                 name: Verify downstream service contracts and install stubs
