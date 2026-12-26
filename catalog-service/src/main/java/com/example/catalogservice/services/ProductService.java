@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2021-2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.services;
 
@@ -17,6 +16,8 @@ import com.example.catalogservice.repositories.ProductRepository;
 import com.example.common.dto.PagedResult;
 import com.example.common.logging.Loggable;
 import com.example.common.multitenancy.TenantContext;
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.hypersistence.tsid.TSID;
 import io.micrometer.observation.annotation.Observed;
 import java.math.BigDecimal;
@@ -88,6 +89,13 @@ public class ProductService {
         this.productCacheGenerationRepository = productCacheGenerationRepository;
     }
 
+    private final AsyncCache<String, PagedResult<ProductResponse>> hotPageCache =
+            Caffeine.newBuilder()
+                    .expireAfterWrite(Duration.ofSeconds(20))
+                    .maximumSize(200)
+                    .recordStats()
+                    .buildAsync();
+
     /**
      * Returns a product page with availability, caching the entire result for five minutes. Redis
      * failures are tolerated; database, missing-generation, and unhandled inventory errors are
@@ -103,9 +111,26 @@ public class ProductService {
     @Observed(name = "product.findAll", contextualName = "find-all-products")
     public Mono<PagedResult<ProductResponse>> findAllProducts(
             int pageNo, int pageSize, String sortBy, String sortDir) {
-        return cached(
-                tenant -> productsPageCacheKey(tenant, pageNo, pageSize, sortBy, sortDir),
-                () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir));
+        Supplier<Mono<PagedResult<ProductResponse>>> source =
+                () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir);
+        return Mono.deferContextual(ctx -> {
+            String key =
+                    productsPageCacheKey(resolveTenant(ctx), pageNo, pageSize, sortBy, sortDir);
+            return cacheGeneration()
+                    .flatMap(generation -> {
+                        String cacheKey = key + ":" + generation;
+                        if (pageNo > 1) {
+                            return cachedByKey(cacheKey, source);
+                        }
+                        return Mono.fromFuture(
+                                hotPageCache.get(
+                                        cacheKey,
+                                        (k, executor) ->
+                                                cachedByKey(k, source)
+                                                        .contextWrite(ctx)
+                                                        .toFuture()));
+                    });
+        });
     }
 
     /**
@@ -122,25 +147,20 @@ public class ProductService {
             int pageNo, int pageSize, String sortBy, String sortDir) {
         Pageable pageable = createPageable(pageNo, pageSize, sortBy, sortDir);
 
-        return productRepository
-                .countByDeletedFalse()
-                .flatMap(count -> {
-                    if (count == 0) {
+        return Mono.zip(
+                        productRepository.countByDeletedFalse(),
+                        productRepository.findAllByDeletedFalse(pageable).collectList())
+                .flatMap(tuple -> {
+                    long count = tuple.getT1();
+                    List<Product> products = tuple.getT2();
+                    if (count == 0 || products.isEmpty()) {
                         return Mono.just(
                                 new PagedResult<>(
-                                        new PageImpl<>(Collections.emptyList(), pageable, 0)));
+                                        new PageImpl<>(Collections.emptyList(), pageable, count)));
                     }
-
-                    return productRepository
-                            .findAllByDeletedFalse(pageable)
-                            .collectList()
-                            .flatMap(products -> {
-                                Flux<ProductResponse> productResponseFlux =
-                                        Flux.fromIterable(products)
-                                                .map(productMapper::toProductResponse);
-
-                                return enrichWithAvailability(productResponseFlux, pageable, count);
-                            });
+                    Flux<ProductResponse> productResponseFlux =
+                            Flux.fromIterable(products).map(productMapper::toProductResponse);
+                    return enrichWithAvailability(productResponseFlux, pageable, count);
                 });
     }
 
@@ -524,11 +544,11 @@ public class ProductService {
                 productResponseFlux, pageable, totalCount);
     }
 
-    private static String resolveTenant(ContextView contextView) {
+    private String resolveTenant(ContextView contextView) {
         return TenantContext.getFromReactorContext(contextView).orElse("default");
     }
 
-    private static String productsPageCacheKey(
+    private String productsPageCacheKey(
             String tenant, int pageNo, int pageSize, String sortBy, String sortDir) {
         return CACHE_KEY_VERSION
                 + ":"
@@ -543,7 +563,7 @@ public class ProductService {
                 + sortDir.toLowerCase(Locale.ROOT);
     }
 
-    private static String productIdCacheKey(String tenant, Long id) {
+    private String productIdCacheKey(String tenant, Long id) {
         return CACHE_KEY_VERSION + ":" + tenant + ":product:" + id;
     }
 
@@ -551,7 +571,7 @@ public class ProductService {
      * Builds a generation-free, tenant-scoped cache key using locale-independent lowercase product
      * codes.
      */
-    private static String productCodeCacheKey(String tenant, String productCode) {
+    private String productCodeCacheKey(String tenant, String productCode) {
         return CACHE_KEY_VERSION
                 + ":"
                 + tenant
@@ -587,16 +607,16 @@ public class ProductService {
             String tenant = resolveTenant(ctx);
             String key = keyBuilder.apply(tenant);
             return cacheGeneration()
-                    .flatMap(generation -> {
-                        String cacheKey = key + ":" + generation;
-                        return this.<T>readCache(cacheKey)
-                                .switchIfEmpty(
-                                        Mono.defer(source)
-                                                .flatMap(result ->
-                                                        writeCache(cacheKey, result)
-                                                                .thenReturn(result)));
-                    });
+                    .flatMap(generation -> cachedByKey(key + ":" + generation, source));
         });
+    }
+
+    private <T> Mono<T> cachedByKey(String cacheKey, Supplier<Mono<T>> source) {
+        return this.<T>readCache(cacheKey)
+                .switchIfEmpty(
+                        Mono.defer(source)
+                                .flatMap(
+                                        result -> writeCache(cacheKey, result).thenReturn(result)));
     }
 
     /**
