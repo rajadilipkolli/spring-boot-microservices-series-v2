@@ -68,7 +68,7 @@ collect_diagnostics() {
   if [[ -n "$pg_pod" ]]; then
     MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$pg_pod" -- psql -U postgres -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
   else
-    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/postgresql -- psql -U postgres -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
+    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/postgresql -- psql -U appuser -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
   fi
 }
 trap collect_diagnostics EXIT
