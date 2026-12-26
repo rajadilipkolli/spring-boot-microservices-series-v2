@@ -48,11 +48,18 @@ spec:
         - name: SPRING_DATASOURCE_URL
           value: jdbc:postgresql://postgresql:5432/appdb
         - name: SPRING_DATASOURCE_USERNAME
+          value: app_runtime
+        - name: SPRING_DATASOURCE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: APP_RUNTIME_PASSWORD
+              name: app-runtime-credentials
+        - name: SPRING_LIQUIBASE_USER
           valueFrom:
             secretKeyRef:
               key: POSTGRES_USER
               name: postgres-credentials
-        - name: SPRING_DATASOURCE_PASSWORD
+        - name: SPRING_LIQUIBASE_PASSWORD
           valueFrom:
             secretKeyRef:
               key: POSTGRES_PASSWORD
