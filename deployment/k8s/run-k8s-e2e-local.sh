@@ -130,12 +130,6 @@ fi
 echo "=> Step 3: Building Terraform Runner & Loading Images into Kind..."
 docker build -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT -f "$PROJECT_ROOT/deployment/terraform/Dockerfile" "$PROJECT_ROOT/deployment/terraform/"
 
-# The CI overlay must exercise the inventory and order code from this checkout.
-if [[ "$OVERLAY" == "ci" ]]; then
-  "$PROJECT_ROOT/mvnw" -B -f "$PROJECT_ROOT/pom.xml" -pl inventory-service,order-service \
-    -DskipTests spring-boot:build-image
-fi
-
 images=(
   dockertmt/mmv2-config-server:0.0.1-SNAPSHOT
   dockertmt/mmv2-service-registry-25:0.0.1-SNAPSHOT
@@ -149,9 +143,7 @@ images=(
 )
 
 for image in "${images[@]}"; do
-  if [[ "$image" != "dockertmt/mmv2-keycloak-terraform-runner:"* ]] &&
-    ! [[ "$OVERLAY" == "ci" && ( "$image" == "dockertmt/mmv2-inventory-service:"* ||
-                               "$image" == "dockertmt/mmv2-order-service:"* ) ]]; then
+  if [[ "$image" != "dockertmt/mmv2-keycloak-terraform-runner"* ]]; then
     docker pull "$image" || echo "Using local image for $image"
   fi
   if ! kind load docker-image "$image" --name "$CLUSTER_NAME"; then
