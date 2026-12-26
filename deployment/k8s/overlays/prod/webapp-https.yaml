@@ -6,7 +6,54 @@ metadata:
 spec:
   template:
     spec:
-      hostAliases: []
+      initContainers:
+        - name: wait-for-keycloak
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until wget -q -O /dev/null http://keycloak:8080/realms/retailstore/.well-known/openid-configuration 2>/dev/null; do
+                echo "waiting for keycloak retailstore realm"
+                sleep 5
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+        - name: import-keycloak-ca
+          image: quay.io/keycloak/keycloak:26.8.4
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              for f in /etc/pki/ca-trust/extracted/java/cacerts "${JAVA_HOME:-}/lib/security/cacerts" /usr/lib/jvm/*/lib/security/cacerts; do
+                if [ -f "$f" ]; then
+                  cp "$f" /truststore/cacerts
+                  chmod u+w /truststore/cacerts
+                  break
+                fi
+              done
+              keytool -importcert -noprompt -trustcacerts \
+                -alias keycloak-internal-ca \
+                -file /etc/keycloak-ca/ca.crt \
+                -keystore /truststore/cacerts \
+                -storepass changeit
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: keycloak-ca
+              mountPath: /etc/keycloak-ca
+              readOnly: true
+            - name: truststore
+              mountPath: /truststore
       containers:
         - name: retail-store-webapp
           env:
@@ -14,3 +61,18 @@ spec:
               value: https://keycloak.local
             - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_RETAILSTORE_WEBAPP_ISSUER_URI
               value: https://keycloak.local/realms/retailstore
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxDirectMemorySize=64m -Xmx400m -Djavax.net.ssl.trustStore=/etc/ssl/certs/java-truststore/cacerts -Djavax.net.ssl.trustStorePassword=changeit
+          volumeMounts:
+            - name: truststore
+              mountPath: /etc/ssl/certs/java-truststore
+              readOnly: true
+      volumes:
+        - name: keycloak-ca
+          secret:
+            secretName: keycloak-internal-ca
+            items:
+              - key: tls.crt
+                path: ca.crt
+        - name: truststore
+          emptyDir: {}

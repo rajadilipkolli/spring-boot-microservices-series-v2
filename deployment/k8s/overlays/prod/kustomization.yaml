@@ -14,6 +14,17 @@ resources:
 - secrets/external-secrets.yaml
 # Terraform runner Job, RBAC, and ServiceAccount for declarative realm management.
 patches:
+# Terraform discovers state with a label selector, which RBAC cannot restrict by Secret name.
+- target:
+    kind: Role
+    name: keycloak-terraform-runner-role
+  patch: |-
+    - op: add
+      path: /rules/-
+      value:
+        apiGroups: [""]
+        resources: ["secrets"]
+        verbs: ["list"]
 - path: backend-traffic-policy.yaml
 - path: gateway-tls.yaml
 - target:
@@ -36,27 +47,15 @@ patches:
       - name: retailstore-private-gateway
         sectionName: https-private
 - path: webapp-https.yaml
-- patch: |-
-    apiVersion: apps/v1
+- target:
     kind: Deployment
-    metadata:
-      name: api-gateway
-      namespace: retailstore
-    spec:
-      template:
-        spec:
-          containers:
-          - name: api-gateway
-            env:
-            - name: KEYCLOAK_ISSUER_URI
-              value: https://keycloak.local/realms/retailstore
-- patch: |-
-    $patch: delete
-    apiVersion: batch/v1
-    kind: Job
-    metadata:
-      name: patch-webapp-hostaliases
-      namespace: retailstore
+    name: "^(api-gateway|payment-service)$"
+  patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: KEYCLOAK_ISSUER_URI
+        value: https://keycloak.local/realms/retailstore
 # Remove static Secret ownership inherited from ../../base so ESO (Vault)
 # is the sole owner of Secrets in prod without pulling in hardening-base.
 - patch: |-
@@ -110,6 +109,12 @@ patches:
       value:
         name: https
         port: 8443
+        targetPort: 8443
+    - op: add
+      path: /spec/ports/-
+      value:
+        name: https-443
+        port: 443
         targetPort: 8443
 # Keep CPU requests lean so all services + operators schedule cleanly on a 4 vCPU Kind node.
 - target:

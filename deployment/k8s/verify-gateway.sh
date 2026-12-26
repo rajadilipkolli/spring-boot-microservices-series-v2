@@ -15,7 +15,7 @@ if [[ -n "${KUBE_CONTEXT:-}" ]]; then
 fi
 
 wait_for_resource() {
-  local resource="$1" required="$2" scope="$3" section="${4:-}"
+  local resource="$1" required="$2" scope="$3" section="${4:-}" gateway_name="${5:-retailstore-gateway}"
   local -a ns=()
   if [[ "$resource" != gatewayclass/* ]]; then
     ns=(--namespace retailstore)
@@ -28,7 +28,7 @@ wait_for_resource() {
     if snapshot=$(kubectl "${context[@]}" get "$resource" "${ns[@]}" \
       --request-timeout="${remaining}s" -o json); then
       last_result="$snapshot"
-      if jq -e --arg required "$required" --arg scope "$scope" --arg section "$section" '
+      if jq -e --arg required "$required" --arg scope "$scope" --arg section "$section" --arg gateway_name "$gateway_name" '
         .metadata.generation as $generation |
         def ready($types):
           . as $conditions |
@@ -36,7 +36,8 @@ wait_for_resource() {
             any($conditions[]?; .type == $type and .status == "True"
               and .observedGeneration == $generation));
         def intended_gateway:
-          .name == "retailstore-gateway" and (.namespace // "retailstore") == "retailstore"
+          (.name == $gateway_name or ($gateway_name == "any" and (.name == "retailstore-gateway" or .name == "retailstore-private-gateway")))
+          and (.namespace // "retailstore") == "retailstore"
           and (.group // "gateway.networking.k8s.io") == "gateway.networking.k8s.io"
           and (.kind // "Gateway") == "Gateway";
         def envoy: .controllerName == "gateway.envoyproxy.io/gatewayclass-controller";
@@ -80,13 +81,21 @@ if [[ "$overlay" == prod ]]; then
 fi
 wait_for_resource gateway/retailstore-gateway 'Accepted Programmed' gateway "$section"
 if [[ "$overlay" == prod ]]; then
+  wait_for_resource gateway/retailstore-private-gateway 'Accepted Programmed' gateway https-private retailstore-private-gateway
   wait_for_resource httproute/retailstore-https-redirect 'Accepted ResolvedRefs' route http
 fi
 
 # These named resources are present in every full application overlay. Read
 # each directly so a failed list, or an empty list, cannot skip a required check.
-for route in retailstore-webapp-route api-gateway-route keycloak-route internal-jobrunr-route; do
+for route in retailstore-webapp-route api-gateway-route keycloak-route; do
   wait_for_resource "httproute/$route" 'Accepted ResolvedRefs' route "$section"
 done
-wait_for_resource backendtrafficpolicy/base-traffic-policy Accepted policy
-wait_for_resource securitypolicy/jobrunr-security-policy Accepted policy
+if [[ "$overlay" == prod ]]; then
+  wait_for_resource httproute/internal-jobrunr-route 'Accepted ResolvedRefs' route https-private retailstore-private-gateway
+  wait_for_resource backendtrafficpolicy/base-traffic-policy Accepted policy
+  wait_for_resource securitypolicy/jobrunr-security-policy Accepted policy "" retailstore-private-gateway
+else
+  wait_for_resource httproute/internal-jobrunr-route 'Accepted ResolvedRefs' route "$section"
+  wait_for_resource backendtrafficpolicy/base-traffic-policy Accepted policy
+  wait_for_resource securitypolicy/jobrunr-security-policy Accepted policy
+fi

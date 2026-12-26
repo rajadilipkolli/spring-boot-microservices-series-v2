@@ -24,6 +24,19 @@ echo "=> Bootstrapping test Vault for overlay '${ENV_NAME}'..."
 kubectl create namespace "$VAULT_NS" --dry-run=client -o yaml | kubectl apply -f -
 
 cat <<EOF | kubectl apply -f -
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vault-auth-delegator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: default
+    namespace: ${VAULT_NS}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
