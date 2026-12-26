@@ -120,14 +120,14 @@ public class ProductService {
                                 key,
                                 (k, executor) ->
                                         cached(
-                                                t ->
-                                                        productsPageCacheKey(
-                                                                t, pageNo, pageSize, sortBy,
-                                                                sortDir),
-                                                () ->
-                                                        fetchAllProductsFromDb(
-                                                                pageNo, pageSize, sortBy,
-                                                                sortDir))
+                                                        t ->
+                                                                productsPageCacheKey(
+                                                                        t, pageNo, pageSize, sortBy,
+                                                                        sortDir),
+                                                        () ->
+                                                                fetchAllProductsFromDb(
+                                                                        pageNo, pageSize, sortBy,
+                                                                        sortDir))
                                                 .contextWrite(ctx)
                                                 .toFuture()));
             });
