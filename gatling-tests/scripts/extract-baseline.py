@@ -2,12 +2,13 @@
 """Extract global and per-operation metrics from a Gatling report directory.
 
 Reads js/stats.json (Gatling 3.10+) for both global and per-operation metrics.
-Falls back to parsing index.html for global metrics if js/stats.json is absent.
+Falls back to parsing index.html if js/stats.json is absent.
 
 Usage:
   extract-baseline.py <path-to-report-dir-or-index.html>
 """
 
+from html import unescape
 import json
 import os
 import re
@@ -115,13 +116,22 @@ def extract_from_index_html(html_path):
 
     # Extract per-operation rows rendered by Gatling 3.13+ directly in index.html
     operations = {}
-    for row_match in re.finditer(r'<tr[^>]*data-parent="[^"]*"[^>]*>(.*?)</tr>', html, re.S):
-        row_html = row_match.group(1)
+    group_names = {}
+    # Gatling renders each group before its children, whose data-parent points to its row ID.
+    for row_match in re.finditer(r'<tr\b([^>]*\sdata-parent="([^"]*)"[^>]*)>(.*?)</tr>', html, re.S):
+        attrs, parent_id, row_html = row_match.groups()
         name_match = re.search(r'class="ellipsed-name">([^<]+)</span>', row_html)
         if not name_match:
             continue
-        op_name = name_match.group(1).strip()
-        if not op_name or op_name == "All Requests":
+        name = unescape(name_match.group(1)).strip()
+        if not name:
+            continue
+        prefix = group_names.get(parent_id)
+        op_name = f"{prefix} / {name}" if prefix else name
+        if re.search(r'class="expand-button\s*"', row_html):
+            row_id = re.search(r'\sid="([^"]+)"', attrs)
+            if row_id:
+                group_names[row_id.group(1)] = op_name
             continue
         op_cols = parse_cols(row_html)
         if op_cols:
