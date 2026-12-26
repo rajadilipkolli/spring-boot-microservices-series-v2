@@ -41,7 +41,7 @@ This document specifies the domain invariants, state transition constraints, ten
 - **Enforcement**: `OrderManageService#confirm` updates only orders still in `NEW` status. If `rows == 0` and the persisted order is terminal, returns `null` (no duplicate publication).
 
 ### ORD-BR-004: Attempt-Scoped & Tenant-Matched Join
-- **Statement**: Incoming records on `payment-orders` and `stock-orders` must have non-null `orderId`, non-null/non-blank `attemptId`, and a valid tenant header. Records are repartitioned by `tenantId:orderId:attemptId` and joined within a 30-second window plus 30-second grace period. Mismatched tenants are dropped with a warning.
+- **Statement**: Incoming records on `payment-orders` and `stock-orders` must have non-null `orderId` and non-null/non-blank `attemptId`. A present tenant header must pass `TenantValidator`. In strict mode, a missing or blank tenant header is rejected. In non-strict mode, a missing or blank header resolves to `app.multitenancy.default-tenant`, or to no tenant when that property is unset. Records are repartitioned by `tenantId:orderId:attemptId` and joined within a 30-second window plus 30-second grace period. Mismatched tenants are dropped with a warning.
 - **Enforcement**: `KafkaStreamsConfig#correlateByAttempt`, `TenantExtractingProcessor`, `confirmForMatchingTenant`.
 
 ### ORD-BR-005: Transactional Idempotency Key Replay

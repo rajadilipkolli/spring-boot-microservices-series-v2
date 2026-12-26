@@ -11,16 +11,27 @@ sequenceDiagram
     participant Browser
     participant Web as retail-store-webapp
     participant GW as api-gateway
+    participant Pay as payment-service
     participant Ord as order-service
 
     Browser->>Web: POST /api/orders (checkout JSON)
-    Web->>GW: POST /order-service/api/orders (Bearer + X-Tenant-Id)
-    GW->>Ord: Forward order creation
-    Ord-->>GW: Order response
-    GW-->>Web: Order response
-    Web-->>Browser: OrderConfirmationDTO (JSON)
-    Browser->>Web: GET /orders/{orderId} (navigate using JSON orderId)
-    Web-->>Browser: Render order_details (HTML)
+    Web->>GW: Lookup customer by email (Bearer + X-Tenant-Id)
+    GW->>Pay: Forward customer lookup
+    alt Customer lookup fails
+        Pay-->>GW: Error / 404
+        GW-->>Web: Error response
+        Web-->>Browser: InvalidRequestException (error JSON)
+    else Customer found
+        Pay-->>GW: CustomerResponse (customerId)
+        GW-->>Web: CustomerResponse (customerId)
+        Web->>GW: POST /order-service/api/orders (Bearer + X-Tenant-Id)
+        GW->>Ord: Forward order creation
+        Ord-->>GW: Order response
+        GW-->>Web: Order response
+        Web-->>Browser: OrderConfirmationDTO (JSON)
+        Browser->>Web: GET /orders/{orderId} (navigate using JSON orderId)
+        Web-->>Browser: Render order_details (HTML)
+    end
 ```
 
 <!-- /coderabbit-ai-generated:v1 -->

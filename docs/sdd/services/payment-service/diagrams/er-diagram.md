@@ -17,7 +17,7 @@ erDiagram
     }
     LEDGER_ENTRIES {
         bigint id PK
-        bigint payment_operation_id FK
+        bigint operation_id FK
         string tenant_id
     }
     OUTBOX_EVENTS {
@@ -26,8 +26,11 @@ erDiagram
         string status
     }
     PROCESSED_MESSAGES {
-        string message_id PK
-        string tenant_id
+        string message_key PK
+        string status
+        string result
+        timestamptz created_at
+        timestamptz expires_at
     }
     DLT_RECORDS {
         bigint id PK

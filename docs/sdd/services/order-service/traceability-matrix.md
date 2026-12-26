@@ -19,7 +19,7 @@
 | `ORD-FR-008` | `OrderController#createMockOrders`, `OrderGeneratorService` | `OrderGeneratorServiceTest`, `orders_generate_missing_idempotency_key.yml` |
 | `ORD-FR-009` | `CatalogService`, `CatalogServiceProxy` | `CatalogServiceTest` |
 | `ORD-FR-010`, `ORD-BR-003`, `ORD-BR-004` | `KafkaStreamsConfig`, `OrderManageService` | `KafkaStreamsConfigTest`, `OrderManageServiceTest`, `OrderManageServiceIT` |
-| `ORD-FR-011` | `OrderRetryScheduler`, `OrderRetryService` | `OrderExternalizationIT` |
+| `ORD-FR-011` | `OrderRetryScheduler`, `OrderRetryService` | Unverified (no behavioral test; AOT hints only in `OrderServiceRuntimeHintsTest`) |
 | `ORD-BR-001` | `Order.java` | `OrderTest` |
 | `ORD-BR-002` | `01-create_orders_table.xml` | `OrderRepositoryTest` |
 | `ORD-BR-006`, `ORD-NFR-005` | `06-add-order-tenant-id-and-rls.sql`, `07-harden-order-rls-and-runtime-role.sql`, `09-order-creation-keys.sql`, `TenantDataAutoConfiguration`, `TenantSqlSessionHelper` | `OrderRepositoryTest#similaritySearchAndRlsIsolateTenantsUnderAppRuntime` |

@@ -42,9 +42,10 @@ flowchart TB
     OrdSvc --> Idemp
     OrdSvc --> CatPort
     CatPort --> CatProxy
-    OrdSvc --> SearchRepo
-    SearchRepo --> KwStrat
-    SearchRepo --> SimStrat
+    OrdSvc --> KwStrat
+    OrdSvc --> SimStrat
+    KwStrat --> SearchRepo
+    SimStrat --> SearchRepo
     OrdSvc --> OrdRepo
     OrdSvc --> Outbox
     RetrySched --> RetrySvc

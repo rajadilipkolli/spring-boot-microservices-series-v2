@@ -4,12 +4,13 @@
 flowchart LR
     GW["api-gateway"] --> PC["ProductController"]
     GW --> GenC["ProductMockGeneratorController"]
-    PC --> Enrich["ProductAvailabilityEnricher"]
+    PC --> PS["ProductService"]
+    PS --> Enrich["ProductAvailabilityEnricher"]
     Enrich --> InvProxy["InventoryServiceProxy (CircuitBreaker)"]
     InvProxy --> Inv["inventory-service"]
-    PC --> Repo["ProductRepository (R2DBC)"]
-    PC --> Redis["ReactiveRedisConfig / ProductCacheGenerationRepository"]
-    PC --> Outbox["OutboxService / OutboxEventRepositoryImpl"]
+    PS --> Repo["ProductRepository (R2DBC)"]
+    PS --> Redis["ReactiveRedisConfig / ProductCacheGenerationRepository"]
+    PS --> Outbox["OutboxService / OutboxEventRepositoryImpl"]
     Repo --> Tenant["TenantConnectionFactory (PostgreSQL RLS)"]
     Outbox --> Tenant
     Pub["OutboxPublisherService (ShedLock)"] --> Outbox

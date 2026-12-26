@@ -17,11 +17,19 @@ sequenceDiagram
     Caller->>GW: POST /api/v1/generate?batchSize=N (Idempotency-Key: caller-key)
     GW->>GW: Generate a separate workflow UUID for downstream Idempotency-Key
     GW->>Cat: POST /catalog-service/api/catalog/generate
-    Cat-->>GW: ServiceResult
-    GW->>Inv: POST /inventory-service/api/inventory/generate
-    Inv-->>GW: ServiceResult
-    GW->>Ord: POST /order-service/api/orders/generate
-    Ord-->>GW: ServiceResult
+    alt Catalog succeeds (within overall deadline)
+        Cat-->>GW: ServiceResult
+        GW->>Inv: POST /inventory-service/api/inventory/generate
+        alt Inventory succeeds (within overall deadline)
+            Inv-->>GW: ServiceResult
+            GW->>Ord: POST /order-service/api/orders/generate
+            Ord-->>GW: ServiceResult
+        else Inventory fails or overall deadline expires
+            Inv-->>GW: Error / Timeout (order call skipped)
+        end
+    else Catalog fails or overall deadline expires
+        Cat-->>GW: Error / Timeout (inventory & order calls skipped)
+    end
     GW-->>Caller: GenerationResponse (200 / 400 / 502 / 503 / 504 / 500)
 ```
 

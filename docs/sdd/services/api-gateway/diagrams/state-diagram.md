@@ -1,6 +1,6 @@
 # State Diagram: API Gateway
 
-Inventory circuit breaker and generation workflow lifecycle:
+Inventory circuit breaker lifecycle:
 
 ```mermaid
 stateDiagram-v2

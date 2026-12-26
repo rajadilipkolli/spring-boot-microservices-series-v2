@@ -5,7 +5,7 @@ flowchart LR
     GW["api-gateway"] --> CustC["CustomerController"]
     GW --> DltC["DltAdminController"]
     CustC --> CustS["CustomerService"]
-    CustS --> OrderP["OrderProxyService / OrderServiceProxy"]
+    CustC --> OrderP["OrderProxyService / OrderServiceProxy"]
     OrderP --> Ord["order-service"]
     CustS --> CustRepo["CustomerRepositoryImpl (jOOQ)"]
     Kafka["Kafka"] --> Listener["KafkaListenerConfig / PaymentOrderManageService"]

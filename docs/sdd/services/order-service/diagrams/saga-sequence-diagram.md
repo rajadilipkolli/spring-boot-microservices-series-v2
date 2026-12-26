@@ -11,11 +11,16 @@ sequenceDiagram
     participant Inv as inventory-service
 
     C->>O: POST /order-service/api/orders (optional Idempotency-Key)
-    O->>DB: Claim key in order_creation_keys (if provided)
-    O->>Cat: Verify product codes (Resilience4j CB)
-    Cat-->>O: ProductVerificationResult
-    O->>DB: Insert orders (NEW) + event_publication (OrderOutboxEvent)
-    O-->>C: 201 Created (OrderResponse)
+    O->>DB: Claim key in order_creation_keys (if nonblank)
+    alt Idempotency-Key already exists
+        DB-->>O: Stored OrderResponse
+        O-->>C: Return stored OrderResponse (no catalog call or insert)
+    else New key or no key
+        O->>Cat: Verify product codes (Resilience4j CB)
+        Cat-->>O: ProductVerificationResult
+        O->>DB: Insert orders (NEW) + event_publication (OrderOutboxEvent)
+        O-->>C: 201 Created (OrderResponse)
+    end
 
     DB-->>K: Modulith outbox publishes to topic "orders" (with tenant header)
     K->>Pay: Consume "orders"

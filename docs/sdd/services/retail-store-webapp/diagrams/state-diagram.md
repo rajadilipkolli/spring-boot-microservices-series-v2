@@ -8,6 +8,7 @@ stateDiagram-v2
     Empty --> Active : add item
     Active --> Active : update quantity / add item
     Active --> Empty : remove last item / clear
-    Active --> CheckedOut : submit order
+    Active --> Active : order submission fails (display error)
+    Active --> CheckedOut : order created successfully
     CheckedOut --> Empty : reset cart
 ```
