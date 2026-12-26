@@ -195,6 +195,12 @@
             <artifactId>stubborn-contract-starter-stub-runner</artifactId>
             <version>${stubborn-contract.version}</version>
             <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.wiremock</groupId>
+                    <artifactId>wiremock-jetty12</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
     </dependencies>
 
