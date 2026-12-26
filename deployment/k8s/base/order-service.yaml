@@ -68,6 +68,8 @@ spec:
             secretKeyRef:
               key: POSTGRES_PASSWORD
               name: postgres-credentials
+        - name: SPRING_APPLICATION_JSON
+          value: '{"logging":{"level":{"com.example.common.multitenancy.data.TenantSqlSessionHelper":"DEBUG"}}}'
         - name: SPRING_KAFKA_BOOTSTRAP_SERVERS
           value: kafka:9092
         - name: EUREKA_CLIENT_SERVICEURL_DEFAULTZONE
