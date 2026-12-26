@@ -15,9 +15,6 @@
 # ---------------------------------------------------------------------------
 set -Eeuo pipefail
 
-# Prevent Git Bash / MSYS2 from rewriting container paths like -w /workspace on Windows.
-export MSYS_NO_PATHCONV=1
-
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 if command -v cygpath >/dev/null 2>&1; then
@@ -70,11 +67,11 @@ if command -v terraform >/dev/null 2>&1; then
     terraform init -backend=false -lockfile=readonly && \
     terraform validate)
 else
-  docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
     hashicorp/terraform:1.17 fmt -check
-  docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
     hashicorp/terraform:1.17 init -backend=false -lockfile=readonly
-  docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$PROJECT_ROOT/deployment/terraform/keycloak:/workspace" -w /workspace \
     hashicorp/terraform:1.17 validate
 fi
 echo "Terraform validation succeeded."
@@ -125,19 +122,29 @@ done
 # jobrunr-auth (.htpasswd) exist before it proceeds with the prod overlay.
 # In CI/kind we create a self-signed cert and a throwaway password.
 # ---------------------------------------------------------------------------
+E2E_TLS_DIR=""
 if [[ "$OVERLAY" == "prod" ]]; then
   echo "=> Step 3b: Bootstrapping test Vault & provisioning required prod secrets..."
   bash "$SCRIPT_DIR/bootstrap-test-vault.sh" prod
   kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 
-  TLS_TMPDIR=$(mktemp -d)
-  openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
-    -keyout "$TLS_TMPDIR/tls.key" -out "$TLS_TMPDIR/tls.crt" \
-    -subj "/CN=retailstore.local"
+  E2E_TLS_DIR=$(mktemp -d)
+  MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
+    -keyout "$E2E_TLS_DIR/tls.key" -out "$E2E_TLS_DIR/tls.crt" \
+    -subj "/CN=retailstore.local" \
+    -addext "subjectAltName=DNS:retailstore.local,DNS:api.retailstore.local,DNS:keycloak.local,DNS:jobrunr.local"
   kubectl create secret tls retailstore-tls -n "$NAMESPACE" \
-    --cert="$TLS_TMPDIR/tls.crt" --key="$TLS_TMPDIR/tls.key" \
+    --cert="$E2E_TLS_DIR/tls.crt" --key="$E2E_TLS_DIR/tls.key" \
     --dry-run=client -o yaml | kubectl apply -f -
-  rm -rf "$TLS_TMPDIR"
+  kubectl create secret tls retailstore-private-tls -n "$NAMESPACE" \
+    --cert="$E2E_TLS_DIR/tls.crt" --key="$E2E_TLS_DIR/tls.key" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  if command -v keytool >/dev/null 2>&1; then
+    keytool -importcert -noprompt -alias retailstore-local \
+      -file "$E2E_TLS_DIR/tls.crt" \
+      -keystore "$E2E_TLS_DIR/truststore.p12" \
+      -storetype PKCS12 -storepass changeit >/dev/null
+  fi
 
   HTPASSWD_ENTRY="admin:$(openssl passwd -apr1 'admin')"
   kubectl create secret generic jobrunr-auth -n "$NAMESPACE" \
@@ -256,16 +263,33 @@ kubectl get networkpolicy -n "$NAMESPACE" explicit-egress-for-apps
 # 7. Validate Kafka Persistence (Mirrors CI: Validate Kafka Persistence)
 # ---------------------------------------------------------------------------
 echo "=> Step 7: Validating Kafka Persistence..."
-kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
+if kubectl get statefulset/kafka -n "$NAMESPACE" >/dev/null 2>&1; then
+  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
 
-echo "Deleting Kafka Pod to test persistence..."
-kubectl delete pod kafka-0 -n "$NAMESPACE"
+  echo "Deleting Kafka Pod to test persistence..."
+  kubectl delete pod kafka-0 -n "$NAMESPACE"
 
-kubectl rollout status statefulset/kafka -n "$NAMESPACE" --timeout=300s
-kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod/kafka-0 --timeout=300s
+  kubectl rollout status statefulset/kafka -n "$NAMESPACE" --timeout=300s
+  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod/kafka-0 --timeout=300s
 
-echo "Verifying Kafka data survived..."
-result=$(kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
+  echo "Verifying Kafka data survived..."
+  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
+else
+  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
+  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
+
+  echo "Deleting Strimzi Kafka Pod ($kafka_pod) to test persistence..."
+  kubectl delete pod "$kafka_pod" -n "$NAMESPACE"
+
+  until kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --no-headers 2>/dev/null | awk 'NF { found=1 } END { exit(found ? 0 : 1) }'; do
+    sleep 2
+  done
+  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --timeout=300s
+  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
+
+  echo "Verifying Kafka data survived..."
+  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
+fi
 if [[ "$result" != *"hello-kafka"* ]]; then
   echo "Kafka persistence test failed. Did not find message." >&2
   exit 1
@@ -299,34 +323,55 @@ TF_VAR_webapp_client_secret="${TF_VAR_webapp_client_secret:-$(kubectl get secret
 KEYCLOAK_RETAIL_PASSWORD="${KEYCLOAK_RETAIL_PASSWORD:-$(kubectl get secret keycloak-user-passwords -n "$NAMESPACE" -o jsonpath='{.data.RETAIL_PASSWORD}' | base64 --decode)}"
 export TF_VAR_webapp_client_secret KEYCLOAK_RETAIL_PASSWORD
 
+E2E_SCHEME="http"
+MVN_TLS_ARGS=()
+CURL_TLS_ARGS=()
+if [[ "$OVERLAY" == "prod" ]]; then
+  E2E_SCHEME="https"
+  if [[ -n "$E2E_TLS_DIR" && -f "$E2E_TLS_DIR/tls.crt" ]]; then
+    CURL_TLS_ARGS=(--cacert "$E2E_TLS_DIR/tls.crt")
+  fi
+  if [[ -n "$E2E_TLS_DIR" && -f "$E2E_TLS_DIR/truststore.p12" ]]; then
+    MVN_TLS_ARGS=(
+      "-De2e.trustStore=${E2E_TLS_DIR}/truststore.p12"
+      "-De2e.trustStoreType=PKCS12"
+      "-De2e.trustStorePassword=changeit"
+      "-DargLine=-Djavax.net.ssl.trustStore=${E2E_TLS_DIR}/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit"
+    )
+  fi
+fi
+
 set +e
 "$PROJECT_ROOT/mvnw" -f "$PROJECT_ROOT/pom.xml" test -pl e2e-tests -DskipE2E=false \
-  -Dbase.url=http://api.retailstore.local \
-  -Dkeycloak.url=http://keycloak.local \
-  -Dwebapp.url=http://retailstore.local \
-  -Djobrunr.url=http://jobrunr.local/dashboard \
+  "-Dbase.url=${E2E_SCHEME}://api.retailstore.local" \
+  "-Dkeycloak.url=${E2E_SCHEME}://keycloak.local" \
+  "-Dwebapp.url=${E2E_SCHEME}://retailstore.local" \
+  "-Djobrunr.url=${E2E_SCHEME}://jobrunr.local/dashboard" \
   "-Dkeycloak.client.secret=${TF_VAR_webapp_client_secret:-}" \
-  "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}"
+  "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}" \
+  ${MVN_TLS_ARGS[@]+"${MVN_TLS_ARGS[@]}"}
 mvn_exit=$?
 set -e
 
 if (( mvn_exit != 0 )); then
   echo "E2E Maven tests encountered failures." >&2
+  if [[ -n "$E2E_TLS_DIR" ]]; then rm -rf "$E2E_TLS_DIR"; fi
   exit "$mvn_exit"
 fi
 
 # Request webapp via Gateway (fatal check: follows redirect, 200 expected)
 echo "Verifying webapp reachable via Gateway..."
-webapp_status=$(curl -s -L -o /dev/null -w "%{http_code}" http://retailstore.local)
+webapp_status=$(curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -L -o /dev/null -w "%{http_code}" "${E2E_SCHEME}://retailstore.local")
 if [[ "$webapp_status" == "200" ]]; then
   echo "Webapp reachable via Gateway (HTTP status: $webapp_status)."
 else
-  echo "Fatal: Webapp smoke check via http://retailstore.local returned unexpected status: $webapp_status" >&2
+  echo "Fatal: Webapp smoke check via ${E2E_SCHEME}://retailstore.local returned unexpected status: $webapp_status" >&2
+  if [[ -n "$E2E_TLS_DIR" ]]; then rm -rf "$E2E_TLS_DIR"; fi
   exit 1
 fi
 
 # OAuth2 Keycloak Test (best-effort smoke check)
-if curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
+if curl ${CURL_TLS_ARGS[@]+"${CURL_TLS_ARGS[@]}"} -s -f -X POST "${E2E_SCHEME}://keycloak.local/realms/retailstore/protocol/openid-connect/token" \
   --data-urlencode "client_id=retailstore-webapp" \
   --data-urlencode "client_secret=${TF_VAR_webapp_client_secret}" \
   --data-urlencode "grant_type=password" \
@@ -337,11 +382,20 @@ else
   echo "Warning: Keycloak smoke check failed to obtain access_token."
 fi
 
+if [[ -n "$E2E_TLS_DIR" ]]; then
+  rm -rf "$E2E_TLS_DIR"
+fi
+
 # ---------------------------------------------------------------------------
 # 8b. Validate Kafka Consumer Groups Protocol
 # ---------------------------------------------------------------------------
 echo "=> Step 8b: Validating Kafka Consumer Groups Protocol..."
-groups_output=$(kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-groups.sh --bootstrap-server localhost:9092 --list")
+if kubectl get statefulset/kafka -n "$NAMESPACE" >/dev/null 2>&1; then
+  groups_output=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-groups.sh --bootstrap-server localhost:9092 --list")
+else
+  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
+  groups_output=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "/opt/kafka/bin/kafka-groups.sh --bootstrap-server localhost:9092 --list")
+fi
 echo "Current Kafka groups:"
 echo "$groups_output"
 
@@ -354,7 +408,7 @@ for group in payment stock product; do
   echo "Group '$group' verified with protocol 'consumer'."
 done
 
-if ! echo "$groups_output" | grep -E "^order-service[[:space:]]+.*[[:space:]]+classic([[:space:]]|$)"; then
+if ! echo "$groups_output" | grep -iE "^order-service[[:space:]]+.*[[:space:]]+classic([[:space:]]|$)"; then
   echo "Error: 'order-service' is not using classic protocol." >&2
   echo "$groups_output" >&2
   exit 1

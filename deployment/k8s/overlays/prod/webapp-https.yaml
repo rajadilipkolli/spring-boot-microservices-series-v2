@@ -6,7 +6,51 @@ metadata:
 spec:
   template:
     spec:
-      hostAliases: []
+      initContainers:
+        - name: wait-for-keycloak
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until wget -q -O /dev/null http://keycloak:8080/realms/retailstore/.well-known/openid-configuration 2>/dev/null; do
+                echo "waiting for keycloak retailstore realm"
+                sleep 5
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+        - name: prepare-ca-binding
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              mkdir -p /bindings/ca-certs
+              printf 'ca-certificates' > /bindings/ca-certs/type
+              cp /etc/keycloak-ca/ca.crt /bindings/ca-certs/keycloak-internal-ca.crt
+              if [ -f /etc/gateway-tls/tls.crt ]; then
+                cp /etc/gateway-tls/tls.crt /bindings/ca-certs/retailstore-gateway-tls.crt
+              fi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: keycloak-ca
+              mountPath: /etc/keycloak-ca
+              readOnly: true
+            - name: gateway-tls
+              mountPath: /etc/gateway-tls
+              readOnly: true
+            - name: ca-binding
+              mountPath: /bindings
       containers:
         - name: retail-store-webapp
           env:
@@ -14,3 +58,27 @@ spec:
               value: https://keycloak.local
             - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_RETAILSTORE_WEBAPP_ISSUER_URI
               value: https://keycloak.local/realms/retailstore
+            - name: SERVICE_BINDING_ROOT
+              value: /bindings
+            - name: JAVA_TOOL_OPTIONS
+              value: -XX:MaxDirectMemorySize=64m -Xmx400m
+          volumeMounts:
+            - name: ca-binding
+              mountPath: /bindings
+              readOnly: true
+      volumes:
+        - name: keycloak-ca
+          secret:
+            secretName: keycloak-internal-ca
+            items:
+              - key: tls.crt
+                path: ca.crt
+        - name: gateway-tls
+          secret:
+            secretName: retailstore-tls
+            optional: true
+            items:
+              - key: tls.crt
+                path: tls.crt
+        - name: ca-binding
+          emptyDir: {}
