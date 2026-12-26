@@ -1,17 +1,35 @@
 #!/usr/bin/env bash
 # ---------------------------------------------------------------------------
-# run-k8s-e2e-local.sh — Local replication of .github/workflows/k8s-e2e.yml
+# run-k8s-e2e-local.sh — Unified local & CI Kubernetes E2E runner
+#   (used by both .github/workflows/k8s-e2e.yml [ci] and CircleCI [prod])
 #
-# Replicates the CI pipeline locally:
-# 1. Validates Terraform module format and configuration
-# 2. Creates the Kind cluster (with port mappings)
-# 3. Builds the local Terraform runner image and loads all images into Kind
-# 4. Executes ./deployment/k8s/deploy.sh ci (installs Envoy Gateway, CRDs, deployment & readiness)
-# 5. Validates NetworkPolicy and PDBs
-# 6. Validates Kafka persistence
-# 7. Runs E2E integration tests against the local Gateway
-# 8. Validates NetworkPolicy isolation and deployment rollouts
-# 9. Automatically collects diagnostics on failure
+# Steps performed:
+# 1. Validates Terraform Keycloak module format, init, and configuration
+#    (scopes MSYS_NO_PATHCONV=1 for Windows Git Bash compatibility)
+# 2. Creates (or reuses with --skip-cluster) the Kind cluster
+# 3. Builds the local Keycloak Terraform runner image and loads all service
+#    images into Kind (with ctr import fallback)
+# 3b. For 'prod' overlay: bootstraps ephemeral test Vault via
+#    bootstrap-test-vault.sh (KV v2 secrets + kubernetes-prod auth) and
+#    provisions SAN-enabled retailstore-tls, retailstore-private-tls, and
+#    jobrunr-auth secrets
+# 4. Executes ./deployment/k8s/deploy.sh <overlay> (Envoy Gateway, CRDs,
+#    Cert-Manager, CNPG, ESO, Strimzi Kafka, Vault sync, and rollouts)
+# 5. Optional (--chaos): installs Chaos Mesh and runs chaos resilience tests
+# 6. Runs E2E integration tests & consumer group checks against the Gateway
+#    (uses HTTPS + truststore/--cacert for prod)
+# 7. Validates NetworkPolicy and PodDisruptionBudget resources
+# 8. Validates Kafka persistence (StatefulSet for ci, Strimzi pod for prod)
+# 9. Validates NetworkPolicy isolation
+# 10. Validates PodDisruptionBudgets
+# 11. Validates Rollout and Deployment strategy
+# 12. For 'prod' overlay: validates Ingress Security (HTTPS redirect & public
+#     JobRunr isolation returning 404 on public Gateway)
+# 13. Optional (RUN_AUTOSCALING_TEST=true): installs KEDA, applies the
+#     autoscaling overlay, and runs a bounded authenticated load test
+# 14. Automatically collects diagnostics (resources, events, SecretStores,
+#     ExternalSecrets, certificates, gateways, routes, and pod logs) into
+#     k8s-diagnostics/ via EXIT trap on any non-zero exit before teardown
 # ---------------------------------------------------------------------------
 set -Eeuo pipefail
 
@@ -268,59 +286,9 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
   echo "Chaos Mesh tests completed."
 fi
 
+# 6. Run E2E Validations (Mirrors CI: Run E2E Validations)
 # ---------------------------------------------------------------------------
-# 6. Validate NetworkPolicy and PDBs (Mirrors CI: Validate NetworkPolicy and PDBs)
-# ---------------------------------------------------------------------------
-echo "=> Step 6: Validating NetworkPolicy and PDBs..."
-kubectl get pdb -n "$NAMESPACE" api-gateway-pdb
-kubectl get pdb -n "$NAMESPACE" retail-store-webapp-pdb
-kubectl get networkpolicy -n "$NAMESPACE" default-deny-all
-kubectl get networkpolicy -n "$NAMESPACE" explicit-egress-for-apps
-
-# ---------------------------------------------------------------------------
-# 7. Validate Kafka Persistence (Mirrors CI: Validate Kafka Persistence)
-# ---------------------------------------------------------------------------
-echo "=> Step 7: Validating Kafka Persistence..."
-if kubectl get statefulset/kafka -n "$NAMESPACE" >/dev/null 2>&1; then
-  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
-
-  echo "Deleting Kafka Pod to test persistence..."
-  kubectl delete pod kafka-0 -n "$NAMESPACE"
-
-  kubectl rollout status statefulset/kafka -n "$NAMESPACE" --timeout=300s
-  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod/kafka-0 --timeout=300s
-
-  echo "Verifying Kafka data survived..."
-  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
-else
-  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
-  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
-
-  echo "Deleting Strimzi Kafka Pod ($kafka_pod) to test persistence..."
-  kubectl delete pod "$kafka_pod" -n "$NAMESPACE"
-
-  until kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --no-headers 2>/dev/null | awk 'NF { found=1 } END { exit(found ? 0 : 1) }'; do
-    sleep 2
-  done
-  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --timeout=300s
-  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
-
-  echo "Verifying Kafka data survived..."
-  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
-fi
-if [[ "$result" != *"hello-kafka"* ]]; then
-  echo "Kafka persistence test failed. Did not find message." >&2
-  exit 1
-fi
-echo "Kafka persistence test passed."
-
-echo "Allowing application consumers to reconnect and rebalance after Kafka restart..."
-sleep 10
-
-# ---------------------------------------------------------------------------
-# 8. Run E2E Validations (Mirrors CI: Run E2E Validations)
-# ---------------------------------------------------------------------------
-echo "=> Step 8: Running E2E Validations..."
+echo "=> Step 6: Running E2E Validations..."
 # Add only missing names and ignore names mentioned in comments.
 for gateway_host in retailstore.local keycloak.local api.retailstore.local jobrunr.local; do
   if awk -v host="$gateway_host" '
@@ -407,7 +375,7 @@ fi
 # ---------------------------------------------------------------------------
 # 8b. Validate Kafka Consumer Groups Protocol
 # ---------------------------------------------------------------------------
-echo "=> Step 8b: Validating Kafka Consumer Groups Protocol..."
+echo "=> Step 6b: Validating Kafka Consumer Groups Protocol..."
 if kubectl get statefulset/kafka -n "$NAMESPACE" >/dev/null 2>&1; then
   groups_output=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-groups.sh --bootstrap-server localhost:9092 --list")
 else
@@ -433,6 +401,56 @@ if ! echo "$groups_output" | grep -iE "^order-service[[:space:]]+.*[[:space:]]+c
 fi
 echo "Group 'order-service' verified with classic Streams protocol."
 
+# ---------------------------------------------------------------------------
+# 7. Validate NetworkPolicy and PDBs (Mirrors CI: Validate NetworkPolicy and PDBs)
+# ---------------------------------------------------------------------------
+echo "=> Step 7: Validating NetworkPolicy and PDBs..."
+kubectl get pdb -n "$NAMESPACE" api-gateway-pdb
+kubectl get pdb -n "$NAMESPACE" retail-store-webapp-pdb
+kubectl get networkpolicy -n "$NAMESPACE" default-deny-all
+kubectl get networkpolicy -n "$NAMESPACE" explicit-egress-for-apps
+
+# ---------------------------------------------------------------------------
+# 8. Validate Kafka Persistence (Mirrors CI: Validate Kafka Persistence)
+# ---------------------------------------------------------------------------
+echo "=> Step 8: Validating Kafka Persistence..."
+if kubectl get statefulset/kafka -n "$NAMESPACE" >/dev/null 2>&1; then
+  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
+
+  echo "Deleting Kafka Pod to test persistence..."
+  kubectl delete pod kafka-0 -n "$NAMESPACE"
+
+  kubectl rollout status statefulset/kafka -n "$NAMESPACE" --timeout=300s
+  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod/kafka-0 --timeout=300s
+
+  echo "Verifying Kafka data survived..."
+  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
+else
+  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
+  MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
+
+  echo "Deleting Strimzi Kafka Pod ($kafka_pod) to test persistence..."
+  kubectl delete pod "$kafka_pod" -n "$NAMESPACE"
+
+  until kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --no-headers 2>/dev/null | awk 'NF { found=1 } END { exit(found ? 0 : 1) }'; do
+    sleep 2
+  done
+  kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --timeout=300s
+  kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
+
+  echo "Verifying Kafka data survived..."
+  result=$(MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
+fi
+if [[ "$result" != *"hello-kafka"* ]]; then
+  echo "Kafka persistence test failed. Did not find message." >&2
+  exit 1
+fi
+echo "Kafka persistence test passed."
+
+echo "Allowing application consumers to reconnect and rebalance after Kafka restart..."
+sleep 10
+
+# ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # 9. Validate Network Policies (Mirrors CI: Validate Network Policies)
 # ---------------------------------------------------------------------------
@@ -532,6 +550,82 @@ fi
 echo "=> Step 11: Validating Rollout Strategy..."
 kubectl rollout restart deployment/catalog-service -n "$NAMESPACE"
 kubectl rollout status deployment/catalog-service -n "$NAMESPACE" --timeout=120s
+
+# ---------------------------------------------------------------------------
+# 12. Validate Ingress Security (prod overlay only)
+# ---------------------------------------------------------------------------
+if [[ "$OVERLAY" == "prod" ]]; then
+  echo "=> Step 12: Validating Ingress Security (HTTPS redirect & public JobRunr isolation)..."
+  redirect_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: retailstore.local" http://localhost || echo "000")
+  if [[ "$redirect_code" != "308" && "$redirect_code" != "301" ]]; then
+    echo "ERROR: Expected 301/308 redirect for http://retailstore.local, got ${redirect_code}" >&2
+    exit 1
+  fi
+  jobrunr_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: jobrunr.local" http://localhost || echo "000")
+  if [[ "$jobrunr_code" != "404" ]]; then
+    echo "ERROR: Expected 404 (not exposed on public Gateway) for http://jobrunr.local, got ${jobrunr_code}" >&2
+    exit 1
+  fi
+  echo "Ingress security validation passed (redirect=${redirect_code}, public jobrunr=${jobrunr_code})."
+fi
+
+# ---------------------------------------------------------------------------
+# 13. Optional: KEDA / HPA Autoscaling Load Test (opt-in via RUN_AUTOSCALING_TEST=true)
+# ---------------------------------------------------------------------------
+if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
+  echo "=> Step 13: Running KEDA/HPA Autoscaling Load Test..."
+  KEDA_VERSION="${KEDA_VERSION:-v2.16.1}"
+  kubectl apply --server-side -f "https://github.com/kedacore/keda/releases/download/${KEDA_VERSION}/keda-${KEDA_VERSION#v}.yaml"
+  kubectl wait --for=condition=ready pod -l app=keda-operator -n keda --timeout=120s
+
+  kubectl apply -k "$PROJECT_ROOT/deployment/k8s/overlays/autoscaling/"
+
+  if [[ "$OVERLAY" == "prod" ]]; then
+    API_BASE="https://api.retailstore.local"
+    TOKEN_URL="https://keycloak.local/realms/retailstore/protocol/openid-connect/token"
+    CURL_TLS_FLAGS=(-k)
+  else
+    API_BASE="http://api.retailstore.local"
+    TOKEN_URL="http://keycloak.local/realms/retailstore/protocol/openid-connect/token"
+    CURL_TLS_FLAGS=()
+  fi
+
+  OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}"
+  E2E_ADMIN_USER="${E2E_ADMIN_USER:-retail}"
+  E2E_ADMIN_PASS="${E2E_ADMIN_PASS:-demo-throwaway-retail-pass}"
+  AUTH_TOKEN=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "$TOKEN_URL" \
+    -d "grant_type=password" \
+    -d "client_id=retailstore-webapp" \
+    -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
+    -d "username=${E2E_ADMIN_USER}" \
+    -d "password=${E2E_ADMIN_PASS}" \
+    -d "scope=openid email" | jq -r '.access_token')
+
+  CUSTOMER_ID=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/payment-service/api/customers" \
+    -H "Authorization: Bearer ${AUTH_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"name":"LoadTest","email":"load@test.com","phone":"123456789","address":"Test Addr","amountAvailable":1000000}' | jq -r '.customerId')
+  echo "Created load-test customer ID: ${CUSTOMER_ID}"
+
+  LOAD_REQUESTS="${LOAD_REQUESTS:-200}"
+  LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-10}"
+  echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
+  seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
+    curl -s -o /dev/null "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/order-service/api/orders" \
+      -H "Authorization: Bearer ${AUTH_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"P0001\",\"quantity\":1,\"productPrice\":0.1}],\"deliveryAddress\":{\"addressLine1\":\"string\",\"addressLine2\":\"string\",\"city\":\"string\",\"state\":\"string\",\"zipCode\":\"string\",\"country\":\"string\"}}" || true
+
+  echo "Waiting for autoscaler to trigger..."
+  sleep 60
+  replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
+  echo "inventory-service replicas: ${replicas}"
+  if (( replicas <= 1 )); then
+    echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
+    exit 1
+  fi
+  echo "Autoscaling triggered successfully!"
+fi
 
 echo "=========================================="
 echo " All Local Kubernetes E2E Tests Succeeded!"

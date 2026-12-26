@@ -47,6 +47,8 @@ jobs:
           fi
 
       - name: Run Kubernetes E2E (ci overlay)
+        env:
+          RUN_AUTOSCALING_TEST: "false"
         run: bash ./deployment/k8s/run-k8s-e2e-local.sh ci
 
       - name: Publish E2E Test Reports

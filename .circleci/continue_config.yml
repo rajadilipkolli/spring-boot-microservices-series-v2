@@ -280,7 +280,7 @@ jobs:
       - run:
           name: Run Kubernetes E2E (prod overlay)
           command: |
-            bash ./deployment/k8s/run-k8s-e2e-local.sh prod
+            RUN_AUTOSCALING_TEST=true bash ./deployment/k8s/run-k8s-e2e-local.sh prod
       - store_test_results:
           path: e2e-tests/target/surefire-reports
       - store_artifacts:
