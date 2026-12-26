@@ -24,6 +24,24 @@ KIND_CONFIG="$PROJECT_ROOT/deployment/k8s/kind-config.yaml"
 
 CLUSTER_NAME="kind"
 NAMESPACE="retailstore"
+DIAG_DIR="${DIAG_DIR:-$PROJECT_ROOT/k8s-diagnostics}"
+
+collect_diagnostics() {
+  local exit_code=$?
+  if (( exit_code == 0 )); then
+    return 0
+  fi
+  echo "=> Collecting Kubernetes diagnostics into ${DIAG_DIR} (exit code ${exit_code})..."
+  mkdir -p "$DIAG_DIR/logs"
+  kubectl get all,events,secretstores,externalsecrets,certificates,gateways,httproutes -n "$NAMESPACE" -o wide > "$DIAG_DIR/resources.txt" 2>&1 || true
+  kubectl describe pods -n "$NAMESPACE" > "$DIAG_DIR/describe-pods.txt" 2>&1 || true
+  kubectl get pods -A -o wide > "$DIAG_DIR/all-pods.txt" 2>&1 || true
+  for pod in $(kubectl get pods -n "$NAMESPACE" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
+    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --tail=200 > "$DIAG_DIR/logs/${pod}.log" 2>&1 || true
+    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --previous --tail=200 > "$DIAG_DIR/logs/${pod}.previous.log" 2>&1 || true
+  done
+}
+trap collect_diagnostics EXIT
 
 SKIP_CLUSTER="${SKIP_CLUSTER:-false}"
 TEARDOWN="${TEARDOWN:-false}"

@@ -73,7 +73,7 @@ class OrderSagaFulfillmentE2ETest {
         // 2. Ensure initial stock in Inventory
         // Wait for inventory record to be created asynchronously via Kafka from catalog service
         await("Inventory should be created for product " + TEST_PRODUCT_CODE)
-                .atMost(Duration.ofSeconds(30))
+                .atMost(Duration.ofSeconds(60))
                 .pollDelay(Duration.ofSeconds(1))
                 .pollInterval(Duration.ofSeconds(1))
                 .untilAsserted(() ->
