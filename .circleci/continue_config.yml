@@ -80,7 +80,7 @@ commands:
               chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
             fi
       - kubernetes/install-kubectl
-      - helm/install-helm-client
+      - helm/install_helm_client
 
 # Define a job to be invoked later in a workflow.
 # See: https://circleci.com/docs/guides/orchestrate/jobs-steps/#jobs-overview & https://circleci.com/docs/reference/configuration-reference/#jobs
