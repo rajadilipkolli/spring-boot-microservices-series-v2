@@ -64,6 +64,12 @@ collect_diagnostics() {
   else
     MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --all-groups --describe > "$DIAG_DIR/kafka-consumer-groups.txt" 2>&1 || true
   fi
+  pg_pod=$(kubectl get pods -n "$NAMESPACE" -l cnpg.io/cluster=postgresql-ha -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  if [[ -n "$pg_pod" ]]; then
+    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$pg_pod" -- psql -U postgres -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
+  else
+    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/postgresql -- psql -U appuser -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
+  fi
 }
 trap collect_diagnostics EXIT
 
@@ -610,8 +616,8 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     --data-urlencode "password=${E2E_ADMIN_PASS}" \
     --data-urlencode "scope=openid email" | jq -er '.access_token | select(length > 0)')
 
-  LOAD_REQUESTS="${LOAD_REQUESTS:-200}"
-  LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-10}"
+  LOAD_REQUESTS="${LOAD_REQUESTS:-400}"
+  LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-25}"
   LOAD_RUN_ID="$(date +%s)-$$"
   PRODUCT_CODE="LOAD-${LOAD_RUN_ID}"
   load_curl=(curl -fsS --max-time 30 "${CURL_TLS_FLAGS[@]}" -H "Authorization: Bearer ${AUTH_TOKEN}" -H "Content-Type: application/json")
@@ -658,8 +664,15 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
 
   echo "Waiting for autoscaler to trigger..."
-  sleep 60
-  replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
+  for ((attempt=0; attempt<=12; attempt++)); do
+    if (( attempt > 0 )); then
+      sleep 5
+    fi
+    replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
+    if (( replicas > 1 )); then
+      break
+    fi
+  done
   echo "inventory-service replicas: ${replicas}"
   if (( replicas <= 1 )); then
     echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
