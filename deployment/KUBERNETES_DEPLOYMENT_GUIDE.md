@@ -302,13 +302,7 @@ GET probes require no credentials, even if decoder configuration is missing.
 Reproduce the workflow locally as follows:
 
 1. Create Kind with `deployment/k8s/kind-config.yaml`, including port mappings for 80 and 443.
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:eeb781a12078197a85e7a59202db3026ef6dfaa90bd7e89c73ee02b72f22b14d -->
-
-2. Build the inventory and order service images from the checkout with `./mvnw -B -pl inventory-service,order-service -DskipTests spring-boot:build-image`. Pull the remaining published application images and use `kind load docker-image` to load the stack. The CI overlay runner handles these steps automatically.
-
-<!-- /coderabbit-ai-generated:v1 -->
+2. Pull and load every published `dockertmt/mmv2-<service>:0.0.1-SNAPSHOT` image with `kind load docker-image`.
 3. Install Envoy Gateway and Gateway API CRDs, then wait for its controller deployment to become available.
 4. Apply `kubectl apply -k deployment/k8s/overlays/ci/`.
 5. Wait for PostgreSQL, Redis, Kafka, and Keycloak; then wait for config-server and service-registry; then wait for all application deployments. Use `kubectl rollout status` and `kubectl wait --for=condition=ready pod` with explicit timeouts such as `300s`.
