@@ -661,20 +661,36 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
     "${load_curl[@]}" --retry 5 --retry-delay 1 -H "Idempotency-Key: load-${LOAD_RUN_ID}-{}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
-    -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
+    -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}" &
+  LOAD_PID=$!
 
   echo "Waiting for autoscaler to trigger..."
+  max_replicas=1
+  while kill -0 "$LOAD_PID" 2>/dev/null; do
+    replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}" 2>/dev/null || echo "1")
+    if (( replicas > max_replicas )); then
+      max_replicas=$replicas
+      echo "inventory-service scaled to ${max_replicas} replicas during load!"
+    fi
+    sleep 3
+  done
+  wait "$LOAD_PID"
+
   for ((attempt=0; attempt<=12; attempt++)); do
+    if (( max_replicas > 1 )); then
+      break
+    fi
     if (( attempt > 0 )); then
       sleep 5
     fi
     replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
-    if (( replicas > 1 )); then
+    if (( replicas > max_replicas )); then
+      max_replicas=$replicas
       break
     fi
   done
-  echo "inventory-service replicas: ${replicas}"
-  if (( replicas <= 1 )); then
+  echo "inventory-service max replicas: ${max_replicas}"
+  if (( max_replicas <= 1 )); then
     echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
     exit 1
   fi
