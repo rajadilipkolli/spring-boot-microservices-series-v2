@@ -14,6 +14,8 @@ spec:
       owner: appuser
       secret:
         name: postgres-credentials
+      postInitSQL:
+        - "ALTER ROLE appuser WITH CREATEROLE;"
 
   # Encryption and TLS
   enableSuperuserAccess: true
