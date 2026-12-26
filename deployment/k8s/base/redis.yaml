@@ -48,8 +48,8 @@ spec:
             cpu: 1000m
             memory: 512Mi
           requests:
-            cpu: 200m
-            memory: 256Mi
+            cpu: 50m
+            memory: 64Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

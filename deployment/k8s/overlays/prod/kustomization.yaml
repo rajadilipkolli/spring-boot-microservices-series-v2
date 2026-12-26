@@ -7,8 +7,6 @@ resources:
 - keycloak-internal-tls.yaml
 - postgresql-ha.yaml
 - kafka-ha.yaml
-- apicurio-registry.yaml
-- strimzi-operator.yaml
 - keycloak-discovery.yaml
 - private-gateway.yaml
 - public-certificate.yaml
@@ -59,6 +57,50 @@ patches:
     metadata:
       name: patch-webapp-hostaliases
       namespace: retailstore
+# Remove static Secret ownership inherited from ../../base so ESO (Vault)
+# is the sole owner of Secrets in prod without pulling in hardening-base.
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: config-server-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: keycloak-admin-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: postgres-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: app-runtime-credentials
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: jobrunr-auth
+      namespace: retailstore
+- patch: |-
+    $patch: delete
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: keycloak-user-passwords
+      namespace: retailstore
 - target:
     kind: Service
     name: keycloak
@@ -69,6 +111,14 @@ patches:
         name: https
         port: 8443
         targetPort: 8443
+# Keep CPU requests lean so all services + operators schedule cleanly on a 4 vCPU Kind node.
+- target:
+    kind: Deployment
+    name: "^(api-gateway|catalog-service|config-server|inventory-service|order-service|payment-service|retail-store-webapp|service-registry)$"
+  patch: |-
+    - op: replace
+      path: /spec/template/spec/containers/0/resources/requests/cpu
+      value: "50m"
 
 - target:
     kind: StatefulSet

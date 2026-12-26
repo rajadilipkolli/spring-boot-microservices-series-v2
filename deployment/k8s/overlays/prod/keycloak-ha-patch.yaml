@@ -4,7 +4,7 @@ metadata:
   name: keycloak
   namespace: retailstore
 spec:
-  replicas: 2
+  replicas: 1
   strategy:
     type: RollingUpdate
     rollingUpdate:
@@ -27,7 +27,7 @@ spec:
         - name: KC_CACHE_STACK
           value: kubernetes
         - name: JAVA_OPTS_APPEND
-          value: -Djgroups.dns.query=keycloak-discovery.retailstore.svc.cluster.local
+          value: "-Djgroups.dns.query=keycloak-discovery.retailstore.svc.cluster.local -Xms256m -Xmx512m"
         - name: KC_HTTPS_CERTIFICATE_FILE
           value: /etc/keycloak-tls/tls.crt
         - name: KC_HTTPS_CERTIFICATE_KEY_FILE

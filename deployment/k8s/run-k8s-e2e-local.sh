@@ -15,6 +15,9 @@
 # ---------------------------------------------------------------------------
 set -Eeuo pipefail
 
+# Prevent Git Bash / MSYS2 from rewriting container paths like -w /workspace on Windows.
+export MSYS_NO_PATHCONV=1
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd -- "$SCRIPT_DIR/../.." && pwd)"
 if command -v cygpath >/dev/null 2>&1; then
