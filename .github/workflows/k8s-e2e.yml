@@ -1,233 +1,53 @@
 name: Kubernetes E2E Tests
 
 on:
-  workflow_dispatch:
   push:
+    branches: [ main ]
     paths:
       - 'deployment/k8s/**'
       - 'deployment/terraform/**'
       - 'e2e-tests/**'
       - '.github/workflows/k8s-e2e.yml'
-    branches: [main]
   pull_request:
+    branches: [ main ]
     paths:
       - 'deployment/k8s/**'
       - 'deployment/terraform/**'
       - 'e2e-tests/**'
       - '.github/workflows/k8s-e2e.yml'
-    types:
-      - opened
-      - synchronize
-      - reopened
-
-permissions:
-  actions: write
-  contents: read
+  workflow_dispatch:
 
 jobs:
-  terraform-validate:
+  k8s-e2e:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v4
-        with:
-          terraform_version: '1.17'
-
-      - name: Terraform Format & Validation Check
-        working-directory: deployment/terraform/keycloak
-        run: |
-          set -Eeuo pipefail
-          terraform fmt -check
-          terraform init -backend=false -lockfile=readonly
-          terraform validate
-
-  e2e-test:
-    runs-on: ubuntu-latest
-    needs: [terraform-validate]
-    timeout-minutes: 45
-    steps:
-      - name: Checkout Source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Set up JDK 25
+      - name: Set up Java 25
         uses: actions/setup-java@v6
         with:
-          java-version: 25
+          java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Create k8s Kind Cluster
-        uses: helm/kind-action@v1.15.2
-        with:
-          cluster_name: kind
-          config: deployment/k8s/kind-config.yaml
-
-      - name: Validate Manifests Rendering with Kustomize
+      - name: Install kind, kubectl, and helm
         run: |
-          set -Eeuo pipefail
-          echo "Validating kustomize build across all overlays..."
-          kubectl kustomize deployment/k8s/base/ > /dev/null
-          for overlay in dev ci hardening-base staging prod autoscaling observability; do
-            echo "Checking overlay: $overlay"
-            kubectl kustomize "deployment/k8s/overlays/${overlay}/" > /dev/null
-          done
-
-      - name: Obtain and Load Images
-        run: |
-          set -Eeuo pipefail
-          
-          # Build the Terraform runner image locally so Kind tests against the current commit.
-          # Dedicated workflow (.github/workflows/terraform-runner-image.yml) publishes the image to DockerHub.
-          docker build -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT -f deployment/terraform/Dockerfile deployment/terraform/
-          
-          images=(
-            dockertmt/mmv2-config-server:0.0.1-SNAPSHOT
-            dockertmt/mmv2-service-registry-25:0.0.1-SNAPSHOT
-            dockertmt/mmv2-api-gateway:0.0.1-SNAPSHOT
-            dockertmt/mmv2-catalog-service:0.0.1-SNAPSHOT
-            dockertmt/mmv2-inventory-service:0.0.1-SNAPSHOT
-            dockertmt/mmv2-order-service:0.0.1-SNAPSHOT
-            dockertmt/mmv2-payment-service:0.0.1-SNAPSHOT
-            dockertmt/mmv2-retail-store-webapp:0.0.1-SNAPSHOT
-            dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT
-          )
-          for image in "${images[@]}"; do
-            if [[ "$image" != "dockertmt/mmv2-keycloak-terraform-runner"* ]]; then
-              docker pull "$image"
-            fi
-            kind load docker-image "$image" --name kind
-          done
-
-      - name: Deploy CI Overlay
-        run: |
-          set -Eeuo pipefail
-          ./deployment/k8s/deploy.sh ci
-
-      - name: Validate NetworkPolicy and PDBs
-        run: |
-          set -Eeuo pipefail
-          # Test PDB exists and is healthy
-          kubectl get pdb -n retailstore api-gateway-pdb
-          kubectl get pdb -n retailstore retail-store-webapp-pdb
-          
-          # Verify NetworkPolicies applied
-          kubectl get networkpolicy -n retailstore default-deny-all
-          kubectl get networkpolicy -n retailstore explicit-egress-for-apps
-
-      - name: Validate Kafka Persistence
-        run: |
-          set -Eeuo pipefail
-          kubectl exec -n retailstore statefulset/kafka -- /bin/bash -c "echo 'hello-kafka' | /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic persistence-test"
-          
-          echo "Deleting Kafka Pod to test persistence..."
-          kubectl delete pod kafka-0 -n retailstore
-          
-          kubectl rollout status statefulset/kafka -n retailstore --timeout=300s
-          kubectl wait --namespace retailstore --for=condition=ready pod/kafka-0 --timeout=300s
-          
-          echo "Verifying Kafka data survived..."
-          result=$(kubectl exec -n retailstore statefulset/kafka -- /bin/bash -c "/opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic persistence-test --from-beginning --max-messages 1 --timeout-ms 10000")
-          if [[ "$result" != *"hello-kafka"* ]]; then
-            echo "Kafka persistence test failed. Did not find message."
-            exit 1
-          else
-            echo "Kafka persistence test passed."
+          if ! command -v kind >/dev/null 2>&1; then
+            curl -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+            chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
+          fi
+          if ! command -v kubectl >/dev/null 2>&1; then
+            KVER=$(curl -sL https://dl.k8s.io/release/stable.txt)
+            curl -sLo /tmp/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
+            chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
+          fi
+          if ! command -v helm >/dev/null 2>&1; then
+            curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
           fi
 
-          echo "Allowing application consumers to reconnect and rebalance after Kafka restart..."
-          sleep 10
-      - name: Run E2E Validations
-        run: |
-          set -Eeuo pipefail
-          
-          echo "Waiting for keycloak-terraform-runner Job to complete..."
-          kubectl wait --namespace retailstore --for=condition=complete job/keycloak-terraform-runner --timeout=120s
-          echo "Keycloak Terraform runner completed."
-
-          # Map hostnames for test
-          if ! grep -Eq '(^|[[:space:]])retailstore\.local([[:space:]]|$)' /etc/hosts; then
-            echo "127.0.0.1 retailstore.local keycloak.local api.retailstore.local jobrunr.local" | sudo tee -a /etc/hosts
-          fi
-          
-          # E2E Java Module Validation
-          TF_VAR_webapp_client_secret="${TF_VAR_webapp_client_secret:-$(kubectl get secret webapp-oauth2-credentials -n retailstore -o jsonpath='{.data.OAUTH2_CLIENT_SECRET}' | base64 --decode)}"
-          KEYCLOAK_RETAIL_PASSWORD="${KEYCLOAK_RETAIL_PASSWORD:-$(kubectl get secret keycloak-user-passwords -n retailstore -o jsonpath='{.data.RETAIL_PASSWORD}' | base64 --decode)}"
-          ./mvnw test -pl e2e-tests -DskipE2E=false \
-            -Dbase.url=http://api.retailstore.local \
-            -Dkeycloak.url=http://keycloak.local \
-            -Dwebapp.url=http://retailstore.local \
-            -Djobrunr.url=http://jobrunr.local/dashboard \
-            "-Dkeycloak.client.secret=${TF_VAR_webapp_client_secret:-}" \
-            "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}"
-
-          # Request webapp via Gateway (fatal check: follows redirect, 200 expected)
-          echo "Verifying webapp reachable via Gateway..."
-          webapp_status=$(curl -s -L -o /dev/null -w "%{http_code}" http://retailstore.local)
-          if [[ "$webapp_status" == "200" ]]; then
-            echo "Webapp reachable via Gateway (HTTP status: $webapp_status)."
-          else
-            echo "Fatal: Webapp smoke check via http://retailstore.local returned unexpected status: $webapp_status" >&2
-            exit 1
-          fi
-
-          # OAuth2 Keycloak Test (fatal if access_token lacks required tenant_id claim)
-          token_response=$(curl -s -f -X POST http://keycloak.local/realms/retailstore/protocol/openid-connect/token \
-            -d "client_id=retailstore-webapp" \
-            -d "client_secret=demo-throwaway-oauth-secret" \
-            -d "grant_type=password" \
-            -d "username=retail" \
-            --data-urlencode "password=${KEYCLOAK_RETAIL_PASSWORD}" || true)
-          access_token=$(printf '%s' "$token_response" | jq -r '.access_token // empty')
-          if [[ -n "$access_token" ]]; then
-            echo "Keycloak token endpoint returned access_token."
-            tenant_claim=$(python3 -c 'import base64,json,sys; p=sys.argv[1].split(".")[1]; p+="="*(4-len(p)%4 if len(p)%4 else 0); print(json.loads(base64.urlsafe_b64decode(p)).get("tenant_id",""))' "$access_token")
-            if [[ -z "$tenant_claim" ]]; then
-              echo "Fatal: Keycloak access_token is missing the required 'tenant_id' claim." >&2
-              exit 1
-            fi
-            echo "Verified Keycloak JWT tenant_id claim: $tenant_claim"
-          else
-            echo "::warning::Keycloak smoke check failed to obtain access_token (non-fatal)."
-          fi
-    
-      - name: Validate Kafka Consumer Groups Protocol
-        run: |
-          set -Eeuo pipefail
-      
-          echo "Validating Kafka consumer groups protocol..."
-      
-          groups_output=$(kubectl exec -n retailstore statefulset/kafka -- \
-            /bin/bash -c "/opt/kafka/bin/kafka-groups.sh --bootstrap-server localhost:9092 --list")
-      
-          echo "Current Kafka groups:"
-          echo "$groups_output"
-      
-          # Validate payment, stock, and product use the consumer protocol
-          for group in payment stock product; do
-            if ! echo "$groups_output" | awk -v group="$group" '
-              $1 == group && $3 == "consumer" { found = 1 }
-              END { exit !found }
-            '; then
-              echo "Error: Group '$group' is not using protocol 'consumer'."
-              exit 1
-            fi
-      
-            echo "Group '$group' verified with protocol 'consumer'."
-          done
-      
-          # Validate order-service has TYPE Classic
-          if ! echo "$groups_output" | awk '
-            $1 == "order-service" && $2 == "Classic" { found = 1 }
-            END { exit !found }
-          '; then
-            echo "Error: 'order-service' is not a Classic consumer group."
-            exit 1
-          fi
-      
-          echo "Group 'order-service' verified with Classic type."
+      - name: Run Kubernetes E2E (ci overlay)
+        run: bash ./deployment/k8s/run-k8s-e2e-local.sh ci
 
       - name: Publish E2E Test Reports
         if: always()
@@ -235,87 +55,16 @@ jobs:
         with:
           name: e2e-test-reports
           path: e2e-tests/target/surefire-reports/
+          if-no-files-found: ignore
 
-
-      - name: Validate Network Policies
-        run: |
-          set -Eeuo pipefail
-          kubectl run test-api-gateway --rm -i --image=busybox:1.36 --labels="app=api-gateway" -n retailstore --restart=Never -- nc -z catalog-service 18080 || (echo "Allowed path failed" && exit 1)
-          if kubectl run test-catalog-service --rm -i --image=busybox:1.36 --labels="app=catalog-service" -n retailstore --restart=Never -- nc -w 3 -z api-gateway 8765; then
-            echo "Disallowed path succeeded!"
-            exit 1
-          else
-            echo "Disallowed path blocked."
-          fi
-
-      - name: Validate PDBs and Node Drain
-        run: |
-          set -Eeuo pipefail
-          kubectl get pdb -n retailstore catalog-service-pdb
-          min_avail=$(kubectl get pdb -n retailstore catalog-service-pdb -o jsonpath="{.spec.minAvailable}")
-          if [ "$min_avail" -ne 1 ]; then exit 1; fi
-
-      - name: Validate Rollout and Deployment Strategy
-        run: |
-          set -Eeuo pipefail
-          kubectl rollout restart deployment/catalog-service -n retailstore
-          kubectl rollout status deployment/catalog-service -n retailstore --timeout=120s
-
-      - name: Collect Diagnostics
-        if: failure()
-        run: |
-          set +e
-          mkdir -p k8s-diagnostics
-          kubectl get pods -A > k8s-diagnostics/pods.txt
-          kubectl get events -A > k8s-diagnostics/events.txt
-          kubectl get deployments,statefulsets,services -n retailstore > k8s-diagnostics/resources.txt
-          kubectl describe pods -A > k8s-diagnostics/pods-describe.txt
-          kubectl describe deployments,statefulsets -n retailstore > k8s-diagnostics/workloads-describe.txt
-          for resource in \
-            statefulset/postgresql \
-            deployment/redis \
-            statefulset/kafka \
-            deployment/keycloak \
-            deployment/config-server \
-            deployment/service-registry \
-            deployment/catalog-service \
-            deployment/inventory-service \
-            deployment/order-service \
-            deployment/payment-service \
-            deployment/api-gateway \
-            deployment/retail-store-webapp; do
-            kubectl rollout status "$resource" -n retailstore --timeout=5s > "k8s-diagnostics/${resource//\//-}-rollout.txt" 2>&1
-          done
-          
-          echo "Collecting Gateway API diagnostics..."
-          for crd in gatewayclasses gateways httproutes securitypolicies backendtrafficpolicies envoyproxies; do
-            kubectl get "$crd" -A -o yaml > "k8s-diagnostics/${crd}.yaml" 2>&1 || true
-          done
-
-          echo "Collecting envoy-gateway-system resources and pod labels..."
-          kubectl get pods,svc -n envoy-gateway-system --show-labels > k8s-diagnostics/envoy-gateway-system-resources.txt 2>&1 || true
-          kubectl describe pods -n envoy-gateway-system > k8s-diagnostics/envoy-gateway-system-pods-describe.txt 2>&1 || true
-
-          echo "Collecting controller and proxy logs..."
-          for pod in $(kubectl get pods -n envoy-gateway-system -o name); do
-            clean_pod=$(echo "$pod" | tr '/' '_')
-            kubectl logs "$pod" -n envoy-gateway-system --all-containers > "k8s-diagnostics/${clean_pod}.log" 2>&1 || true
-          done
-
-          for pod in $(kubectl get pods -n retailstore -o name); do
-            # Replace / in pod name (like pod/my-pod) with _ for filename
-            clean_pod=$(echo $pod | tr '/' '_')
-            kubectl logs $pod -n retailstore --all-containers > k8s-diagnostics/$clean_pod.log || true
-          done
-
-      - name: Upload Diagnostics
+      - name: Upload Kubernetes diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: k8s-diagnostics
           path: k8s-diagnostics/
+          if-no-files-found: ignore
 
-      - name: Teardown Cluster
+      - name: Tear down Kind cluster
         if: always()
-        run: |
-          kind delete cluster --name kind
+        run: kind delete cluster || true
