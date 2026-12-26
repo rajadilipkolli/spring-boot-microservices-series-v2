@@ -66,9 +66,9 @@ resilience4j:
       # default:
       #   baseConfig: default
       getInventoryByProductCodes:
-        maxThreadPoolSize: 1
-        coreThreadPoolSize: 1
-        queueCapacity: 1
+        maxThreadPoolSize: 8
+        coreThreadPoolSize: 4
+        queueCapacity: 20
   ratelimiter:
     configs:
       default:
@@ -81,14 +81,14 @@ resilience4j:
       # default:
       #   baseConfig: default
       getInventoryByProductCodes:
-        limitForPeriod: 6
+        limitForPeriod: 50
         limitRefreshPeriod: 500ms
-        timeoutDuration: 3s
+        timeoutDuration: 2s
   timelimiter:
     configs:
       default:
         cancelRunningFuture: false
-        timeoutDuration: 2s
+        timeoutDuration: 5s
     instances:
       # default:
       #   baseConfig: default

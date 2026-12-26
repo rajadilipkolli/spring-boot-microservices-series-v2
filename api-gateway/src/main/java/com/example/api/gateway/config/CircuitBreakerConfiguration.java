@@ -20,13 +20,21 @@ public class CircuitBreakerConfiguration {
 
     @Bean
     Customizer<ReactiveResilience4JCircuitBreakerFactory> defaultCustomizer() {
+        CircuitBreakerConfig circuitBreakerConfig =
+                CircuitBreakerConfig.custom()
+                        .failureRateThreshold(60f)
+                        .slidingWindowSize(50)
+                        .minimumNumberOfCalls(20)
+                        .waitDurationInOpenState(Duration.ofSeconds(15))
+                        .permittedNumberOfCallsInHalfOpenState(5)
+                        .build();
         return factory ->
                 factory.configureDefault(id ->
                         new Resilience4JConfigBuilder(id)
-                                .circuitBreakerConfig(CircuitBreakerConfig.ofDefaults())
+                                .circuitBreakerConfig(circuitBreakerConfig)
                                 .timeLimiterConfig(
                                         TimeLimiterConfig.custom()
-                                                .timeoutDuration(Duration.ofSeconds(5))
+                                                .timeoutDuration(Duration.ofSeconds(10))
                                                 .build())
                                 .build());
     }

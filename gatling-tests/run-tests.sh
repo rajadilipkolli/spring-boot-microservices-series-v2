@@ -66,7 +66,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # CI starts the application services separately. Provision the same auth fixture as local Compose.
-if [[ "${GITHUB_ACTIONS:-}" == "true" && -z "${KEYCLOAK_URL:-}" ]]; then
+if [[ ( "${GITHUB_ACTIONS:-}" == "true" || "${CIRCLECI:-}" == "true" ) && -z "${KEYCLOAK_URL:-}" ]]; then
     compose_file="$(dirname "${BASH_SOURCE[0]}")/../deployment/docker-compose.yml"
     echo "Starting Keycloak and provisioning the retailstore realm..."
     if ! docker compose -f "$compose_file" up -d --wait --wait-timeout 300 keycloak ||

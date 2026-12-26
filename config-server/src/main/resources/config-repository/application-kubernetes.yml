@@ -18,3 +18,9 @@ eureka:
       defaultZone: http://service-registry:8761/eureka/
   instance:
     preferIpAddress: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics

@@ -61,43 +61,13 @@ fi
 
 log_info "Parsing: ${LATEST_HTML}"
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
 # ─────────────────────────────────────────────────────────────────────────────
-# Extract global stats from index.html using Python
-# Gatling 3.10+ uses a binary simulation.log, so we must parse the HTML report.
+# Extract global and per-operation stats using extract-baseline.py
+# Reads js/stats.json when available, with index.html fallback for global stats.
 # ─────────────────────────────────────────────────────────────────────────────
-CURRENT_JSON=$("${PYTHON_CMD[@]}" - "${LATEST_HTML}" <<'PYEOF'
-import sys, json, re
-
-html_file = sys.argv[1]
-with open(html_file, 'r', encoding='utf-8', errors="replace") as f:
-    html = f.read()
-
-cols = {}
-for i in range(2, 15):
-    m = re.search(r'<td class="value [a-z]+ col-' + str(i) + r'">([\d\.]+)</td>', html)
-    if m:
-        cols[i] = m.group(1)
-
-data = {
-    "sample_count": int(cols.get(2, 0)),
-    "mean_ms": float(cols.get(13, 0)),
-    "p50_ms": float(cols.get(8, 0)),
-    "p95_ms": float(cols.get(10, 0)),
-    "p99_ms": float(cols.get(11, 0)),
-    "ok_count": int(cols.get(3, 0))
-}
-
-if data["ok_count"] == 0 and data["sample_count"] > 0:
-    print(json.dumps({"error": "no_ok_requests"}))
-    sys.exit(1)
-elif data["sample_count"] == 0:
-    print(json.dumps({}))
-    sys.exit(0)
-
-del data["ok_count"]
-print(json.dumps(data, indent=2))
-PYEOF
-)
+CURRENT_JSON=$("${PYTHON_CMD[@]}" "${SCRIPT_DIR}/extract-baseline.py" "${LATEST_HTML}")
 
 log_info "Current run metrics:"
 echo "${CURRENT_JSON}"
@@ -134,18 +104,34 @@ current = json.loads(current_json)
 metrics_to_check = ["mean_ms", "p95_ms", "p99_ms"]
 regressions = []
 
-for metric in metrics_to_check:
-    b = baseline.get(metric)
-    c = current.get(metric)
-    if b is None or c is None:
-        continue
-    if b == 0:
-        continue
-    pct_change = ((c - b) / b) * 100.0
-    status = "OK" if pct_change <= threshold else "REGRESSION"
-    print(f"  {metric}: baseline={b}ms  current={c}ms  change={pct_change:+.1f}%  [{status}]")
-    if pct_change > threshold:
-        regressions.append(metric)
+def compare_metrics(label, base_metrics, curr_metrics):
+    for metric in metrics_to_check:
+        b = base_metrics.get(metric)
+        c = curr_metrics.get(metric)
+        if b is None or c is None:
+            continue
+        if b == 0:
+            continue
+        pct_change = ((c - b) / b) * 100.0
+        status = "OK" if pct_change <= threshold else "REGRESSION"
+        print(f"  {label}{metric}: baseline={b}ms  current={c}ms  change={pct_change:+.1f}%  [{status}]")
+        if pct_change > threshold:
+            regressions.append(f"{label}{metric}")
+
+print("Global metrics:")
+compare_metrics("", baseline, current)
+
+base_ops = baseline.get("operations") or {}
+curr_ops = current.get("operations") or {}
+if curr_ops:
+    print("\nPer-operation metrics:")
+    for op_name in sorted(curr_ops.keys()):
+        if op_name not in base_ops:
+            c = curr_ops[op_name]
+            print(f"  [{op_name}] sample_count={c.get('sample_count', 0)} mean={c.get('mean_ms', 0)}ms p95={c.get('p95_ms', 0)}ms p99={c.get('p99_ms', 0)}ms  [NEW]")
+            continue
+        print(f"  [{op_name}]")
+        compare_metrics(f"    ", base_ops[op_name], curr_ops[op_name])
 
 if regressions:
     print(f"\nREGRESSION DETECTED in: {', '.join(regressions)}")
