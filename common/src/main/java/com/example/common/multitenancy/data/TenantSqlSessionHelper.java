@@ -20,6 +20,8 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
 
 /**
@@ -28,6 +30,8 @@ import org.springframework.jdbc.datasource.DelegatingDataSource;
  * before constructing SQL.
  */
 public final class TenantSqlSessionHelper {
+
+    private static final Logger log = LoggerFactory.getLogger(TenantSqlSessionHelper.class);
 
     private static final Pattern SETTING_NAME_PATTERN =
             Pattern.compile("^[a-zA-Z_][a-zA-Z0-9_.]{0,63}$");
@@ -258,6 +262,11 @@ public final class TenantSqlSessionHelper {
 
         private void applyCurrentTenantIfInTransaction() throws SQLException {
             if (!properties.isEnabled() || !properties.isRlsEnabled() || delegate.getAutoCommit()) {
+                log.debug(
+                        "Skipping RLS SET LOCAL: enabled={}, rlsEnabled={}, autoCommit={}",
+                        properties.isEnabled(),
+                        properties.isRlsEnabled(),
+                        delegate.getAutoCommit());
                 return;
             }
             String desiredTenant = TenantContext.getTenantId().orElse("");
@@ -270,6 +279,7 @@ public final class TenantSqlSessionHelper {
                             : buildSetLocalSql(properties, desiredTenant);
             applying = true;
             try {
+                log.debug("Applying RLS session setting: {}", sql);
                 setLocal(delegate, sql);
                 lastAppliedTenant = desiredTenant;
             } finally {
