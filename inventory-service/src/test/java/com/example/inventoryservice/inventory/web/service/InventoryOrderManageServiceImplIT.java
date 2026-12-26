@@ -54,7 +54,7 @@ class InventoryOrderManageServiceImplIT extends AbstractIntegrationTest {
     /** Clears persisted inventory and seeds two products with available and reserved quantities. */
     @BeforeEach
     void setUp() {
-        tenantProperties.setRlsEnabled(true);
+        assertThat(tenantProperties.isRlsEnabled()).isTrue();
 
         // Clear existing processed events and inventory
         processedOrderEventRepository.deleteAllInBatch();

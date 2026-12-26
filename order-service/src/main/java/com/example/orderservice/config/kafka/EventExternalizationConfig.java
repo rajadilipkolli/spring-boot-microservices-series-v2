@@ -12,6 +12,7 @@ import com.example.common.dto.OrderDto;
 import com.example.common.multitenancy.TenantProperties;
 import com.example.orderservice.model.OrderOutboxEvent;
 import java.nio.charset.StandardCharsets;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.support.MessageBuilder;
@@ -27,10 +28,13 @@ class EventExternalizationConfig {
      */
     @Bean
     EventExternalizationConfiguration eventExternalizationConfiguration(
-            TenantProperties tenantProperties) {
+            ObjectProvider<TenantProperties> tenantProperties) {
+        // Modulith creates this configuration before configuration properties can be bound.
         return EventExternalizationConfiguration.externalizing()
                 .select(event -> event instanceof OrderOutboxEvent || event instanceof OrderDto)
-                .mapping(OrderOutboxEvent.class, it -> toKafkaPayload(it, tenantProperties))
+                .mapping(
+                        OrderOutboxEvent.class,
+                        it -> toKafkaPayload(it, tenantProperties.getObject()))
                 .route(
                         OrderOutboxEvent.class,
                         it ->

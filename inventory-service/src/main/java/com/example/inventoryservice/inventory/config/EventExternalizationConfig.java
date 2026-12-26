@@ -31,10 +31,13 @@ class EventExternalizationConfig {
      */
     @Bean
     EventExternalizationConfiguration eventExternalizationConfiguration(
-            TenantProperties tenantProperties) {
+            ObjectProvider<TenantProperties> tenantProperties) {
+        // Modulith creates this configuration before configuration properties can be bound.
         return EventExternalizationConfiguration.externalizing()
                 .select(EventExternalizationConfiguration.annotatedAsExternalized())
-                .mapping(InventoryProcessedEvent.class, it -> toKafkaPayload(it, tenantProperties))
+                .mapping(
+                        InventoryProcessedEvent.class,
+                        it -> toKafkaPayload(it, tenantProperties.getObject()))
                 .route(
                         InventoryProcessedEvent.class,
                         it ->
