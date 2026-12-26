@@ -10,12 +10,25 @@ import static io.restassured.config.RedirectConfig.redirectConfig;
 
 import com.example.api.gateway.config.ContainerConfig;
 import io.restassured.RestAssured;
+import java.net.URL;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.client.DefaultServiceInstance;
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.client.loadbalancer.Request;
+import org.springframework.cloud.client.loadbalancer.RequestDataContext;
+import org.springframework.cloud.loadbalancer.core.ServiceInstanceListSupplier;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
+import reactor.core.publisher.Flux;
+import sh.stubborn.contract.stubrunner.StubFinder;
+import sh.stubborn.contract.stubrunner.StubNotFoundException;
 import sh.stubborn.contract.stubrunner.StubsMode;
 import sh.stubborn.contract.stubrunner.spring.AutoConfigureStubRunner;
 
@@ -27,6 +40,7 @@ import sh.stubborn.contract.stubrunner.spring.AutoConfigureStubRunner;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "spring.cloud.discovery.enabled=true",
             "spring.cloud.discovery.reactive.enabled=true",
             "spring.cloud.gateway.server.webflux.discovery.locator.enabled=false"
         })
@@ -39,7 +53,7 @@ import sh.stubborn.contract.stubrunner.spring.AutoConfigureStubRunner;
         },
         stubsMode = StubsMode.LOCAL)
 @ActiveProfiles("test")
-@Import(ContainerConfig.class)
+@Import({ContainerConfig.class, BaseContractTest.StubLoadBalancerConfig.class})
 public abstract class BaseContractTest {
 
     @LocalServerPort private int port;
@@ -53,5 +67,51 @@ public abstract class BaseContractTest {
     @AfterEach
     void resetContractClient() {
         RestAssured.reset();
+    }
+
+    @TestConfiguration
+    static class StubLoadBalancerConfig {
+
+        @Bean
+        @Primary
+        ServiceInstanceListSupplier stubServiceInstanceListSupplier(StubFinder stubFinder) {
+            return new ServiceInstanceListSupplier() {
+                @Override
+                public String getServiceId() {
+                    return "stub-runner";
+                }
+
+                @Override
+                public Flux<List<ServiceInstance>> get() {
+                    return Flux.empty();
+                }
+
+                @Override
+                public Flux<List<ServiceInstance>> get(Request request) {
+                    if (request.getContext() instanceof RequestDataContext ctx) {
+                        String path = ctx.getClientRequest().getUrl().getPath();
+                        if (path != null && path.length() > 1) {
+                            String serviceId = path.substring(1).split("/", 2)[0];
+                            try {
+                                URL stubUrl = stubFinder.findStubUrl(serviceId);
+                                if (stubUrl != null) {
+                                    return Flux.just(
+                                            List.of(
+                                                    new DefaultServiceInstance(
+                                                            serviceId + "-stub",
+                                                            serviceId,
+                                                            stubUrl.getHost(),
+                                                            stubUrl.getPort(),
+                                                            false)));
+                                }
+                            } catch (StubNotFoundException ignored) {
+                                // fall through to empty
+                            }
+                        }
+                    }
+                    return Flux.empty();
+                }
+            };
+        }
     }
 }

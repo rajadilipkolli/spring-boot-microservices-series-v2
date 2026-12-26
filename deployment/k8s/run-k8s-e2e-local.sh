@@ -43,14 +43,15 @@ KIND_CONFIG="$PROJECT_ROOT/deployment/k8s/kind-config.yaml"
 CLUSTER_NAME="kind"
 NAMESPACE="retailstore"
 DIAG_DIR="${DIAG_DIR:-$PROJECT_ROOT/k8s-diagnostics}"
+LOAD_PID=
 
 collect_diagnostics() {
-  local exit_code=$?
+  local exit_code=$1
   if (( exit_code == 0 )); then
     return 0
   fi
   echo "=> Collecting Kubernetes diagnostics into ${DIAG_DIR} (exit code ${exit_code})..."
-  mkdir -p "$DIAG_DIR/logs"
+  mkdir -p "$DIAG_DIR/logs" || return
   kubectl get all,events,secretstores,externalsecrets,certificates,gateways,httproutes -n "$NAMESPACE" -o wide > "$DIAG_DIR/resources.txt" 2>&1 || true
   kubectl describe pods -n "$NAMESPACE" > "$DIAG_DIR/describe-pods.txt" 2>&1 || true
   kubectl get pods -A -o wide > "$DIAG_DIR/all-pods.txt" 2>&1 || true
@@ -71,7 +72,22 @@ collect_diagnostics() {
     MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/postgresql -- psql -U appuser -d appdb -c "SELECT 'public.outbox_events' AS tbl, status, count(*) FROM public.outbox_events GROUP BY status; SELECT 'payment.outbox_events' AS tbl, status, count(*) FROM payment.outbox_events GROUP BY status;" > "$DIAG_DIR/outbox-status.txt" 2>&1 || true
   fi
 }
-trap collect_diagnostics EXIT
+
+cleanup() {
+  local exit_code=$?
+  trap '' INT TERM
+  if [[ -n "$LOAD_PID" ]]; then
+    kill -TERM -- "-$LOAD_PID" 2>/dev/null || true
+    wait "$LOAD_PID" 2>/dev/null || true
+  fi
+  collect_diagnostics "$exit_code" || true
+  if declare -F cleanup_chaos >/dev/null; then
+    cleanup_chaos
+  fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 SKIP_CLUSTER="${SKIP_CLUSTER:-false}"
 TEARDOWN="${TEARDOWN:-false}"
@@ -276,9 +292,6 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
     echo "Cleaning up Chaos Mesh experiments on ${CHAOS_CONTEXT}..."
     kubectl --context "$CHAOS_CONTEXT" delete -k "$PROJECT_ROOT/deployment/k8s/chaos" --ignore-not-found=true || true
   }
-  trap cleanup_chaos EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
   helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
   helm repo update chaos-mesh
   helm upgrade --install chaos-mesh chaos-mesh/chaos-mesh \
@@ -659,22 +672,56 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
   fi
 
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
-  seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
-    "${load_curl[@]}" --retry 5 --retry-delay 1 -H "Idempotency-Key: load-${LOAD_RUN_ID}-{}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
-    -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
+  # Defer cancellation until the load process group is registered for cleanup.
+  load_start_status=0
+  trap 'load_start_status=130' INT
+  trap 'load_start_status=143' TERM
+  set -m
+  (
+    seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
+      "${load_curl[@]}" --retry 5 --retry-delay 1 -H "Idempotency-Key: load-${LOAD_RUN_ID}-{}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
+      -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
+  ) &
+  LOAD_PID=$!
+  set +m
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  if (( load_start_status != 0 )); then
+    exit "$load_start_status"
+  fi
 
   echo "Waiting for autoscaler to trigger..."
+  max_replicas=1
+  while kill -0 "$LOAD_PID" 2>/dev/null; do
+    replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}" 2>/dev/null || echo "1")
+    if (( replicas > max_replicas )); then
+      max_replicas=$replicas
+      echo "inventory-service scaled to ${max_replicas} replicas during load!"
+    fi
+    sleep 3
+  done
+  load_status=0
+  wait "$LOAD_PID" || load_status=$?
+  LOAD_PID=
+  if (( load_status != 0 )); then
+    exit "$load_status"
+  fi
+
   for ((attempt=0; attempt<=12; attempt++)); do
+    if (( max_replicas > 1 )); then
+      break
+    fi
     if (( attempt > 0 )); then
       sleep 5
     fi
     replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
-    if (( replicas > 1 )); then
+    if (( replicas > max_replicas )); then
+      max_replicas=$replicas
       break
     fi
   done
-  echo "inventory-service replicas: ${replicas}"
-  if (( replicas <= 1 )); then
+  echo "inventory-service max replicas: ${max_replicas}"
+  if (( max_replicas <= 1 )); then
     echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
     exit 1
   fi

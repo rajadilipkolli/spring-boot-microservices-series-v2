@@ -420,10 +420,7 @@ workflows:
         - << pipeline.parameters.api-gateway-changed >>
         - << pipeline.parameters.retail-store-webapp-changed >>
     jobs:
-      - contract-tests:
-          filters:
-            branches:
-              only: [main]
+      - contract-tests
       - e2e-tests:
           requires:
             - contract-tests
