@@ -95,3 +95,16 @@ com.example.common.multitenancy
 1. **Phase 1 (Completed):** Implemented `com.example.common.multitenancy` in `common`, registered auto-configurations in `AutoConfiguration.imports`, added unit tests and `ArchitectureTest` compliance.
 2. **Phase 2 (Completed):** Added Keycloak `tenant_id` protocol mapper and user attributes (`clients.tf`, `users.tf`), wired `TenantWebClientFilter` in `api-gateway` (`WebClientConfiguration`), wired `TenantRestClientInterceptor` and `tenant_id` registration attribute in `retail-store-webapp` (`ClientsConfig`, `KeycloakRegistrationService`), and set `app.multitenancy.default-tenant=default`.
 3. **Phase 3 (Completed — Services & DB):** Added Liquibase `tenant_id` columns, tenant indexes, and PostgreSQL RLS policies (`app.current_tenant`) across `inventory-service`, `order-service`, `payment-service`, and `catalog-service`; wired Hibernate `@TenantId`, jOOQ `tenant_id` + `TenantJooqExecuteListener`, R2DBC `BeforeConvertCallback`, `TenantWebClientFilter`, and `TenantKafkaSupport` listeners. Updated [inventory-service data-model.md](../../docs/sdd/services/inventory-service/data-model.md).
+
+---
+
+## Kubernetes RLS Enablement & Runtime Role Separation
+
+PostgreSQL Row-Level Security (RLS) is now enabled across all Kubernetes environments (`ci`, `staging`, `prod`):
+
+- **Global Config (`deployment/k8s/base/configmap.yaml`)**: `shared-config` sets `APP_MULTITENANCY_RLS_ENABLED: 'true'` so `TenantSqlSessionHelper` executes `SET LOCAL app.current_tenant = '<tenantId>'` inside every database transaction.
+- **Least-Privilege Role Separation** (all four DB-backed services):
+  - `catalog-service`: `SPRING_R2DBC_USERNAME=app_runtime` (`APP_RUNTIME_PASSWORD`), Liquibase uses `postgres-credentials` (`appuser`).
+  - `inventory-service`, `order-service`, `payment-service`: `SPRING_DATASOURCE_USERNAME=app_runtime` (`APP_RUNTIME_PASSWORD`), Liquibase uses `SPRING_LIQUIBASE_USER` / `SPRING_LIQUIBASE_PASSWORD` (`postgres-credentials`).
+- **`app_runtime` remains `NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`**: `prod` CNPG (`postgresql-ha.yaml`) grants only `CREATEROLE` to `appuser` (no `BYPASSRLS`).
+- **Verification**: `OrderRepositoryTest#enforcesFailClosedAndTenantIsolationForRuntimeRole` asserts that `app_runtime` fails closed when `app.current_tenant` is unset.

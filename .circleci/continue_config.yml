@@ -94,6 +94,7 @@ jobs:
       - checkout
       - install-jdk-25
       - maven/with_cache:
+          verify_dependencies: false
           steps:
             - run:
                 name: Build and install common
@@ -111,6 +112,7 @@ jobs:
       - checkout
       - install-jdk-25
       - maven/with_cache:
+          verify_dependencies: false
           steps:
             - run:
                 name: Verify << parameters.module >>
