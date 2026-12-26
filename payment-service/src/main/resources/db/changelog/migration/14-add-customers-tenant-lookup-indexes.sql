@@ -2,8 +2,8 @@
 
 --changeset payment-service:14-add-customers-tenant-lookup-indexes
 CREATE INDEX IF NOT EXISTS idx_customers_tenant_email
-    ON customers (tenant_id, email);
+    ON payment.customers (tenant_id, email);
 CREATE INDEX IF NOT EXISTS idx_customers_tenant_name
-    ON customers (tenant_id, name);
+    ON payment.customers (tenant_id, name);
 --rollback DROP INDEX IF EXISTS idx_customers_tenant_name;
 --rollback DROP INDEX IF EXISTS idx_customers_tenant_email;
