@@ -23,7 +23,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
-        <microservices-common.version>0.2.19</microservices-common.version>
+        <microservices-common.version>0.2.20</microservices-common.version>
 
         <spotless.version>3.12.0</spotless.version>
         <properties-maven-plugin.version>1.5.0</properties-maven-plugin.version>

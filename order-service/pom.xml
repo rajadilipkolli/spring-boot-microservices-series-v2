@@ -23,7 +23,7 @@
         <spring-cloud.version>2026.0.1</spring-cloud.version>
         <spring-modulith.version>2.2.0</spring-modulith.version>
         <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
-        <microservices-common.version>0.2.19</microservices-common.version>
+        <microservices-common.version>0.2.20</microservices-common.version>
         <org-mapstruct.version>1.6.3</org-mapstruct.version>
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
 
