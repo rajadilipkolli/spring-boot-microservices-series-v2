@@ -3,7 +3,8 @@
 # Default values
 TEST_PROFILE="standard"
 BASE_URL="http://localhost:8765"
-USERS=40
+DEFAULT_USERS=40
+USERS="$DEFAULT_USERS"
 DURATION=300
 
 # Parse command line arguments
@@ -40,7 +41,7 @@ while [[ $# -gt 0 ]]; do
             echo "Parameters:"
             echo "  -p, --profile   Test profile to run (quick, standard, extended, resilience, stress, gateway, all)"
             echo "  -u, --url       Base URL for the API Gateway (default: http://localhost:8765)"
-            echo "  -n, --users     Number of users for the test (default: 20)"
+            echo "  -n, --users     Number of users for the test (default: $DEFAULT_USERS)"
             echo "  -d, --duration  Duration of the test in seconds (default: 300)"
             echo "  -h, --help      Display this help message"
             echo ""

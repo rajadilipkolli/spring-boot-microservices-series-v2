@@ -8,17 +8,11 @@ package com.example.orderservice.services;
 
 import com.example.common.logging.LogSanitizer;
 import com.example.common.logging.Loggable;
-import com.example.common.multitenancy.TenantContext;
 import com.example.orderservice.client.CatalogServiceProxy;
 import com.example.orderservice.config.ApplicationProperties;
 import com.example.orderservice.model.response.ProductVerificationResult;
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -31,11 +25,6 @@ public class CatalogService implements ProductVerificationPort {
 
     private final CatalogServiceProxy catalogServiceProxy;
     private final ApplicationProperties applicationProperties;
-    private final Cache<String, Boolean> existingProductCache =
-            Caffeine.newBuilder()
-                    .expireAfterWrite(Duration.ofMinutes(5))
-                    .maximumSize(10_000)
-                    .build();
 
     public CatalogService(
             CatalogServiceProxy catalogServiceProxy, ApplicationProperties applicationProperties) {
@@ -44,46 +33,15 @@ public class CatalogService implements ProductVerificationPort {
     }
 
     /**
-     * Returns the catalog's existence result, or false when the catalog response is null. Uses a
-     * short-TTL tenant-scoped Caffeine cache for confirmed product codes to avoid redundant remote
-     * calls. When the circuit breaker invokes its fallback, the result is the configured bypass
-     * value.
+     * Returns the catalog's existence result, or false when the catalog response is null. When the
+     * circuit breaker invokes its fallback, the result is the configured bypass value.
      */
     @Override
     @CircuitBreaker(name = "catalog-service", fallbackMethod = "productsExistsDefaultValue")
     public ProductVerificationResult productsExistsByCodes(List<String> productCodes) {
-        if (productCodes.isEmpty()) {
-            return new ProductVerificationResult(true);
-        }
-        String tenantId = TenantContext.getTenantId().orElse("default");
-        List<String> missingCodes = new ArrayList<>();
-        for (String code : productCodes) {
-            String normalized = normalizeCode(code);
-            if (!Boolean.TRUE.equals(
-                    existingProductCache.getIfPresent(cacheKey(tenantId, normalized)))) {
-                missingCodes.add(normalized);
-            }
-        }
-        if (missingCodes.isEmpty()) {
-            return new ProductVerificationResult(true);
-        }
         CatalogServiceProxy.ProductExistsResponse response =
-                catalogServiceProxy.productsExistsByCodes(missingCodes);
-        boolean exists = response != null && response.exists();
-        if (exists) {
-            for (String code : missingCodes) {
-                existingProductCache.put(cacheKey(tenantId, code), Boolean.TRUE);
-            }
-        }
-        return new ProductVerificationResult(exists);
-    }
-
-    private static String normalizeCode(String code) {
-        return code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
-    }
-
-    private static String cacheKey(String tenantId, String normalizedCode) {
-        return tenantId + ":" + normalizedCode;
+                catalogServiceProxy.productsExistsByCodes(productCodes);
+        return new ProductVerificationResult(response != null && response.exists());
     }
 
     ProductVerificationResult productsExistsDefaultValue(List<String> productCodes, Exception e) {

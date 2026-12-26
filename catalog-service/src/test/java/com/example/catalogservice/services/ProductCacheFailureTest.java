@@ -9,6 +9,7 @@ package com.example.catalogservice.services;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -156,6 +157,29 @@ class ProductCacheFailureTest {
         assertThat(cache).containsKey("v2:default:productCode:p001:initial");
         StepVerifier.create(newService().findProductByProductCode("p001", false))
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
+                .verifyComplete();
+    }
+
+    @Test
+    void deletingProductOnAnotherNodeInvalidatesPreviouslyCachedHotPage() {
+        when(repository.countByDeletedFalse()).thenReturn(Mono.just(1L), Mono.just(0L));
+        when(repository.findAllByDeletedFalse(any(Pageable.class)))
+                .thenReturn(Flux.just(product), Flux.empty());
+        ProductResponse response = mapper.toProductResponse(product);
+        when(enricher.enrichWithAvailability(any(), any(), any()))
+                .thenReturn(Mono.just(new PagedResult<>(new PageImpl<>(List.of(response)))));
+        when(repository.save(product)).thenReturn(Mono.just(product));
+        when(outbox.createOutboxEvent(eq("PRODUCT"), eq("P001"), eq("PRODUCT_DELETED"), any()))
+                .thenReturn(Mono.empty());
+        when(redis.delete(any(String[].class))).thenReturn(Mono.just(0L));
+
+        Mono<PagedResult<ProductResponse>> listing = service.findAllProducts(0, 10, "id", "asc");
+        StepVerifier.create(listing)
+                .assertNext(page -> assertThat(page.data()).hasSize(1))
+                .verifyComplete();
+        StepVerifier.create(newService().deleteProductById(1L)).verifyComplete();
+        StepVerifier.create(listing)
+                .assertNext(page -> assertThat(page.data()).isEmpty())
                 .verifyComplete();
     }
 

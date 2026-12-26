@@ -112,30 +112,26 @@ public class ProductService {
     @Observed(name = "product.findAll", contextualName = "find-all-products")
     public Mono<PagedResult<ProductResponse>> findAllProducts(
             int pageNo, int pageSize, String sortBy, String sortDir) {
-        if (pageNo <= 1) {
-            return Mono.deferContextual(ctx -> {
-                String tenant = resolveTenant(ctx);
-                String key = tenant + ":" + pageNo + ":" + pageSize + ":" + sortBy + ":" + sortDir;
-                return Mono.fromFuture(
-                        hotPageCache.get(
-                                key,
-                                (k, executor) ->
-                                        cached(
-                                                        t ->
-                                                                productsPageCacheKey(
-                                                                        t, pageNo, pageSize, sortBy,
-                                                                        sortDir),
-                                                        () ->
-                                                                fetchAllProductsFromDb(
-                                                                        pageNo, pageSize, sortBy,
-                                                                        sortDir))
-                                                .contextWrite(ctx)
-                                                .toFuture()));
-            });
-        }
-        return cached(
-                tenant -> productsPageCacheKey(tenant, pageNo, pageSize, sortBy, sortDir),
-                () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir));
+        Supplier<Mono<PagedResult<ProductResponse>>> source =
+                () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir);
+        return Mono.deferContextual(ctx -> {
+            String key =
+                    productsPageCacheKey(resolveTenant(ctx), pageNo, pageSize, sortBy, sortDir);
+            return cacheGeneration()
+                    .flatMap(generation -> {
+                        String cacheKey = key + ":" + generation;
+                        if (pageNo > 1) {
+                            return cachedByKey(cacheKey, source);
+                        }
+                        return Mono.fromFuture(
+                                hotPageCache.get(
+                                        cacheKey,
+                                        (k, executor) ->
+                                                cachedByKey(k, source)
+                                                        .contextWrite(ctx)
+                                                        .toFuture()));
+                    });
+        });
     }
 
     /**
@@ -584,58 +580,17 @@ public class ProductService {
                 + productCode.toLowerCase(Locale.ROOT);
     }
 
-    // Option A (distributed cache generation):
-    // Store the shared generation counter in Redis so concurrent writes use atomic INCR instead of
-    // contending on a single PostgreSQL row lock (product_cache_generation.id = 1).
-    // Reads go through a short-TTL (5s) local Caffeine AsyncCache to avoid a round-trip per lookup;
-    // the writing pod invalidates its local entry immediately after INCR.
-    // On Redis cold start/flush or failure, both reads and writes fall back to PostgreSQL so
-    // replicas stay consistent and invalidation is never silently lost.
-    private static final String CACHE_GENERATION_REDIS_KEY = "products:cache:generation";
-
-    private final AsyncCache<String, String> cacheGenerationCache =
-            Caffeine.newBuilder()
-                    .expireAfterWrite(Duration.ofSeconds(5))
-                    .maximumSize(1)
-                    .recordStats()
-                    .buildAsync();
-
     /**
-     * Reads the shared product cache generation from a short-TTL Caffeine AsyncCache backed by
-     * Redis (falling back to PostgreSQL on a cold start or Redis failure) so reads avoid a DB
-     * round-trip and stay consistent across replicas.
+     * Reads the shared product cache generation.
+     *
+     * @return the generation, or IllegalStateException as an error if it is missing; database
+     *     errors propagate
      */
     private Mono<String> cacheGeneration() {
-        return Mono.fromFuture(
-                cacheGenerationCache.get(
-                        "current",
-                        (k, executor) ->
-                                Mono.defer(
-                                                () -> {
-                                                    if (redisOps.opsForValue() == null) {
-                                                        return Mono.empty();
-                                                    }
-                                                    return redisOps.opsForValue()
-                                                            .get(CACHE_GENERATION_REDIS_KEY)
-                                                            .map(Object::toString);
-                                                })
-                                        .onErrorResume(ex -> {
-                                            log.warn(
-                                                    "Redis cache generation read failed;"
-                                                            + " falling back to DB",
-                                                    ex);
-                                            return Mono.empty();
-                                        })
-                                        .switchIfEmpty(
-                                                productCacheGenerationRepository
-                                                        .findCacheGeneration()
-                                                        .switchIfEmpty(
-                                                                Mono.error(
-                                                                        new IllegalStateException(
-                                                                                "Missing product"
-                                                                                        + " cache"
-                                                                                        + " generation"))))
-                                        .toFuture()));
+        return productCacheGenerationRepository
+                .findCacheGeneration()
+                .switchIfEmpty(
+                        Mono.error(new IllegalStateException("Missing product cache generation")));
     }
 
     /**
@@ -653,16 +608,16 @@ public class ProductService {
             String tenant = resolveTenant(ctx);
             String key = keyBuilder.apply(tenant);
             return cacheGeneration()
-                    .flatMap(generation -> {
-                        String cacheKey = key + ":" + generation;
-                        return this.<T>readCache(cacheKey)
-                                .switchIfEmpty(
-                                        Mono.defer(source)
-                                                .flatMap(result ->
-                                                        writeCache(cacheKey, result)
-                                                                .thenReturn(result)));
-                    });
+                    .flatMap(generation -> cachedByKey(key + ":" + generation, source));
         });
+    }
+
+    private <T> Mono<T> cachedByKey(String cacheKey, Supplier<Mono<T>> source) {
+        return this.<T>readCache(cacheKey)
+                .switchIfEmpty(
+                        Mono.defer(source)
+                                .flatMap(
+                                        result -> writeCache(cacheKey, result).thenReturn(result)));
     }
 
     /**
@@ -704,58 +659,19 @@ public class ProductService {
      *     is missing or its update does not affect exactly one row
      */
     private Mono<Void> evictProductCache(Long id, String... productCodes) {
-        // Atomically bump the shared generation in Redis (INCR) to avoid single-row PostgreSQL
-        // lock contention across concurrent writes while keeping all replicas in sync.
-        // Fall back to rotating the DB generation row if Redis is unavailable.
+        // Rotate in the product transaction so every node stops using the old entries even
+        // when Redis deletion fails. UUIDs also prevent reuse of a rolled-back generation.
         return Mono.defer(() ->
                 cacheGeneration()
-                        .flatMap(generation -> {
-                            Mono<Void> rotateGeneration =
-                                    Mono.defer(
-                                                    () -> {
-                                                        if (redisOps.opsForValue() == null) {
-                                                            return Mono.error(
-                                                                    new IllegalStateException(
-                                                                            "Redis value ops unavailable"));
-                                                        }
-                                                        return redisOps.opsForValue()
-                                                                .setIfAbsent(
-                                                                        CACHE_GENERATION_REDIS_KEY,
-                                                                        String.valueOf(
-                                                                                System
-                                                                                        .currentTimeMillis()))
-                                                                .then(
-                                                                        redisOps.opsForValue()
-                                                                                .increment(
-                                                                                        CACHE_GENERATION_REDIS_KEY))
-                                                                .then();
-                                                    })
-                                            .onErrorResume(ex -> {
-                                                log.warn(
-                                                        "Redis cache generation INCR"
-                                                                + " failed; falling back to"
-                                                                + " DB",
-                                                        ex);
-                                                return productCacheGenerationRepository
-                                                        .updateCacheGeneration(
-                                                                UUID.randomUUID().toString())
-                                                        .filter(updated -> updated == 1)
-                                                        .switchIfEmpty(
-                                                                Mono.error(
-                                                                        new IllegalStateException(
-                                                                                "Missing"
-                                                                                        + " product"
-                                                                                        + " cache"
-                                                                                        + " generation")))
-                                                        .then();
-                                            });
-                            return rotateGeneration
-                                    .doFinally(s ->
-                                            cacheGenerationCache
-                                                    .synchronous()
-                                                    .invalidate("current"))
-                                    .then(deleteCacheEntries(id, productCodes, generation));
-                        }));
+                        .flatMap(generation ->
+                                productCacheGenerationRepository
+                                        .updateCacheGeneration(UUID.randomUUID().toString())
+                                        .filter(updated -> updated == 1)
+                                        .switchIfEmpty(
+                                                Mono.error(
+                                                        new IllegalStateException(
+                                                                "Missing product cache generation")))
+                                        .then(deleteCacheEntries(id, productCodes, generation))));
     }
 
     /**
