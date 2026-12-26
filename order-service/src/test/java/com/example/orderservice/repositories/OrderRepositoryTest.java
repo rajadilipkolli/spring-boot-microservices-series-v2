@@ -510,5 +510,24 @@ class OrderRepositoryTest {
                 cleanup.run();
             }
         }
+
+        @Test
+        void enforcesFailClosedAndTenantIsolationForRuntimeRole() {
+            var tx = new TransactionTemplate(transactionManager);
+            tx.executeWithoutResult(status -> {
+                jdbcTemplate.execute("SET LOCAL ROLE app_runtime");
+                assertThatThrownBy(() ->
+                                jdbcTemplate.update(
+                                        """
+                                        INSERT INTO orders (id, customer_id, status, source, delivery_address_line1,
+                                                            delivery_address_city, delivery_address_state,
+                                                            delivery_address_zip_code, delivery_address_country,
+                                                            created_by, tenant_id)
+                                        VALUES (990001, 1, 'NEW', 'RlsFailClosed', '1 St', 'City', 'ST', '00000', 'US', 'test', 'tenant-a')
+                                        """))
+                        .hasMessageContaining("row-level security policy");
+                status.setRollbackOnly();
+            });
+        }
     }
 }

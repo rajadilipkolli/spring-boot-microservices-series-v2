@@ -281,14 +281,21 @@ jobs:
           name: Run Kubernetes E2E (prod overlay)
           command: |
             RUN_AUTOSCALING_TEST=true bash ./deployment/k8s/run-k8s-e2e-local.sh prod
+      - run:
+          name: Zip Kubernetes diagnostics on failure
+          when: on_fail
+          command: |
+            if [ -d k8s-diagnostics ]; then
+              zip -r k8s-diagnostics.zip k8s-diagnostics
+            fi
       - store_test_results:
           path: e2e-tests/target/surefire-reports
       - store_artifacts:
           path: e2e-tests/target/surefire-reports
           destination: e2e-test-reports
       - store_artifacts:
-          path: k8s-diagnostics
-          destination: k8s-diagnostics
+          path: k8s-diagnostics.zip
+          destination: k8s-diagnostics.zip
       - run:
           name: Tear down Kind cluster
           when: always

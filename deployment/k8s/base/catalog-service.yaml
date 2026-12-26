@@ -52,15 +52,12 @@ spec:
         - name: SPRING_R2DBC_URL
           value: r2dbc:postgresql://postgresql:5432/appdb
         - name: SPRING_R2DBC_USERNAME
-          valueFrom:
-            secretKeyRef:
-              key: POSTGRES_USER
-              name: postgres-credentials
+          value: app_runtime
         - name: SPRING_R2DBC_PASSWORD
           valueFrom:
             secretKeyRef:
-              key: POSTGRES_PASSWORD
-              name: postgres-credentials
+              key: APP_RUNTIME_PASSWORD
+              name: app-runtime-credentials
         - name: SPRING_LIQUIBASE_URL
           value: jdbc:postgresql://postgresql:5432/appdb
         - name: SPRING_LIQUIBASE_USER

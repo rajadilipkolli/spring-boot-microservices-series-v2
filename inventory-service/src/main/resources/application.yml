@@ -74,6 +74,9 @@ spring:
 
 namastack:
   outbox:
+    jdbc:
+      schema-initialization:
+        enabled: false
     retry:
       exclude-exceptions:
         - java.lang.RuntimeException
