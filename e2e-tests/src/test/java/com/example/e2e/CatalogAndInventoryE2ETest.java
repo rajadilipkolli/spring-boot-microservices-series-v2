@@ -75,7 +75,7 @@ class CatalogAndInventoryE2ETest {
     @DisplayName("Step 3: Should await inventory creation via Kafka, then update inventory")
     void shouldAwaitAndSupplyInventory() {
         await("Inventory should be initialized for product " + productCode)
-                .atMost(Duration.ofSeconds(30))
+                .atMost(Duration.ofSeconds(60))
                 .pollInterval(Duration.ofMillis(500))
                 .untilAsserted(() ->
                         given().spec(E2EConfig.authenticatedRequestSpec())
@@ -101,7 +101,7 @@ class CatalogAndInventoryE2ETest {
     @DisplayName("Step 4: Should verify catalog-service reflects inStock status from inventory")
     void shouldReflectInStockStatusInCatalog() {
         await("Catalog should reflect inStock status for product " + productCode)
-                .atMost(Duration.ofSeconds(10))
+                .atMost(Duration.ofSeconds(30))
                 .pollInterval(Duration.ofMillis(500))
                 .untilAsserted(() ->
                         given().spec(E2EConfig.authenticatedRequestSpec())

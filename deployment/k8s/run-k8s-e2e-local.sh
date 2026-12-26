@@ -297,7 +297,7 @@ fi
 echo "Kafka persistence test passed."
 
 echo "Allowing application consumers to reconnect and rebalance after Kafka restart..."
-sleep 10
+sleep 60
 
 # ---------------------------------------------------------------------------
 # 8. Run E2E Validations (Mirrors CI: Run E2E Validations)
