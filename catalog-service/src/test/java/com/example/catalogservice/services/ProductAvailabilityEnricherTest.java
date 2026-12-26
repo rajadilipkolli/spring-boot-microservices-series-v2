@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.services;
 
@@ -21,7 +20,6 @@ import com.example.common.multitenancy.TenantContext;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,11 +39,6 @@ class ProductAvailabilityEnricherTest {
 
     @InjectMocks private ProductAvailabilityEnricher enricher;
 
-    @AfterEach
-    void tearDown() {
-        TenantContext.clear();
-    }
-
     private ProductResponse product(long id, String code) {
         return new ProductResponse(
                 id,
@@ -59,7 +52,6 @@ class ProductAvailabilityEnricherTest {
 
     @Test
     void enrichWithAvailability_shouldUseProjectionOnFullHitWithoutCallingProxy() {
-        TenantContext.setTenantId("tenant-a");
         ProductResponse p1 = product(1L, "P100");
         ProductResponse p2 = product(2L, "P200");
         Pageable pageable = PageRequest.of(0, 10);
@@ -68,7 +60,8 @@ class ProductAvailabilityEnricherTest {
                 .thenReturn(Mono.just(Map.of("P100", 5, "P200", 0)));
 
         StepVerifier.create(
-                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L))
+                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L)
+                                .contextWrite(TenantContext.withReactorContext("tenant-a")))
                 .assertNext(page -> {
                     assertThat(page.data()).hasSize(2);
                     assertThat(page.data().get(0).productCode()).isEqualTo("P100");
@@ -84,7 +77,6 @@ class ProductAvailabilityEnricherTest {
 
     @Test
     void enrichWithAvailability_shouldCallProxyOnlyForMissingCodesAndWarmProjection() {
-        TenantContext.setTenantId("tenant-a");
         ProductResponse p1 = product(1L, "P100");
         ProductResponse p2 = product(2L, "P200");
         Pageable pageable = PageRequest.of(0, 10);
@@ -96,7 +88,8 @@ class ProductAvailabilityEnricherTest {
         when(projection.updateAvailability("tenant-a", "P200", 7)).thenReturn(Mono.empty());
 
         StepVerifier.create(
-                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L))
+                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L)
+                                .contextWrite(TenantContext.withReactorContext("tenant-a")))
                 .assertNext(page -> {
                     assertThat(page.data()).hasSize(2);
                     assertThat(page.data().get(0).productCode()).isEqualTo("P100");
@@ -112,7 +105,6 @@ class ProductAvailabilityEnricherTest {
 
     @Test
     void enrichWithAvailability_shouldCompleteWithInStockFalseOnProxyFailure() {
-        TenantContext.setTenantId("tenant-a");
         ProductResponse p1 = product(1L, "P100");
         ProductResponse p2 = product(2L, "P200");
         Pageable pageable = PageRequest.of(0, 10);
@@ -123,7 +115,8 @@ class ProductAvailabilityEnricherTest {
                 .thenReturn(Flux.error(new RuntimeException("inventory-service unavailable")));
 
         StepVerifier.create(
-                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L))
+                        enricher.enrichWithAvailability(Flux.just(p1, p2), pageable, 2L)
+                                .contextWrite(TenantContext.withReactorContext("tenant-a")))
                 .assertNext(page -> {
                     assertThat(page.data()).hasSize(2);
                     assertThat(page.data().get(0).productCode()).isEqualTo("P100");

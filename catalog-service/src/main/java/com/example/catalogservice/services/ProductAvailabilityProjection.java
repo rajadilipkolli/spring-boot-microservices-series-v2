@@ -1,12 +1,10 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.services;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +12,8 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.redis.core.ReactiveRedisOperations;
+import org.springframework.data.redis.core.ReactiveHashOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
 
@@ -29,10 +28,10 @@ public class ProductAvailabilityProjection {
     private static final Logger log = LoggerFactory.getLogger(ProductAvailabilityProjection.class);
     private static final String KEY_PREFIX = "catalog:availability:";
 
-    private final ReactiveRedisOperations<String, Object> redisOperations;
+    private final ReactiveHashOperations<String, String, String> availability;
 
-    public ProductAvailabilityProjection(ReactiveRedisOperations<String, Object> redisOperations) {
-        this.redisOperations = redisOperations;
+    public ProductAvailabilityProjection(ReactiveStringRedisTemplate redisTemplate) {
+        this.availability = redisTemplate.opsForHash();
     }
 
     /**
@@ -47,9 +46,8 @@ public class ProductAvailabilityProjection {
     public Mono<Void> updateAvailability(
             String tenantId, String productCode, int availableQuantity) {
         String key = key(tenantId);
-        return redisOperations
-                .opsForHash()
-                .put(key, productCode, availableQuantity)
+        return availability
+                .put(key, productCode, Integer.toString(availableQuantity))
                 .then()
                 .onErrorResume(ex -> {
                     log.warn(
@@ -75,10 +73,8 @@ public class ProductAvailabilityProjection {
             return Mono.just(Collections.emptyMap());
         }
         String key = key(tenantId);
-        List<Object> hashKeys = new ArrayList<>(productCodes);
-        return redisOperations
-                .opsForHash()
-                .multiGet(key, hashKeys)
+        return availability
+                .multiGet(key, productCodes)
                 .map(values -> {
                     Map<String, Integer> result = new HashMap<>();
                     int limit = Math.min(productCodes.size(), values.size());
@@ -109,8 +105,7 @@ public class ProductAvailabilityProjection {
      */
     public Mono<Integer> getAvailability(String tenantId, String productCode) {
         String key = key(tenantId);
-        return redisOperations
-                .opsForHash()
+        return availability
                 .get(key, productCode)
                 .mapNotNull(this::toInteger)
                 .onErrorResume(ex -> {
@@ -127,21 +122,18 @@ public class ProductAvailabilityProjection {
         return KEY_PREFIX + tenantId;
     }
 
-    private @Nullable Integer toInteger(@Nullable Object value) {
-        if (value instanceof Number number) {
-            return number.intValue();
+    private @Nullable Integer toInteger(@Nullable String value) {
+        if (value == null) {
+            return null;
         }
-        if (value instanceof String str) {
-            try {
-                return Integer.parseInt(str);
-            } catch (NumberFormatException ex) {
-                log.warn(
-                        "Invalid integer value '{}' in availability projection: {}",
-                        str,
-                        ex.getMessage());
-                return null;
-            }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException ex) {
+            log.warn(
+                    "Invalid integer value '{}' in availability projection: {}",
+                    value,
+                    ex.getMessage());
+            return null;
         }
-        return null;
     }
 }

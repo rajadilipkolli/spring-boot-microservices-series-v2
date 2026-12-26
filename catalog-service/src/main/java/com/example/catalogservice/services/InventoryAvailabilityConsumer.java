@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2021-2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.services;
 
@@ -13,7 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-@Configuration
+@Configuration("inventoryAvailabilityConsumerConfig")
 public class InventoryAvailabilityConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryAvailabilityConsumer.class);
@@ -33,13 +32,12 @@ public class InventoryAvailabilityConsumer {
                 projection
                         .updateAvailability(
                                 tenantId, event.productCode(), event.availableQuantity())
-                        .doOnError(
-                                ex ->
-                                        log.error(
-                                                "Failed to update availability for tenantId={} productCode={}",
-                                                tenantId,
-                                                event.productCode(),
-                                                ex))
+                        .doOnError(ex ->
+                                log.error(
+                                        "Failed to update availability for tenantId={} productCode={}",
+                                        tenantId,
+                                        event.productCode(),
+                                        ex))
                         .onErrorComplete()
                         .subscribe();
             } catch (Exception ex) {
