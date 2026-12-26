@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.services;
 
@@ -22,29 +21,22 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        redisOps.delete("catalog:availability:tenant-a", "catalog:availability:tenant-b")
-                .block();
+        redisOps.delete("catalog:availability:tenant-a", "catalog:availability:tenant-b").block();
     }
 
     @Test
     void shouldRoundTripAvailabilityAndIsolateTenants() {
-        StepVerifier.create(projection.updateAvailability("tenant-a", "P100", 10))
-                .verifyComplete();
-        StepVerifier.create(projection.updateAvailability("tenant-a", "P200", 0))
-                .verifyComplete();
-        StepVerifier.create(projection.updateAvailability("tenant-b", "P100", 25))
-                .verifyComplete();
+        StepVerifier.create(projection.updateAvailability("tenant-a", "P100", 10)).verifyComplete();
+        StepVerifier.create(projection.updateAvailability("tenant-a", "P200", 0)).verifyComplete();
+        StepVerifier.create(projection.updateAvailability("tenant-b", "P100", 25)).verifyComplete();
 
         StepVerifier.create(
                         projection.getAvailabilityBatch(
                                 "tenant-a", List.of("P100", "P200", "P300")))
-                .assertNext(result ->
-                        assertThat(result)
-                                .isEqualTo(Map.of("P100", 10, "P200", 0)))
+                .assertNext(result -> assertThat(result).isEqualTo(Map.of("P100", 10, "P200", 0)))
                 .verifyComplete();
 
-        StepVerifier.create(
-                        projection.getAvailabilityBatch("tenant-b", List.of("P100", "P200")))
+        StepVerifier.create(projection.getAvailabilityBatch("tenant-b", List.of("P100", "P200")))
                 .assertNext(result -> assertThat(result).isEqualTo(Map.of("P100", 25)))
                 .verifyComplete();
     }
