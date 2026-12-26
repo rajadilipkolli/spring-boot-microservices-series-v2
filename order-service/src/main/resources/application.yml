@@ -93,6 +93,8 @@ spring:
 
 ### the background-job-server and dashboard are disabled by default
 jobrunr:
+  database:
+    skip-create: true # Liquibase provisions the schema with the migration user.
   job-scheduler:
     enabled: true
   background-job-server:
