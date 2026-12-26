@@ -3,6 +3,10 @@
 - **Service**: `order-service` (`ORD`)
 - **Document Status**: `Approved`
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1e7ccbbdaaa02c5220141ebdefdea9abea17352a667845c66d76480103961328 -->
+
 | Requirement / Rule | Primary Source | Test Reference |
 | :--- | :--- | :--- |
 | `ORD-FR-001`, `ORD-BR-005` | `OrderController#createOrder`, `OrderCreationIdempotency` | `OrderControllerIT`, `OrderServiceTest`, `orders_create.yml` |
@@ -18,5 +22,7 @@
 | `ORD-FR-011` | `OrderRetryScheduler`, `OrderRetryService` | `OrderExternalizationIT` |
 | `ORD-BR-001` | `Order.java` | `OrderTest` |
 | `ORD-BR-002` | `01-create_orders_table.xml` | `OrderRepositoryTest` |
-| `ORD-BR-006`, `ORD-NFR-005` | `06-add-order-tenant-id-and-rls.sql`, `07-harden-order-rls-and-runtime-role.sql`, `09-order-creation-keys.sql`, `TenantDataAutoConfiguration`, `TenantSqlSessionHelper` | `OrderServiceRlsDataSourceIT` |
+| `ORD-BR-006`, `ORD-NFR-005` | `06-add-order-tenant-id-and-rls.sql`, `07-harden-order-rls-and-runtime-role.sql`, `09-order-creation-keys.sql`, `TenantDataAutoConfiguration`, `TenantSqlSessionHelper` | `OrderRepositoryTest#similaritySearchAndRlsIsolateTenantsUnderAppRuntime` |
 | `ORD-NFR-008` | `OrderServiceRuntimeHints` | `OrderServiceRuntimeHintsTest` |
+
+<!-- /coderabbit-ai-generated:v1 -->

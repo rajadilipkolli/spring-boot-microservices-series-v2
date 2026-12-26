@@ -1,14 +1,20 @@
 # Catalog Service (`catalog-service`) Specification Overview
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:7be7903544b5cae312df4e9231ae0c04b8750d2684eafc9cbb731ef7aeacebd8 -->
+
 - **Service Name**: `catalog-service`
 - **Service Prefix**: `CAT`
-- **Specification Version**: `1.1.0`
+- **Specification Version**: `1.1.1`
 - **Specification Status**: `Approved`
 - **Owner / Team**: Commerce Platform Squad
 - **Repository Location**: `catalog-service/`
 - **API Base Path**: `/catalog-service/api/catalog`
 
 ---
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Service Mission and Purpose
 
@@ -54,7 +60,16 @@ It enriches product reads with stock availability from `inventory-service` via `
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:add6f58ed190106252c76fc50388a13e839daa251a61fdc7f39824db44d836e8 -->
+
 ## 3. Change Log
+
+### [1.1.1] - 2026-12-26
+- **Fixed**: Clarified inventory breaker outcomes and repeated product creation requests.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### [1.1.0] - 2026-12-26
 - Expanded SDD to full service specification matching the `inventory-service` structure.

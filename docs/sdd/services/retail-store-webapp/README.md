@@ -1,14 +1,20 @@
 # Retail Store Webapp (`retail-store-webapp`) Specification Overview
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:d7444b9b0f1c0e4a027e6fa5b3bf96846cc3a1b7e465e21d4d24e9ea876ab0fe -->
+
 - **Service Name**: `retail-store-webapp`
 - **Service Prefix**: `WEB`
-- **Specification Version**: `1.0.0`
+- **Specification Version**: `1.0.1`
 - **Specification Status**: `Draft`
 - **Owner / Team**: Commerce Platform Squad
 - **Repository Location**: `retail-store-webapp/`
 - **Default Port**: `8080`
 
 ---
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Service Mission and Purpose
 
@@ -53,7 +59,16 @@ It also integrates directly with **Keycloak** (via the Keycloak Admin Client) fo
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2f598849754f4ab70d877495407d9a506cc688b1a9c920d816fa6b2889a34bba -->
+
 ## 3. Change Log
+
+### [1.0.1] - 2026-12-26
+- **Fixed**: Corrected the checkout sequence to show the JSON response and separate order details page request.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### [1.0.0] - 2026-12-20
 - **Baseline Release**: Reverse-engineered specification from `retail-store-webapp` source code, Testcontainers integration tests, and Playwright E2E suite.

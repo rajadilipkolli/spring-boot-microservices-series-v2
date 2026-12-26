@@ -2,6 +2,10 @@
 
 `api-gateway` does not participate in Kafka sagas. It performs a sequential HTTP orchestration for `POST /api/v1/generate`:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:e4c968c9f0a45dd5690362382eff927b5191ad9f6d8f2abc098636fad716b19d -->
+
 ```mermaid
 sequenceDiagram
     participant Caller
@@ -10,8 +14,8 @@ sequenceDiagram
     participant Inv as inventory-service
     participant Ord as order-service
 
-    Caller->>GW: POST /api/v1/generate?batchSize=N
-    GW->>GW: Generate workflow UUID (Idempotency-Key)
+    Caller->>GW: POST /api/v1/generate?batchSize=N (Idempotency-Key: caller-key)
+    GW->>GW: Generate a separate workflow UUID for downstream Idempotency-Key
     GW->>Cat: POST /catalog-service/api/catalog/generate
     Cat-->>GW: ServiceResult
     GW->>Inv: POST /inventory-service/api/inventory/generate
@@ -20,3 +24,5 @@ sequenceDiagram
     Ord-->>GW: ServiceResult
     GW-->>Caller: GenerationResponse (200 / 400 / 502 / 503 / 504 / 500)
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->

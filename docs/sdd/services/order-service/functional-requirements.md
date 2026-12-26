@@ -21,10 +21,16 @@
 
 ## Key Behavioral Scenarios
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:f4739f4e533861c7d3ca3de815a57a738c99e8541b2ba17126cf0c09b6e4ef4f -->
+
 - **`ORD-FR-001`**: Given a valid `OrderRequest` (and optional `Idempotency-Key`), when `POST /api/orders` is called, then the service verifies products via `ProductVerificationPort`, persists the `Order` (`status = NEW`) and `OrderOutboxEvent` in the same transaction, and returns `201 Created` with `Location: /api/orders/{id}`. Replaying the same `Idempotency-Key` within the same tenant returns the stored `OrderResponse`.
-- **`ORD-FR-003`**: Given an order ID and optional `delay` (seconds), when `GET /api/orders/{id}` executes, it returns `200 OK` or `404 Not Found`. If the `default` circuit breaker/rate limiter/bulkhead triggers, `hardcodedResponse` returns `503 Service Unavailable` with `OrderResponse.emptyResponse(id)`.
+- **`ORD-FR-003`**: Given an order ID and optional `delay` (seconds), when `GET /api/orders/{id}` executes, it returns `200 OK` or `404 Not Found`. The circuit breaker and rate limiter use `default`; the bulkhead uses `order-api`. If a resilience control triggers the circuit breaker fallback, `hardcodedResponse` returns `503 Service Unavailable` with `OrderResponse.emptyResponse(id)`.
 - **`ORD-FR-005`**: Given `term`, `mode=keyword|similarity`, optional `customerId`, `status`, and `threshold` (`0.0..1.0`), returns `200 OK` with `PagedResult<OrderResponse>`.
 - **`ORD-FR-007`**: Given an active order ID, marks `deleted = true` and returns `202 Accepted`. Missing or already deleted orders throw `OrderNotFoundException` (`404`).
 - **`ORD-FR-008`**: Given a required `Idempotency-Key` header and optional `batchSize` (`1..10000`), invokes `OrderGeneratorService#generateOrders` with the active tenant ID and returns `GenericResponse(true)`.
 - **`ORD-FR-010`**: Joins `payment-orders` and `stock-orders` by `tenantId:orderId:attemptId` within a 30s window + 30s grace period, calls `OrderManageService#confirm`, and emits non-null outcomes back to `orders` with the tenant header restored.
 - **`ORD-FR-011`**: Every minute, `OrderRetryScheduler#retryNewOrders` invokes `OrderRetryService#retryNewOrders`, which fetches `NEW` orders unmodified for more than 5 minutes via `find_retryable_new_orders`, binds each order's tenant context, assigns a new `attemptId`, publishes a new `OrderOutboxEvent`, and updates `lastModifiedDate`.
+
+<!-- /coderabbit-ai-generated:v1 -->

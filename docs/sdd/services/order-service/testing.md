@@ -5,6 +5,10 @@
 
 ## 1. Test Inventory
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:77170f69993cd0f905797b04d98ebef1dc2a1a9c0dfa96914f21387e7c4e269a -->
+
 | Test Class | Category | Focus |
 | :--- | :--- | :--- |
 | `OrderServiceArchitectureTest` | Architecture | ArchUnit rules for package and dependency boundaries. |
@@ -21,12 +25,14 @@
 | `OrderControllerIT` | Integration | End-to-end REST API tests with Testcontainers. |
 | `OrderManageServiceIT` | Integration | Saga confirmation persistence integration tests. |
 | `OrderExternalizationIT` | Integration | Spring Modulith outbox externalization to Kafka. |
-| `OrderServiceRlsDataSourceIT` | Integration | PostgreSQL RLS enforcement under `app_runtime`. |
+| `OrderRepositoryTest#similaritySearchAndRlsIsolateTenantsUnderAppRuntime` | Integration | PostgreSQL RLS enforcement under `app_runtime`. |
 | `DistributedTransactionFailureIT` | Integration | Failure handling across distributed transaction boundaries. |
 | `OrderServiceEdgeCasesIT` | Integration | Edge-case behavior. |
 | `OrderServicePerformanceIT` | Performance IT | QuickPerf-backed query and performance checks. |
 | `SwaggerConfigIntegrationTest` | Integration | OpenAPI / Swagger endpoint verification. |
 | `BaseContractTest` | Contract | Spring Cloud Contract base for `api-gateway` contracts. |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 2. Spring Cloud Contracts (`contracts/api-gateway/`)
 - `orders_list.yml`

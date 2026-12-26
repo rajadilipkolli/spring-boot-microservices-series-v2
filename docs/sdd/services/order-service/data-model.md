@@ -13,13 +13,17 @@
 - **Primary Key**: `id` (`BIGINT`, TSID generated in app via `TsidFactorySupplier`).
 - **RLS**: `ENABLE` + `FORCE ROW LEVEL SECURITY` (`tenant_isolation_orders`).
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fd59be62e6135b529eded4cdc1a24d727e8898ffd94900b90a94d620ae926c5e -->
+
 | Column | Type | Nullable | Default | Constraints / Purpose |
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `BIGINT` | No | None | PK (`pk_orders`). |
 | `tenant_id` | `VARCHAR(64)` | No | `'default'` | Tenant identifier (indexed `idx_orders_tenant_id`). |
 | `customer_id` | `BIGINT` | No | None | Customer identifier (indexed `idx_orders_customer_id`). |
 | `source` | `TEXT` / `VARCHAR(255)` | Yes | None | Failure source (e.g., `PAYMENT`, `INVENTORY`). |
-| `status` | `TEXT` / `VARCHAR(255)` | Yes | `'NEW'` | `OrderStatus` enum name. |
+| `status` | `TEXT` / `VARCHAR(255)` | Yes | None | `OrderStatus` enum name. An SQL insert that omits it stores `NULL`; the Java `Order` entity initializes it to `OrderStatus.NEW`. |
 | `delivery_address_line1` | `TEXT` | No | None | Embedded address line 1. |
 | `delivery_address_line2` | `TEXT` | Yes | None | Embedded address line 2. |
 | `delivery_address_city` | `TEXT` | No | None | Embedded city. |
@@ -32,6 +36,8 @@
 | `created_date` | `TIMESTAMPTZ` | Yes | None | Audit creation timestamp. |
 | `last_modified_by` | `TEXT` | Yes | None | Audit modifier. |
 | `last_modified_date` | `TIMESTAMPTZ` | Yes | None | Audit modification timestamp. |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### 1.2 `order_items`
 - **Primary Key**: `id` (`BIGINT`, TSID).

@@ -1,14 +1,20 @@
 # API Gateway (`api-gateway`) Specification Overview
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:97a4210a6e4aea926560f2aa3aac51c1773ec30d7b9a9effd3bb68b5fab0ad25 -->
+
 - **Service Name**: `api-gateway`
 - **Service Prefix**: `GW`
-- **Specification Version**: `1.1.0`
+- **Specification Version**: `1.1.1`
 - **Specification Status**: `Approved`
 - **Owner / Team**: Commerce Platform Squad
 - **Repository Location**: `api-gateway/`
 - **Default Port**: `8765`
 
 ---
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Service Mission and Purpose
 
@@ -53,7 +59,16 @@ The **API Gateway** is the reactive edge gateway built on **Spring Cloud Gateway
 
 ---
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:bc35471cf6dcc34d6973e5b12e22244ade522d9f1213319479df3230e8268e63 -->
+
 ## 3. Change Log
+
+### [1.1.1] - 2026-12-26
+- **Fixed**: Clarified tenant filter configuration and the generation request and response contract.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ### [1.1.0] - 2026-12-26
 - Expanded SDD to full service specification matching the `inventory-service` structure.

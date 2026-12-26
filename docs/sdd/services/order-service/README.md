@@ -1,13 +1,19 @@
 # Order Service (`order-service`) Specification Overview
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:1a5fadf32b7ea5716692cf85f95d96137928e94a63e46ad465f7f43eae76e2c7 -->
+
 - **Service Name**: `order-service`
 - **Service Prefix**: `ORD`
-- **Specification Version**: `1.1.0`
+- **Specification Version**: `1.1.1`
 - **Specification Status**: `Approved`
 - **Repository Location**: `order-service/`
 - **Base Context Path**: `/order-service`
 - **API Base Path**: `/order-service/api/orders`
 - **Default Port**: `18282` (JobRunr Dashboard: `28282`)
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Service Mission
 Order orchestration microservice built with **Spring MVC**, **Spring Data JPA (PostgreSQL with RLS under `app_runtime`)**, **Kafka Streams** (`KafkaStreamsConfig`), **Spring Modulith** event externalization (`EventExternalizationConfig`, `OrderOutboxEvent`), **JobRunr** retry scheduling (`10-create-jobrunr-tables.sql`, `jobrunr.database.skip-create: true`), and transactional idempotent order creation (`OrderCreationIdempotency`). Coordinates order sagas with `inventory-service`, `payment-service`, and `catalog-service`.
@@ -30,9 +36,20 @@ Order orchestration microservice built with **Spring MVC**, **Spring Data JPA (P
 | [Traceability Matrix](traceability-matrix.md) | Traceability | Mapping from FR/BR/NFR IDs to source classes and tests. |
 | [Open Questions](open-questions.md) | Open Issues (`ORD-Q-001`–`ORD-Q-003`) | Config discrepancies and improvement proposals. |
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:80850dd98f668a71d44ef9416a93ddf48337cecbc892e92e442455fd17a3f7ca -->
+
 ### Diagrams
 - [Context Diagram](diagrams/context-diagram.md) — System and messaging topology.
 - [Component Diagram](diagrams/component-diagram.md) — Internal layers and dependencies.
 - [ER Diagram](diagrams/er-diagram.md) — Core relational schema.
 - [Saga Sequence Diagram](diagrams/saga-sequence-diagram.md) — End-to-end order saga flow.
 - [State Diagram](diagrams/state-diagram.md) — `Order` lifecycle transitions.
+
+## 3. Change Log
+
+### [1.1.1] - 2026-12-26
+- **Fixed**: Corrected the order status default, bulkhead name, and RLS test reference; clarified idempotency and outbox delivery.
+
+<!-- /coderabbit-ai-generated:v1 -->
