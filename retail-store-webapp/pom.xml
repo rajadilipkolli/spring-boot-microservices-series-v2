@@ -17,7 +17,7 @@
 
     <properties>
         <java.version>25</java.version>
-        <spring-cloud-contract.version>5.0.3</spring-cloud-contract.version>
+        <stubborn-contract.version>0.2.5</stubborn-contract.version>
         <spotless.version>3.12.0</spotless.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
@@ -174,9 +174,9 @@
             </exclusions>
         </dependency>
         <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-contract-stub-runner</artifactId>
-            <version>${spring-cloud-contract.version}</version>
+            <groupId>sh.stubborn</groupId>
+            <artifactId>stubborn-contract-starter-stub-runner</artifactId>
+            <version>${stubborn-contract.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

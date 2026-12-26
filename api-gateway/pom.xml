@@ -18,7 +18,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-cloud.version>2026.0.1</spring-cloud.version>
-        <spring-cloud-contract.version>5.0.3</spring-cloud-contract.version>
+        <stubborn-contract.version>0.2.5</stubborn-contract.version>
         <rest-assured.version>7.0.1</rest-assured.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
@@ -185,15 +185,15 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-contract-verifier</artifactId>
-            <version>${spring-cloud-contract.version}</version>
+            <groupId>sh.stubborn</groupId>
+            <artifactId>stubborn-contract-starter-verifier</artifactId>
+            <version>${stubborn-contract.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-contract-stub-runner</artifactId>
-            <version>${spring-cloud-contract.version}</version>
+            <groupId>sh.stubborn</groupId>
+            <artifactId>stubborn-contract-starter-stub-runner</artifactId>
+            <version>${stubborn-contract.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -245,9 +245,9 @@
                 </executions>
             </plugin>
             <plugin>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-contract-maven-plugin</artifactId>
-                <version>${spring-cloud-contract.version}</version>
+                <groupId>sh.stubborn</groupId>
+                <artifactId>stubborn-contract-maven-plugin</artifactId>
+                <version>${stubborn-contract.version}</version>
                 <extensions>true</extensions>
                 <configuration>
                     <testFramework>JUNIT5</testFramework>

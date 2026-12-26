@@ -14,10 +14,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.cloud.contract.stubrunner.spring.AutoConfigureStubRunner;
-import org.springframework.cloud.contract.stubrunner.spring.StubRunnerProperties;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import sh.stubborn.contract.stubrunner.StubsMode;
+import sh.stubborn.contract.stubrunner.spring.AutoConfigureStubRunner;
 
 /**
  * Base test class for Spring Cloud Contract verification in {@code api-gateway}. Loads downstream
@@ -37,7 +37,7 @@ import org.springframework.test.context.ActiveProfiles;
             "com.example.paymentservice:payment-service:+:stubs:0",
             "com.example.inventoryservice:inventory-service:+:stubs:0"
         },
-        stubsMode = StubRunnerProperties.StubsMode.LOCAL)
+        stubsMode = StubsMode.LOCAL)
 @ActiveProfiles("test")
 @Import(ContainerConfig.class)
 public abstract class BaseContractTest {

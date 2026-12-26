@@ -292,9 +292,9 @@
         </dependency>
         <!-- End of QuickPerf dependencies -->
         <dependency>
-            <groupId>org.springframework.cloud</groupId>
-            <artifactId>spring-cloud-starter-contract-verifier</artifactId>
-            <version>5.0.3</version>
+            <groupId>sh.stubborn</groupId>
+            <artifactId>stubborn-contract-starter-verifier</artifactId>
+            <version>0.2.5</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -336,9 +336,9 @@
     <build>
         <plugins>
             <plugin>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-contract-maven-plugin</artifactId>
-                <version>5.0.3</version>
+                <groupId>sh.stubborn</groupId>
+                <artifactId>stubborn-contract-maven-plugin</artifactId>
+                <version>0.2.5</version>
                 <extensions>true</extensions>
                 <configuration>
                     <testFramework>JUNIT5</testFramework>
