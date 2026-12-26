@@ -87,6 +87,12 @@ spring:
               LOG_QUERIES_SLOWER_THAN_MS: 250
         jdbc:
           time_zone: UTC
+  http:
+    clients:
+      imperative:
+        factory: jdk
+      connect-timeout: PT3S
+      read-timeout: PT5S
   testcontainers:
     beans:
       startup: parallel

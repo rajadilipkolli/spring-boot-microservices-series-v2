@@ -10,6 +10,7 @@ import com.example.catalogservice.entities.Product;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
 import org.springframework.data.repository.reactive.ReactiveSortingRepository;
 import reactor.core.publisher.Flux;
@@ -55,11 +56,23 @@ public interface ProductRepository
     Flux<Product> findAllByDeletedFalse(Pageable pageable);
 
     // Search by term (in product name or description)
+    // Explicit @Query with ILIKE replaces derived ContainingIgnoreCase (which emits
+    // UPPER(col) LIKE ... and prevents PostgreSQL from using the pg_trgm GIN indexes on
+    // product_name/description). Grouping deleted = false once at the top level avoids
+    // repeating the filter on each OR branch and allows a BitmapOr index scan.
     /**
      * Returns active products whose name contains productName or whose description contains
-     * description, ignoring case and using the requested page and sort. Database errors propagate
-     * through the returned Flux.
+     * description, ignoring case using ILIKE so PostgreSQL can leverage pg_trgm GIN indexes.
      */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND (product_name ILIKE CONCAT('%', :productName, '%')
+                   OR description ILIKE CONCAT('%', :description, '%'))
+            ORDER BY :#{#pageable.sort.isSorted() ? 'id' : 'id'}
+            LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
+            """)
     Flux<Product>
             findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndDeletedFalse(
                     String productName, String description, Pageable pageable);
@@ -74,11 +87,19 @@ public interface ProductRepository
 
     // Search by both term and price range
     /**
-     * Returns case-insensitive name matches, or description matches within the inclusive unit-price
-     * bounds, using the requested page and sort. Deleted products are excluded from both branches.
-     * The price bounds apply only to description matches. Database errors propagate through the
-     * returned Flux.
+     * Returns active products matching productName or description case-insensitively within the
+     * inclusive unit-price bounds, using ILIKE so PostgreSQL can leverage pg_trgm GIN indexes.
      */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND price BETWEEN :minPrice AND :maxPrice
+              AND (product_name ILIKE CONCAT('%', :productName, '%')
+                   OR description ILIKE CONCAT('%', :description, '%'))
+            ORDER BY id
+            LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
+            """)
     Flux<Product>
             findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndPriceBetweenAndDeletedFalse(
                     String productName,

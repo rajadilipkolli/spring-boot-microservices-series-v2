@@ -17,6 +17,8 @@ import com.example.catalogservice.repositories.ProductRepository;
 import com.example.common.dto.PagedResult;
 import com.example.common.logging.Loggable;
 import com.example.common.multitenancy.TenantContext;
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import io.hypersistence.tsid.TSID;
 import io.micrometer.observation.annotation.Observed;
 import java.math.BigDecimal;
@@ -88,6 +90,12 @@ public class ProductService {
         this.productCacheGenerationRepository = productCacheGenerationRepository;
     }
 
+    private final AsyncCache<String, PagedResult<ProductResponse>> hotPageCache =
+            Caffeine.newBuilder()
+                    .expireAfterWrite(Duration.ofSeconds(20))
+                    .maximumSize(200)
+                    .buildAsync();
+
     /**
      * Returns a product page with availability, caching the entire result for five minutes. Redis
      * failures are tolerated; database, missing-generation, and unhandled inventory errors are
@@ -103,6 +111,27 @@ public class ProductService {
     @Observed(name = "product.findAll", contextualName = "find-all-products")
     public Mono<PagedResult<ProductResponse>> findAllProducts(
             int pageNo, int pageSize, String sortBy, String sortDir) {
+        if (pageNo <= 1) {
+            return Mono.deferContextual(ctx -> {
+                String tenant = resolveTenant(ctx);
+                String key = tenant + ":" + pageNo + ":" + pageSize + ":" + sortBy + ":" + sortDir;
+                return Mono.fromFuture(
+                        hotPageCache.get(
+                                key,
+                                (k, executor) ->
+                                        cached(
+                                                t ->
+                                                        productsPageCacheKey(
+                                                                t, pageNo, pageSize, sortBy,
+                                                                sortDir),
+                                                () ->
+                                                        fetchAllProductsFromDb(
+                                                                pageNo, pageSize, sortBy,
+                                                                sortDir))
+                                                .contextWrite(ctx)
+                                                .toFuture()));
+            });
+        }
         return cached(
                 tenant -> productsPageCacheKey(tenant, pageNo, pageSize, sortBy, sortDir),
                 () -> fetchAllProductsFromDb(pageNo, pageSize, sortBy, sortDir));
@@ -524,11 +553,11 @@ public class ProductService {
                 productResponseFlux, pageable, totalCount);
     }
 
-    private static String resolveTenant(ContextView contextView) {
+    private String resolveTenant(ContextView contextView) {
         return TenantContext.getFromReactorContext(contextView).orElse("default");
     }
 
-    private static String productsPageCacheKey(
+    private String productsPageCacheKey(
             String tenant, int pageNo, int pageSize, String sortBy, String sortDir) {
         return CACHE_KEY_VERSION
                 + ":"
@@ -543,7 +572,7 @@ public class ProductService {
                 + sortDir.toLowerCase(Locale.ROOT);
     }
 
-    private static String productIdCacheKey(String tenant, Long id) {
+    private String productIdCacheKey(String tenant, Long id) {
         return CACHE_KEY_VERSION + ":" + tenant + ":product:" + id;
     }
 
@@ -551,7 +580,7 @@ public class ProductService {
      * Builds a generation-free, tenant-scoped cache key using locale-independent lowercase product
      * codes.
      */
-    private static String productCodeCacheKey(String tenant, String productCode) {
+    private String productCodeCacheKey(String tenant, String productCode) {
         return CACHE_KEY_VERSION
                 + ":"
                 + tenant

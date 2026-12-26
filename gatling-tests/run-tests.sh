@@ -3,7 +3,7 @@
 # Default values
 TEST_PROFILE="standard"
 BASE_URL="http://localhost:8765"
-USERS=20
+USERS=40
 DURATION=300
 
 # Parse command line arguments
