@@ -555,3 +555,79 @@ if [[ "$TEARDOWN" == "true" ]]; then
   echo "=> Tearing down Kind cluster as requested..."
   kind delete cluster --name "$CLUSTER_NAME"
 fi
+
+# ---------------------------------------------------------------------------
+# 12. Validate Ingress Security (prod overlay only)
+# ---------------------------------------------------------------------------
+if [[ "$OVERLAY" == "prod" ]]; then
+  echo "=> Step 12: Validating Ingress Security (HTTPS redirect & public JobRunr isolation)..."
+  redirect_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: retailstore.local" http://localhost || echo "000")
+  if [[ "$redirect_code" != "308" && "$redirect_code" != "301" ]]; then
+    echo "ERROR: Expected 301/308 redirect for http://retailstore.local, got ${redirect_code}" >&2
+    exit 1
+  fi
+  jobrunr_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: jobrunr.local" http://localhost || echo "000")
+  if [[ "$jobrunr_code" != "404" ]]; then
+    echo "ERROR: Expected 404 (not exposed on public Gateway) for http://jobrunr.local, got ${jobrunr_code}" >&2
+    exit 1
+  fi
+  echo "Ingress security validation passed (redirect=${redirect_code}, public jobrunr=${jobrunr_code})."
+fi
+
+# ---------------------------------------------------------------------------
+# 13. Optional: KEDA / HPA Autoscaling Load Test (opt-in via RUN_AUTOSCALING_TEST=true)
+# ---------------------------------------------------------------------------
+if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
+  echo "=> Step 13: Running KEDA/HPA Autoscaling Load Test..."
+  KEDA_VERSION="${KEDA_VERSION:-v2.16.1}"
+  kubectl apply --server-side -f "https://github.com/kedacore/keda/releases/download/${KEDA_VERSION}/keda-${KEDA_VERSION#v}.yaml"
+  kubectl wait --for=condition=ready pod -l app=keda-operator -n keda --timeout=120s
+
+  kubectl apply -k "$PROJECT_ROOT/deployment/k8s/overlays/autoscaling/"
+
+  if [[ "$OVERLAY" == "prod" ]]; then
+    API_BASE="https://api.retailstore.local"
+    TOKEN_URL="https://keycloak.local/realms/retailstore/protocol/openid-connect/token"
+    CURL_TLS_FLAGS=(-k)
+  else
+    API_BASE="http://api.retailstore.local"
+    TOKEN_URL="http://keycloak.local/realms/retailstore/protocol/openid-connect/token"
+    CURL_TLS_FLAGS=()
+  fi
+
+  OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}"
+  E2E_ADMIN_USER="${E2E_ADMIN_USER:-retail}"
+  E2E_ADMIN_PASS="${E2E_ADMIN_PASS:-demo-throwaway-retail-pass}"
+  AUTH_TOKEN=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "$TOKEN_URL" \
+    -d "grant_type=password" \
+    -d "client_id=retailstore-webapp" \
+    -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
+    -d "username=${E2E_ADMIN_USER}" \
+    -d "password=${E2E_ADMIN_PASS}" \
+    -d "scope=openid email" | jq -r '.access_token')
+
+  CUSTOMER_ID=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/payment-service/api/customers" \
+    -H "Authorization: Bearer ${AUTH_TOKEN}" \
+    -H "Content-Type: application/json" \
+    -d '{"name":"LoadTest","email":"load@test.com","phone":"123456789","address":"Test Addr","amountAvailable":1000000}' | jq -r '.customerId')
+  echo "Created load-test customer ID: ${CUSTOMER_ID}"
+
+  LOAD_REQUESTS="${LOAD_REQUESTS:-200}"
+  LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-10}"
+  echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
+  seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
+    curl -s -o /dev/null "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/order-service/api/orders" \
+      -H "Authorization: Bearer ${AUTH_TOKEN}" \
+      -H "Content-Type: application/json" \
+      -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"P0001\",\"quantity\":1,\"productPrice\":0.1}],\"deliveryAddress\":{\"addressLine1\":\"string\",\"addressLine2\":\"string\",\"city\":\"string\",\"state\":\"string\",\"zipCode\":\"string\",\"country\":\"string\"}}" || true
+
+  echo "Waiting for autoscaler to trigger..."
+  sleep 60
+  replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
+  echo "inventory-service replicas: ${replicas}"
+  if (( replicas <= 1 )); then
+    echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
+    exit 1
+  fi
+  echo "Autoscaling triggered successfully!"
+fi
