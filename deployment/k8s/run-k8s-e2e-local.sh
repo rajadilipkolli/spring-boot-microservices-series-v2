@@ -55,9 +55,15 @@ collect_diagnostics() {
   kubectl describe pods -n "$NAMESPACE" > "$DIAG_DIR/describe-pods.txt" 2>&1 || true
   kubectl get pods -A -o wide > "$DIAG_DIR/all-pods.txt" 2>&1 || true
   for pod in $(kubectl get pods -n "$NAMESPACE" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
-    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --tail=200 > "$DIAG_DIR/logs/${pod}.log" 2>&1 || true
-    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --previous --tail=200 > "$DIAG_DIR/logs/${pod}.previous.log" 2>&1 || true
+    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --tail=-1 > "$DIAG_DIR/logs/${pod}.log" 2>&1 || true
+    kubectl logs -n "$NAMESPACE" "$pod" --all-containers --previous --tail=-1 > "$DIAG_DIR/logs/${pod}.previous.log" 2>&1 || true
   done
+  kafka_pod=$(kubectl get pods -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  if [[ -n "$kafka_pod" ]]; then
+    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" "pod/$kafka_pod" -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --all-groups --describe > "$DIAG_DIR/kafka-consumer-groups.txt" 2>&1 || true
+  else
+    MSYS_NO_PATHCONV=1 kubectl exec -n "$NAMESPACE" statefulset/kafka -- /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --all-groups --describe > "$DIAG_DIR/kafka-consumer-groups.txt" 2>&1 || true
+  fi
 }
 trap collect_diagnostics EXIT
 
@@ -579,6 +585,9 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
   kubectl wait --for=condition=ready pod -l app=keda-operator -n keda --timeout=120s
 
   kubectl apply -k "$PROJECT_ROOT/deployment/k8s/overlays/autoscaling/"
+  for svc in api-gateway catalog-service inventory-service order-service payment-service; do
+    kubectl rollout status "deployment/${svc}" -n "$NAMESPACE" --timeout=180s
+  done
 
   if [[ "$OVERLAY" == "prod" ]]; then
     API_BASE="https://api.retailstore.local"
@@ -607,8 +616,19 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
   PRODUCT_CODE="LOAD-${LOAD_RUN_ID}"
   load_curl=(curl -fsS --max-time 30 "${CURL_TLS_FLAGS[@]}" -H "Authorization: Bearer ${AUTH_TOKEN}" -H "Content-Type: application/json")
 
-  "${load_curl[@]}" -o /dev/null -X POST "${API_BASE}/catalog-service/api/catalog" \
-    -d "{\"productCode\":\"${PRODUCT_CODE}\",\"productName\":\"Autoscaling test product\",\"price\":0.10}"
+  catalog_ready=false
+  for ((attempt=0; attempt<12; attempt++)); do
+    if "${load_curl[@]}" -o /dev/null -X POST "${API_BASE}/catalog-service/api/catalog" \
+      -d "{\"productCode\":\"${PRODUCT_CODE}\",\"productName\":\"Autoscaling test product\",\"price\":0.10}"; then
+      catalog_ready=true
+      break
+    fi
+    sleep 5
+  done
+  if [[ "$catalog_ready" != "true" ]]; then
+    echo "ERROR: Failed to create catalog product ${PRODUCT_CODE} via ${API_BASE} after retries." >&2
+    exit 1
+  fi
   inventory_ready=false
   for ((attempt=0; attempt<30; attempt++)); do
     if "${load_curl[@]}" -o /dev/null "${API_BASE}/inventory-service/api/inventory/${PRODUCT_CODE}" 2>/dev/null; then
