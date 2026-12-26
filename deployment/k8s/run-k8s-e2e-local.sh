@@ -20,9 +20,16 @@
 #    (uses HTTPS + truststore/--cacert for prod)
 # 7. Validates NetworkPolicy and PodDisruptionBudget resources
 # 8. Validates Kafka persistence (StatefulSet for ci, Strimzi pod for prod)
-# 9. Automatically collects diagnostics (resources, events, SecretStores,
-#    ExternalSecrets, certificates, gateways, routes, and pod logs) into
-#    k8s-diagnostics/ via EXIT trap on any non-zero exit before teardown
+# 9. Validates NetworkPolicy isolation
+# 10. Validates PodDisruptionBudgets
+# 11. Validates Rollout and Deployment strategy
+# 12. For 'prod' overlay: validates Ingress Security (HTTPS redirect & public
+#     JobRunr isolation returning 404 on public Gateway)
+# 13. Optional (RUN_AUTOSCALING_TEST=true): installs KEDA, applies the
+#     autoscaling overlay, and runs a bounded authenticated load test
+# 14. Automatically collects diagnostics (resources, events, SecretStores,
+#     ExternalSecrets, certificates, gateways, routes, and pod logs) into
+#     k8s-diagnostics/ via EXIT trap on any non-zero exit before teardown
 # ---------------------------------------------------------------------------
 set -Eeuo pipefail
 
@@ -544,18 +551,6 @@ echo "=> Step 11: Validating Rollout Strategy..."
 kubectl rollout restart deployment/catalog-service -n "$NAMESPACE"
 kubectl rollout status deployment/catalog-service -n "$NAMESPACE" --timeout=120s
 
-echo "=========================================="
-echo " All Local Kubernetes E2E Tests Succeeded!"
-echo "=========================================="
-
-# ---------------------------------------------------------------------------
-# Teardown (if requested)
-# ---------------------------------------------------------------------------
-if [[ "$TEARDOWN" == "true" ]]; then
-  echo "=> Tearing down Kind cluster as requested..."
-  kind delete cluster --name "$CLUSTER_NAME"
-fi
-
 # ---------------------------------------------------------------------------
 # 12. Validate Ingress Security (prod overlay only)
 # ---------------------------------------------------------------------------
@@ -630,4 +625,16 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     exit 1
   fi
   echo "Autoscaling triggered successfully!"
+fi
+
+echo "=========================================="
+echo " All Local Kubernetes E2E Tests Succeeded!"
+echo "=========================================="
+
+# ---------------------------------------------------------------------------
+# Teardown (if requested)
+# ---------------------------------------------------------------------------
+if [[ "$TEARDOWN" == "true" ]]; then
+  echo "=> Tearing down Kind cluster as requested..."
+  kind delete cluster --name "$CLUSTER_NAME"
 fi
