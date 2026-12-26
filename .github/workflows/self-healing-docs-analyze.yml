@@ -1,11 +1,8 @@
 name: Self-Healing Docs Analyze
 
 on:
-  pull_request:
-    types:
-      - opened
-      - synchronize
-      - reopened
+  schedule:
+    - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
       scan_mode:
@@ -28,7 +25,7 @@ jobs:
     timeout-minutes: 240
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event_name == 'schedule'
 
     services:
       pgvector:
