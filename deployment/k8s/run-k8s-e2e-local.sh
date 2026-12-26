@@ -590,31 +590,52 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     CURL_TLS_FLAGS=()
   fi
 
-  OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}"
+  OAUTH2_CLIENT_SECRET="${OAUTH2_CLIENT_SECRET:-$TF_VAR_webapp_client_secret}"
   E2E_ADMIN_USER="${E2E_ADMIN_USER:-retail}"
-  E2E_ADMIN_PASS="${E2E_ADMIN_PASS:-demo-throwaway-retail-pass}"
-  AUTH_TOKEN=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "$TOKEN_URL" \
-    -d "grant_type=password" \
-    -d "client_id=retailstore-webapp" \
-    -d "client_secret=${OAUTH2_CLIENT_SECRET}" \
-    -d "username=${E2E_ADMIN_USER}" \
-    -d "password=${E2E_ADMIN_PASS}" \
-    -d "scope=openid email" | jq -r '.access_token')
-
-  CUSTOMER_ID=$(curl -sf "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/payment-service/api/customers" \
-    -H "Authorization: Bearer ${AUTH_TOKEN}" \
-    -H "Content-Type: application/json" \
-    -d '{"name":"LoadTest","email":"load@test.com","phone":"123456789","address":"Test Addr","amountAvailable":1000000}' | jq -r '.customerId')
-  echo "Created load-test customer ID: ${CUSTOMER_ID}"
+  E2E_ADMIN_PASS="${E2E_ADMIN_PASS:-$KEYCLOAK_RETAIL_PASSWORD}"
+  AUTH_TOKEN=$(curl -fsS "${CURL_TLS_FLAGS[@]}" -X POST "$TOKEN_URL" \
+    --data-urlencode "grant_type=password" \
+    --data-urlencode "client_id=retailstore-webapp" \
+    --data-urlencode "client_secret=${OAUTH2_CLIENT_SECRET}" \
+    --data-urlencode "username=${E2E_ADMIN_USER}" \
+    --data-urlencode "password=${E2E_ADMIN_PASS}" \
+    --data-urlencode "scope=openid email" | jq -er '.access_token | select(length > 0)')
 
   LOAD_REQUESTS="${LOAD_REQUESTS:-200}"
   LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-10}"
+  LOAD_RUN_ID="$(date +%s)-$$"
+  PRODUCT_CODE="LOAD-${LOAD_RUN_ID}"
+  load_curl=(curl -fsS --max-time 30 "${CURL_TLS_FLAGS[@]}" -H "Authorization: Bearer ${AUTH_TOKEN}" -H "Content-Type: application/json")
+
+  "${load_curl[@]}" -o /dev/null -X POST "${API_BASE}/catalog-service/api/catalog" \
+    -d "{\"productCode\":\"${PRODUCT_CODE}\",\"productName\":\"Autoscaling test product\",\"price\":0.10}"
+  inventory_ready=false
+  for ((attempt=0; attempt<30; attempt++)); do
+    if "${load_curl[@]}" -o /dev/null "${API_BASE}/inventory-service/api/inventory/${PRODUCT_CODE}" 2>/dev/null; then
+      inventory_ready=true
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$inventory_ready" != "true" ]]; then
+    echo "ERROR: Inventory was not provisioned for ${PRODUCT_CODE}." >&2
+    exit 1
+  fi
+  "${load_curl[@]}" -o /dev/null -X PUT "${API_BASE}/inventory-service/api/inventory/product/${PRODUCT_CODE}" \
+    -d "{\"productCode\":\"${PRODUCT_CODE}\",\"availableQuantity\":${LOAD_REQUESTS}}"
+
+  CUSTOMER_ID=$("${load_curl[@]}" -X POST "${API_BASE}/payment-service/api/customers" \
+    -d "{\"name\":\"Load Test\",\"email\":\"load-${LOAD_RUN_ID}@example.com\",\"phone\":\"1234567890\",\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\",\"amountAvailable\":1000000}" \
+    | jq -er '.customerId')
+  if [[ ! "$CUSTOMER_ID" =~ ^[1-9][0-9]*$ ]]; then
+    echo "ERROR: Customer creation did not return a numeric ID." >&2
+    exit 1
+  fi
+
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
-    curl -s -o /dev/null "${CURL_TLS_FLAGS[@]}" -X POST "${API_BASE}/order-service/api/orders" \
-      -H "Authorization: Bearer ${AUTH_TOKEN}" \
-      -H "Content-Type: application/json" \
-      -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"P0001\",\"quantity\":1,\"productPrice\":0.1}],\"deliveryAddress\":{\"addressLine1\":\"string\",\"addressLine2\":\"string\",\"city\":\"string\",\"state\":\"string\",\"zipCode\":\"string\",\"country\":\"string\"}}" || true
+    "${load_curl[@]}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
+    -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
 
   echo "Waiting for autoscaler to trigger..."
   sleep 60
