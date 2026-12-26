@@ -79,7 +79,7 @@ commands:
               curl -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
               chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
             fi
-      - kubernetes/install-kubectl
+      - kubernetes/install_kubectl
       - helm/install_helm_client
 
 # Define a job to be invoked later in a workflow.
