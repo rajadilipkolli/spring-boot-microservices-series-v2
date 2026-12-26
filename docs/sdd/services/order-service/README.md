@@ -16,7 +16,7 @@
 <!-- /coderabbit-ai-generated:v1 -->
 
 ## 1. Service Mission
-Order orchestration microservice built with **Spring MVC**, **Spring Data JPA (PostgreSQL with RLS under `app_runtime`)**, **Kafka Streams** (`KafkaStreamsConfig`), **Spring Modulith** event externalization (`EventExternalizationConfig`, `OrderOutboxEvent`), **JobRunr** retry scheduling (`10-create-jobrunr-tables.sql`, `jobrunr.database.skip-create: true`), and transactional idempotent order creation (`OrderCreationIdempotency`). Coordinates order sagas with `inventory-service`, `payment-service`, and `catalog-service`.
+Order orchestration microservice built with **Spring MVC**, **Spring Data JPA (PostgreSQL with RLS; `app_runtime` in deployments that configure it, `appuser` in the checked-in `local` profile)**, **Kafka Streams** (`KafkaStreamsConfig`), **Spring Modulith** event externalization (`EventExternalizationConfig`, `OrderOutboxEvent`), **JobRunr** retry scheduling (`10-create-jobrunr-tables.sql`, `jobrunr.database.skip-create: true`), and transactional idempotent order creation (`OrderCreationIdempotency`). Coordinates order sagas with `inventory-service`, `payment-service`, and `catalog-service`.
 
 ## 2. Specification Index
 

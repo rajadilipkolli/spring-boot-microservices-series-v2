@@ -9,15 +9,15 @@ erDiagram
         boolean deleted
     }
     OUTBOX_EVENTS {
-        bigint id PK
+        uuid id PK
         string tenant_id
         string status
         jsonb payload
     }
     PRODUCT_CACHE_GENERATION {
-        bigint id PK
-        bigint generation
+        string id PK
+        string generation
     }
 ```
 
-> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities verified from migrations `01`–`09`. `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).
+> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities. Entity field types reflect the Java domain model (`OutboxEvent.id` is `UUID`; `ProductCacheGeneration.generation` is `String`). `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).

@@ -8,4 +8,9 @@ stateDiagram-v2
     PENDING --> REPLAYED : POST /{id}/replay (Kafka ack)
     PENDING --> PENDING : replay failed / timeout
     PENDING --> QUARANTINED : POST /{id}/quarantine
+    REPLAYED --> REPLAYED : POST /{id}/replay (publishes again)
+    QUARANTINED --> REPLAYED : POST /{id}/replay (publishes again)
+    REPLAYED --> QUARANTINED : POST /{id}/quarantine
 ```
+
+> Note: `DltRecordService` does not check current status before replay or quarantine, so both operations can be invoked on `REPLAYED` and `QUARANTINED` records as well as `PENDING`.

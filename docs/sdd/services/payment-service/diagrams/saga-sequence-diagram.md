@@ -10,9 +10,8 @@ sequenceDiagram
     participant Pub as OutboxPublisher (ShedLock)
 
     Kafka->>Pay: Order event (reserve / capture / release)
-    Pay->>DB: Check processed_messages
-    Pay->>Engine: Execute ledger strategy
-    Engine->>Ledger: Execute provider command
+    Pay->>Engine: Execute ledger strategy (operation-key deduplication)
+    Engine->>Ledger: Execute provider command (downstream-key deduplication)
     Ledger->>DB: Update customers + insert ledger_entries (REQUIRES_NEW tx)
     Ledger-->>Engine: Return provider result (committed)
     Engine->>DB: Complete payment_operations + update outbox_events replies (later tx)

@@ -49,7 +49,7 @@ This document specifies the domain invariants, state transition constraints, ten
 - **Enforcement**: `OrderCreationIdempotency#createOrReplay` and `09-order-creation-keys.sql`.
 
 ### ORD-BR-006: Strict PostgreSQL Row-Level Security
-- **Statement**: Runtime database access runs as `app_runtime` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`). `orders`, `order_items`, and `order_creation_keys` enforce `FORCE ROW LEVEL SECURITY` with `tenant_id = NULLIF(current_setting('app.current_tenant', true), '')`. Cross-tenant discovery of retryable `NEW` orders uses the `SECURITY DEFINER` function `find_retryable_new_orders(timestamptz)`.
+- **Statement**: In deployments configured with `spring.datasource.username=app_runtime` (such as Kubernetes), runtime database access runs as `app_runtime` (`NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`). The checked-in `local` profile configures `spring.datasource.username=appuser` instead; the effective RLS behavior depends on that configured database user's actual PostgreSQL role properties (do not assume `appuser` bypasses RLS solely from its name). `orders`, `order_items`, and `order_creation_keys` enforce `FORCE ROW LEVEL SECURITY` with `tenant_id = NULLIF(current_setting('app.current_tenant', true), '')`. Cross-tenant discovery of retryable `NEW` orders uses the `SECURITY DEFINER` function `find_retryable_new_orders(timestamptz)`.
 - **Enforcement**: `06-add-order-tenant-id-and-rls.sql`, `07-harden-order-rls-and-runtime-role.sql`, `09-order-creation-keys.sql`, `TenantDataAutoConfiguration` / `TenantSqlSessionHelper`.
 
 ### ORD-BR-007: Soft Deletion Preserves In-Flight Sagas

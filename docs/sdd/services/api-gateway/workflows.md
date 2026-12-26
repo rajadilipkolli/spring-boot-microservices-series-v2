@@ -7,7 +7,7 @@
 
 1. Client sends HTTP request to `api-gateway` (`:8765`).
 2. `ObservabilityWebFilter` assigns/propagates `X-Trace-Id`.
-3. `GatewaySecurityAutoConfiguration` validates JWT on non-public routes.
+3. `GatewaySecurityAutoConfiguration` enforces the active security chain: with a `ReactiveJwtDecoder`, it validates JWTs on non-public routes; without one, the default chain denies every exchange except `GET` liveness/readiness probes (unless `app.security.permit-all-when-unconfigured=true`, which permits all exchanges).
 4. When `app.multitenancy.enabled=true` (the default), `TenantWebFilter` validates the `tenant_id` claim (`400` if missing on an authenticated JWT) and replaces `X-Tenant-Id`. When disabled, the gateway skips this filter step.
 5. Route filters apply `TokenRelay=`, plus Redis `RequestRateLimiter` (`order-service`), `CircuitBreaker` + fallback (`inventory-service`), or `GET` `Retry` (`catalog-service`).
 6. Request is forwarded downstream and response returned to caller.
