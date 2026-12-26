@@ -45,6 +45,11 @@ It also integrates directly with **Keycloak** (via the Keycloak Admin Client) fo
 | [Non-Functional Requirements](non-functional-requirements.md) | Quality Attributes (`WEB-NFR-001`–`WEB-NFR-005`) | Security, CSP, CSRF, observability, and virtual threads. |
 | [Testing](testing.md) | Testing & Verification | Unit, Testcontainers IT, and Playwright E2E coverage inventory. |
 | [Open Questions](open-questions.md) | Open Issues & Risks | Known cross-service limitations and follow-up proposals (`WEB-Q`). |
+| [Context Diagram](diagrams/context-diagram.md) | Diagram | BFF, Keycloak, and gateway topology. |
+| [Component Diagram](diagrams/component-diagram.md) | Diagram | Internal web controllers, services, and clients. |
+| [ER Diagram](diagrams/er-diagram.md) | Diagram | N/A — session-backed cart, no relational database. |
+| [Saga Sequence Diagram](diagrams/saga-sequence-diagram.md) | Diagram | Synchronous checkout flow through `api-gateway`. |
+| [State Diagram](diagrams/state-diagram.md) | Diagram | Shopping cart (`CartState`) lifecycle. |
 
 ---
 
