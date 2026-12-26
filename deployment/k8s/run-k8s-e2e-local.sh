@@ -664,13 +664,14 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
 
   echo "Waiting for autoscaler to trigger..."
-  replicas=1
-  for ((attempt=0; attempt<12; attempt++)); do
+  for ((attempt=0; attempt<=12; attempt++)); do
+    if (( attempt > 0 )); then
+      sleep 5
+    fi
     replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}")
     if (( replicas > 1 )); then
       break
     fi
-    sleep 5
   done
   echo "inventory-service replicas: ${replicas}"
   if (( replicas <= 1 )); then
