@@ -19,3 +19,4 @@ workflows:
             payment-service/.* payment-service-changed true
             api-gateway/.* api-gateway-changed true
             retail-store-webapp/.* retail-store-webapp-changed true
+            gatling-tests/.* gatling-tests-changed true

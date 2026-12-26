@@ -29,6 +29,9 @@ parameters:
   retail-store-webapp-changed:
     type: boolean
     default: false
+  gatling-tests-changed:
+    type: boolean
+    default: false
 
 commands:
   skip-bot-commit:
@@ -282,7 +285,7 @@ jobs:
       - run:
           name: Run Kubernetes E2E (prod overlay)
           command: |
-            RUN_AUTOSCALING_TEST=true bash ./deployment/k8s/run-k8s-e2e-local.sh prod
+            RUN_AUTOSCALING_TEST=true LOAD_CONCURRENCY=15 bash ./deployment/k8s/run-k8s-e2e-local.sh prod
       - run:
           name: Zip Kubernetes diagnostics on failure
           when: on_fail
@@ -303,6 +306,73 @@ jobs:
           when: always
           command: |
             kind delete cluster || true
+
+  gatling-tests:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: large
+    steps:
+      - checkout
+      - skip-bot-commit
+      - install-jdk-25
+      - prepare-maven-cache
+      - run:
+          name: Start up services via Docker Compose
+          command: |
+            cd deployment
+            docker compose up -d postgresql redis grafana-lgtm otel-collector kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service
+            sleep 60
+            docker ps -a
+      - run:
+          name: Run Gatling tests
+          working_directory: gatling-tests
+          command: |
+            echo "Running Gatling tests via run-tests.sh"
+            chmod +x ./run-tests.sh || true
+            echo "Running full test tier for push"
+            ./run-tests.sh
+      - store_artifacts:
+          path: gatling-tests/target/gatling
+          destination: gatling-reports
+      - run:
+          name: Compare against performance baseline
+          working_directory: gatling-tests
+          command: |
+            chmod +x ./scripts/compare-baseline.sh
+            ./scripts/compare-baseline.sh \
+              ../docs/baselines/main-baseline.json \
+              target/gatling \
+              15
+      - run:
+          name: Update baseline on main branch
+          working_directory: gatling-tests
+          command: |
+            if [ "${CIRCLE_BRANCH}" != "main" ]; then
+              echo "Not on main branch; skipping baseline update."
+              exit 0
+            fi
+            LATEST_HTML=$(find target/gatling -name "index.html" -printf '%T@ %p\n' 2>/dev/null \
+              | sort -nr | head -n1 | awk '{print $2}')
+            if [[ -z "${LATEST_HTML}" ]]; then
+              echo "No index.html found; skipping baseline update."
+              exit 0
+            fi
+            python3 ./scripts/extract-baseline.py "${LATEST_HTML}" > ../docs/baselines/main-baseline.json
+            git config --local user.email "github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git add ../docs/baselines/main-baseline.json
+            if git diff --staged --quiet; then
+              echo "Baseline unchanged."
+            else
+              git commit -m "perf: update performance baseline [skip ci]"
+              git push
+            fi
+      - run:
+          name: Tear down services
+          when: always
+          command: |
+            cd deployment
+            docker compose down -v
 
   contract-tests:
     machine:
@@ -429,6 +499,11 @@ workflows:
           filters:
             branches:
               only: [main]
+
+  gatling-tests-only:
+    when: << pipeline.parameters.gatling-tests-changed >>
+    jobs:
+      - gatling-tests
 
   chaos-resilience-scheduled:
     triggers:

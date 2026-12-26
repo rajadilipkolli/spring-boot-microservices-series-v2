@@ -660,7 +660,7 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
 
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   seq 1 "$LOAD_REQUESTS" | xargs -P "$LOAD_CONCURRENCY" -I{} \
-    "${load_curl[@]}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
+    "${load_curl[@]}" --retry 5 --retry-delay 1 -H "Idempotency-Key: load-${LOAD_RUN_ID}-{}" -o /dev/null -X POST "${API_BASE}/order-service/api/orders" \
     -d "{\"customerId\":${CUSTOMER_ID},\"items\":[{\"productCode\":\"${PRODUCT_CODE}\",\"quantity\":1,\"productPrice\":0.10}],\"deliveryAddress\":{\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\"}}"
 
   echo "Waiting for autoscaler to trigger..."
