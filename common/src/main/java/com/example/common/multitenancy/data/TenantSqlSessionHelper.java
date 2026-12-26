@@ -187,6 +187,11 @@ public final class TenantSqlSessionHelper {
         private Connection wrapIfApplicable(Connection connection) throws SQLException {
             TenantProperties properties = propertiesSupplier.get();
             if (properties == null || !properties.isEnabled() || !properties.isRlsEnabled()) {
+                log.debug(
+                        "Not wrapping JDBC connection for RLS: properties={}, enabled={}, rlsEnabled={}",
+                        properties != null,
+                        properties != null && properties.isEnabled(),
+                        properties != null && properties.isRlsEnabled());
                 return connection;
             }
             if (!isPostgres(connection)) {
