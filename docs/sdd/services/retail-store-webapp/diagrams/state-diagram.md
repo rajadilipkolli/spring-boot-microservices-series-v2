@@ -9,6 +9,7 @@ stateDiagram-v2
     Active --> Active : update quantity / add item
     Active --> Empty : remove last item / clear
     Active --> Active : order submission fails (display error)
-    Active --> CheckedOut : order created successfully
+    Active --> CheckedOut : order created (async cart deletion starts)
+    CheckedOut --> Active : async cart deletion fails / revision conflict (cart retained, updatable)
     CheckedOut --> Empty : reset cart
 ```

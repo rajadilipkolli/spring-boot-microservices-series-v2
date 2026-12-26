@@ -15,9 +15,9 @@ erDiagram
         jsonb payload
     }
     PRODUCT_CACHE_GENERATION {
-        string id PK
+        Long id PK
         string generation
     }
 ```
 
-> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities. Entity field types reflect the Java domain model (`OutboxEvent.id` is `UUID`; `ProductCacheGeneration.generation` is `String`). `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).
+> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities. Entity field types reflect the Java domain model (`OutboxEvent.id` is `UUID`; `ProductCacheGeneration.id` is `Long`; `ProductCacheGeneration.generation` is `String`). `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).

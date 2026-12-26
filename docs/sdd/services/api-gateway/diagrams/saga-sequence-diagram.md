@@ -23,7 +23,11 @@ sequenceDiagram
         alt Inventory succeeds (within overall deadline)
             Inv-->>GW: ServiceResult
             GW->>Ord: POST /order-service/api/orders/generate
-            Ord-->>GW: ServiceResult
+            alt Order completes within overall deadline
+                Ord-->>GW: ServiceResult
+            else Overall deadline expires after order call
+                Ord-->>GW: Timeout (returns 504)
+            end
         else Inventory fails or overall deadline expires
             Inv-->>GW: Error / Timeout (order call skipped)
         end
