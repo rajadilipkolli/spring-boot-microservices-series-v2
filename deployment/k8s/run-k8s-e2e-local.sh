@@ -123,12 +123,20 @@ done
 # In CI/kind we create a self-signed cert and a throwaway password.
 # ---------------------------------------------------------------------------
 E2E_TLS_DIR=""
+cleanup_tls() {
+  if [[ -n "$E2E_TLS_DIR" ]]; then
+    rm -rf -- "$E2E_TLS_DIR" || return
+    E2E_TLS_DIR=""
+  fi
+}
+
 if [[ "$OVERLAY" == "prod" ]]; then
   echo "=> Step 3b: Bootstrapping test Vault & provisioning required prod secrets..."
   bash "$SCRIPT_DIR/bootstrap-test-vault.sh" prod
   kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 
   E2E_TLS_DIR=$(mktemp -d)
+  trap 'cleanup_tls || true' EXIT
   MSYS2_ARG_CONV_EXCL="/CN=" openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
     -keyout "$E2E_TLS_DIR/tls.key" -out "$E2E_TLS_DIR/tls.crt" \
     -subj "/CN=retailstore.local" \
@@ -228,7 +236,7 @@ if [[ "$INSTALL_CHAOS" == "true" ]]; then
     echo "Cleaning up Chaos Mesh experiments on ${CHAOS_CONTEXT}..."
     kubectl --context "$CHAOS_CONTEXT" delete -k "$PROJECT_ROOT/deployment/k8s/chaos" --ignore-not-found=true || true
   }
-  trap cleanup_chaos EXIT
+  trap 'cleanup_tls || true; cleanup_chaos' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   helm repo add chaos-mesh https://charts.chaos-mesh.org --force-update
@@ -281,8 +289,22 @@ else
   echo "Deleting Strimzi Kafka Pod ($kafka_pod) to test persistence..."
   kubectl delete pod "$kafka_pod" -n "$NAMESPACE"
 
-  until kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --no-headers 2>/dev/null | awk 'NF { found=1 } END { exit(found ? 0 : 1) }'; do
-    sleep 2
+  kafka_pod_deadline=$((SECONDS + 300))
+  while true; do
+    remaining=$((kafka_pod_deadline - SECONDS))
+    if (( remaining <= 0 )); then
+      echo "Timed out after 300 seconds waiting for a Strimzi Kafka pod in namespace '$NAMESPACE'." >&2
+      exit 1
+    fi
+    if kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka \
+      --request-timeout="${remaining}s" --no-headers 2>/dev/null | awk 'NF { found=1 } END { exit(found ? 0 : 1) }' &&
+      (( SECONDS < kafka_pod_deadline )); then
+      break
+    fi
+    remaining=$((kafka_pod_deadline - SECONDS))
+    if (( remaining > 0 )); then
+      sleep "$((remaining < 2 ? remaining : 2))"
+    fi
   done
   kubectl wait --namespace "$NAMESPACE" --for=condition=ready pod -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka --timeout=300s
   kafka_pod=$(kubectl get pod -n "$NAMESPACE" -l strimzi.io/cluster=kafka,strimzi.io/kind=Kafka -o jsonpath='{.items[0].metadata.name}')
@@ -355,7 +377,6 @@ set -e
 
 if (( mvn_exit != 0 )); then
   echo "E2E Maven tests encountered failures." >&2
-  if [[ -n "$E2E_TLS_DIR" ]]; then rm -rf "$E2E_TLS_DIR"; fi
   exit "$mvn_exit"
 fi
 
@@ -366,7 +387,6 @@ if [[ "$webapp_status" == "200" ]]; then
   echo "Webapp reachable via Gateway (HTTP status: $webapp_status)."
 else
   echo "Fatal: Webapp smoke check via ${E2E_SCHEME}://retailstore.local returned unexpected status: $webapp_status" >&2
-  if [[ -n "$E2E_TLS_DIR" ]]; then rm -rf "$E2E_TLS_DIR"; fi
   exit 1
 fi
 
@@ -382,9 +402,7 @@ else
   echo "Warning: Keycloak smoke check failed to obtain access_token."
 fi
 
-if [[ -n "$E2E_TLS_DIR" ]]; then
-  rm -rf "$E2E_TLS_DIR"
-fi
+cleanup_tls
 
 # ---------------------------------------------------------------------------
 # 8b. Validate Kafka Consumer Groups Protocol
