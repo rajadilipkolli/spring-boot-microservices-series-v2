@@ -20,15 +20,15 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.cloud.contract.stubrunner.StubFinder;
-import org.springframework.cloud.contract.stubrunner.spring.AutoConfigureStubRunner;
-import org.springframework.cloud.contract.stubrunner.spring.StubRunnerProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import sh.stubborn.contract.stubrunner.StubFinder;
+import sh.stubborn.contract.stubrunner.StubsMode;
+import sh.stubborn.contract.stubrunner.spring.AutoConfigureStubRunner;
 
 @SpringBootTest(
         classes = GatewayContractTest.Config.class,
@@ -36,7 +36,7 @@ import org.springframework.security.oauth2.core.OAuth2AccessToken;
         properties = "spring.config.name=contract-test")
 @AutoConfigureStubRunner(
         ids = "com.example.microservices:api-gateway:0.0.1-SNAPSHOT:stubs:0",
-        stubsMode = StubRunnerProperties.StubsMode.LOCAL)
+        stubsMode = StubsMode.LOCAL)
 class GatewayContractTest {
     @Autowired
     private CatalogServiceClient catalog;

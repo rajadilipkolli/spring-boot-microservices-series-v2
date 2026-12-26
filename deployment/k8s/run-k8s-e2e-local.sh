@@ -573,9 +573,9 @@ if [[ "$OVERLAY" == "prod" ]]; then
     echo "ERROR: Expected 301/308 redirect for http://retailstore.local, got ${redirect_code}" >&2
     exit 1
   fi
-  jobrunr_code=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: jobrunr.local" http://localhost || echo "000")
+  jobrunr_code=$(curl -sk -o /dev/null -w "%{http_code}" -H "Host: jobrunr.local" https://localhost || echo "000")
   if [[ "$jobrunr_code" != "404" ]]; then
-    echo "ERROR: Expected 404 (not exposed on public Gateway) for http://jobrunr.local, got ${jobrunr_code}" >&2
+    echo "ERROR: Expected 404 (not exposed on public Gateway) for https://jobrunr.local, got ${jobrunr_code}" >&2
     exit 1
   fi
   echo "Ingress security validation passed (redirect=${redirect_code}, public jobrunr=${jobrunr_code})."
