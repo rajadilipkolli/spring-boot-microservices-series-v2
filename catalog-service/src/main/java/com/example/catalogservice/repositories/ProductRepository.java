@@ -1,8 +1,8 @@
 /***
- <p>
- Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli.
- </p>
- ***/
+<p>
+    Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli.
+</p>
+***/
 
 package com.example.catalogservice.repositories;
 
@@ -74,8 +74,8 @@ public interface ProductRepository
             LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
             """)
     Flux<Product>
-    findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndDeletedFalse(
-            String productName, String description, Pageable pageable);
+            findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndDeletedFalse(
+                    String productName, String description, Pageable pageable);
 
     // Search by price range
     /**
@@ -101,10 +101,10 @@ public interface ProductRepository
             LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
             """)
     Flux<Product>
-    findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndPriceBetweenAndDeletedFalse(
-            String productName,
-            String description,
-            BigDecimal minPrice,
-            BigDecimal maxPrice,
-            Pageable pageable);
+            findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndPriceBetweenAndDeletedFalse(
+                    String productName,
+                    String description,
+                    BigDecimal minPrice,
+                    BigDecimal maxPrice,
+                    Pageable pageable);
 }
