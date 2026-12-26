@@ -123,7 +123,8 @@ done
 # In CI/kind we create a self-signed cert and a throwaway password.
 # ---------------------------------------------------------------------------
 if [[ "$OVERLAY" == "prod" ]]; then
-  echo "=> Step 3b: Provisioning required prod secrets..."
+  echo "=> Step 3b: Bootstrapping test Vault & provisioning required prod secrets..."
+  bash "$SCRIPT_DIR/bootstrap-test-vault.sh" prod
   kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 
   TLS_TMPDIR=$(mktemp -d)
