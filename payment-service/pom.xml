@@ -24,7 +24,7 @@
         <jooq-spring.version>1.2.0</jooq-spring.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
         <shedlock.version>7.13.0</shedlock.version>
-        <microservices-common.version>0.2.20</microservices-common.version>
+        <microservices-common.version>0.2.22</microservices-common.version>
         <rest-assured.version>7.0.1</rest-assured.version>
 
         <testcontainers-jooq-codegen-maven-plugin.version>1.0.1</testcontainers-jooq-codegen-maven-plugin.version>
