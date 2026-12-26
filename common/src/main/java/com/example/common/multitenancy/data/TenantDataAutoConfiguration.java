@@ -14,6 +14,7 @@ import org.jooq.ExecuteListener;
 import org.jooq.ExecuteListenerProvider;
 import org.jooq.impl.DefaultExecuteListenerProvider;
 import org.jspecify.annotations.NonNull;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -91,6 +92,11 @@ public class TenantDataAutoConfiguration {
                 public Object postProcessAfterInitialization(
                         @NonNull Object bean, @NonNull String beanName) {
                     if (bean instanceof DataSource dataSource) {
+                        LoggerFactory.getLogger(TenantDataAutoConfiguration.class)
+                                .debug(
+                                        "Wrapping DataSource bean '{}' ({}) for PostgreSQL RLS",
+                                        beanName,
+                                        dataSource.getClass().getName());
                         return TenantSqlSessionHelper.wrapDataSource(
                                 dataSource, propertiesProvider::getIfAvailable);
                     }

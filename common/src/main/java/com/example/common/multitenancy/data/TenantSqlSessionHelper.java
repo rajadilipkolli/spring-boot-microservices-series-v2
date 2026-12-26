@@ -195,6 +195,7 @@ public final class TenantSqlSessionHelper {
                 return connection;
             }
             if (!isPostgres(connection)) {
+                log.debug("Not wrapping JDBC connection for RLS: database is not PostgreSQL");
                 return connection;
             }
             return wrapConnection(connection, properties);
