@@ -3,91 +3,16 @@ kind: Kustomization
 resources:
   - ../../base
 
-configMapGenerator:
-  - name: postgres-runtime-init
-    namespace: retailstore
-    files:
-      - 10-runtime-schemas.sh
-
 # Demo credentials are restricted to local/CI deployments.
 secretGenerator:
   - name: webapp-oauth2-credentials
     namespace: retailstore
     literals:
       - OAUTH2_CLIENT_SECRET=demo-throwaway-oauth-secret
-    options:
-      disableNameSuffixHash: true
+generatorOptions:
+  disableNameSuffixHash: true
 
 patches:
-  # A fresh CI database lets the libraries install their own tables in dedicated
-  # schemas. app_runtime still cannot create objects in the tenant data schemas.
-  - patch: |-
-      apiVersion: apps/v1
-      kind: StatefulSet
-      metadata:
-        name: postgresql
-        namespace: retailstore
-      spec:
-        template:
-          spec:
-            containers:
-              - name: postgresql
-                env:
-                  - name: APP_RUNTIME_PASSWORD
-                    valueFrom:
-                      secretKeyRef:
-                        name: app-runtime-credentials
-                        key: APP_RUNTIME_PASSWORD
-                volumeMounts:
-                  - name: runtime-init
-                    mountPath: /docker-entrypoint-initdb.d
-                    readOnly: true
-            volumes:
-              - name: runtime-init
-                configMap:
-                  name: postgres-runtime-init
-  - patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
-      metadata:
-        name: inventory-service
-        namespace: retailstore
-      spec:
-        template:
-          spec:
-            containers:
-              - name: inventory-service
-                env:
-                  # Namastack's initializer uses unqualified names and does not
-                  # support schema-name when automatic initialization is enabled.
-                  - name: SPRING_DATASOURCE_URL
-                    value: jdbc:postgresql://postgresql:5432/appdb?currentSchema=inventory_outbox,public
-                  - name: SPRING_LIQUIBASE_URL
-                    value: jdbc:postgresql://postgresql:5432/appdb
-  - patch: |-
-      apiVersion: apps/v1
-      kind: StatefulSet
-      metadata:
-        name: kafka
-        namespace: retailstore
-      spec:
-        template:
-          spec:
-            containers:
-              - name: kafka
-                env:
-                  # KEDA limits useful replicas to the orders topic's partition count.
-                  - name: KAFKA_NUM_PARTITIONS
-                    value: "3"
-  - target:
-      kind: Deployment
-      name: order-service
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/env/-
-        value:
-          name: JOBRUNR_DATABASE_TABLEPREFIX
-          value: order_jobs.
   # Terraform discovers state with a label selector, which RBAC cannot restrict
   # by Secret name. Grant list only in the CI namespace with demo credentials.
   - target:
