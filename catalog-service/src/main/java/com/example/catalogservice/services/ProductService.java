@@ -122,13 +122,16 @@ public class ProductService {
                         if (pageNo > 1) {
                             return cachedByKey(cacheKey, source);
                         }
+                        // .copy() isolates each subscriber from cancelling the shared load.
                         return Mono.fromFuture(
-                                hotPageCache.get(
-                                        cacheKey,
-                                        (k, executor) ->
-                                                cachedByKey(k, source)
-                                                        .contextWrite(ctx)
-                                                        .toFuture()));
+                                hotPageCache
+                                        .get(
+                                                cacheKey,
+                                                (k, executor) ->
+                                                        cachedByKey(k, source)
+                                                                .contextWrite(ctx)
+                                                                .toFuture())
+                                        .copy());
                     });
         });
     }

@@ -5,6 +5,7 @@
 
 package com.example.catalogservice.services;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -27,10 +28,13 @@ public class ProductAvailabilityProjection {
 
     private static final Logger log = LoggerFactory.getLogger(ProductAvailabilityProjection.class);
     private static final String KEY_PREFIX = "catalog:availability:";
+    private static final Duration PROJECTION_TTL = Duration.ofMinutes(2);
 
+    private final ReactiveStringRedisTemplate redisTemplate;
     private final ReactiveHashOperations<String, String, String> availability;
 
     public ProductAvailabilityProjection(ReactiveStringRedisTemplate redisTemplate) {
+        this.redisTemplate = redisTemplate;
         this.availability = redisTemplate.opsForHash();
     }
 
@@ -48,6 +52,7 @@ public class ProductAvailabilityProjection {
         String key = key(tenantId);
         return availability
                 .put(key, productCode, Integer.toString(availableQuantity))
+                .then(redisTemplate.expire(key, PROJECTION_TTL))
                 .then()
                 .onErrorResume(ex -> {
                     log.warn(

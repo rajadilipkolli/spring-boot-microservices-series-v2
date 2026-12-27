@@ -95,6 +95,8 @@ public class ProductAvailabilityEnricher {
                                                         InventoryResponse::availableQuantity)
                                                 .flatMap(fetchedMap ->
                                                         Flux.fromIterable(fetchedMap.entrySet())
+                                                                .filter(entry ->
+                                                                        entry.getValue() > 0)
                                                                 .flatMap(entry ->
                                                                         projection
                                                                                 .updateAvailability(
@@ -168,12 +170,16 @@ public class ProductAvailabilityEnricher {
                                         .getInventoryByProductCode(productCode)
                                         .flatMap(inventory -> {
                                             int quantity = inventory.availableQuantity();
+                                            // Do not persist zero quantities from HTTP misses:
+                                            // timeouts and rate-limit fallbacks return synthetic 0.
+                                            if (quantity <= 0) {
+                                                return Mono.just(
+                                                        productResponse.withInStock(false));
+                                            }
                                             return projection
                                                     .updateAvailability(
                                                             tenantId, productCode, quantity)
-                                                    .thenReturn(
-                                                            productResponse.withInStock(
-                                                                    quantity > 0));
+                                                    .thenReturn(productResponse.withInStock(true));
                                         })
                                         .defaultIfEmpty(productResponse.withInStock(false))
                                         .onErrorResume(
