@@ -9,7 +9,14 @@
     <div th:x-data="|initData('${orderNumber}')|">
         <h2>Your Order placed successfully</h2>
         <h4>Order Number: <span x-text="orderDetails.orderId">orderNumber</span></h4>
-        <h4>Order Status: <span x-text="orderDetails.status">status</span></h4>
+        <h4>
+            Order Status:
+            <span class="badge" :class="statusBadgeClass()" x-text="orderDetails.status || 'LOADING'">status</span>
+            <span x-show="streaming" class="spinner-grow spinner-grow-sm text-primary ms-2" role="status" aria-label="Updating"></span>
+        </h4>
+        <div class="progress my-3" style="height: 22px;" aria-label="Order Saga Progress">
+            <div class="progress-bar" :class="progressBarClass()" role="progressbar" :style="'width: ' + progressPercent() + '%'" x-text="progressLabel()">Created</div>
+        </div>
         <hr/>
         <div class="pb-3">
             <table class="table">

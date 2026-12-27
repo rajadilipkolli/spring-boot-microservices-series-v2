@@ -72,6 +72,8 @@
         </div>
     </nav>
 
+    <div id="retail-toast-container" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1080;"></div>
+
     <div id="app" class="container">
         <div layout:fragment="content">
             <!-- Your Page Content Here -->
@@ -79,8 +81,9 @@
     </div>
 </main>
 
-<script src="/webjars/jquery/jquery.js"></script>
 <script src="/webjars/bootstrap/js/bootstrap.bundle.js"></script>
+<script src="/webjars/htmx.org/dist/htmx.min.js"></script>
+<script src="/js/ui.js"></script>
 <script src="/js/dateTime.js"></script>
 <script defer src="/webjars/alpinejs/dist/cdn.min.js"></script>
 <script src="/js/cartStore.js"></script>

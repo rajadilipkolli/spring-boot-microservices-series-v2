@@ -50,12 +50,13 @@
                             </div>
 
                             <div class="row g-3 align-items-end">
-                                <div class="col-md-6">
-                                    <label for="newTenantId" class="form-label">New Tenant ID</label>
-                                    <input type="text" class="form-control" id="newTenantId" name="tenantId"
-                                           pattern="^[a-zA-Z0-9][a-zA-Z0-9._\-]*$" maxlength="64" required/>
+                                <div class="col-md-8">
+                                    <label class="form-label d-block">New Tenant ID</label>
+                                    <div id="tenantRadioGroup" class="d-flex flex-wrap gap-3" role="radiogroup" aria-label="New Tenant ID">
+                                        <span class="text-muted small">Loading tenants...</span>
+                                    </div>
                                 </div>
-                                <div class="col-md-6 d-flex justify-content-end">
+                                <div class="col-md-4 d-flex justify-content-end">
                                     <button type="submit" class="btn btn-primary" id="reassignUsersBtn">
                                         Update Selected Users
                                     </button>

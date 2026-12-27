@@ -34,6 +34,8 @@ public class TenantOnboardingRestController {
 
     public record UserTenantReassignmentResponse(String username, String tenantId, String message) {}
 
+    public record TenantAvailabilityResponse(String tenantId, boolean available, String message) {}
+
     public record BulkTenantReassignmentResponse(
             List<String> usernames,
             String tenantId,
@@ -48,6 +50,17 @@ public class TenantOnboardingRestController {
 
     public TenantOnboardingRestController(UserRegistrationService userRegistrationService) {
         this.userRegistrationService = userRegistrationService;
+    }
+
+    @GetMapping(value = "/api/admin/tenants/availability", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<TenantAvailabilityResponse> checkTenantAvailability(@RequestParam @NotBlank String tenantId) {
+        String normalized = tenantId.trim();
+        boolean available = !userRegistrationService.isTenantRegistered(normalized);
+        String message = available
+                ? "Tenant ID '" + normalized + "' is available."
+                : "Tenant ID '" + normalized + "' is already registered.";
+        return ResponseEntity.ok(new TenantAvailabilityResponse(normalized, available, message));
     }
 
     @PostMapping(

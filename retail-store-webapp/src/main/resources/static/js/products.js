@@ -15,14 +15,21 @@ document.addEventListener('alpine:init', () => {
         init() {
             this.loadProducts();
         },
-        loadProducts() {
-            fetch(`/api/products?page=${this.pageNo}`)
-                .then(response => response.json())
-                .then(data => {
-                    this.products = data;
-                    this.pageNo = data.pageNumber - 1;
-                })
-                .catch(error => console.error('Error loading products:', error));
+        async loadProducts() {
+            try {
+                const response = await window.retailUI.apiFetch(`/api/products?page=${this.pageNo}`);
+                if (!response.ok) {
+                    const msg = await window.retailUI.parseProblemMessage(response, 'Error loading products');
+                    window.retailUI.showToast(msg, 'danger');
+                    return;
+                }
+                const data = await response.json();
+                this.products = data;
+                this.pageNo = data.pageNumber - 1;
+            } catch (error) {
+                console.error('Error loading products:', error);
+                window.retailUI.showToast('Error loading products.', 'danger');
+            }
         },
         addToCart(product) {
             addProductToCart(product)

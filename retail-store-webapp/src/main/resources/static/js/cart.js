@@ -3,6 +3,8 @@ const customerDetails = document.getElementById('customer-details').dataset;
 document.addEventListener('alpine:init', () => {
     Alpine.data('initData', () => ({
         cart: { items: [], totalAmount: 0 },
+        submitting: false,
+        idempotencyKey: window.retailUI.generateIdempotencyKey(),
         orderForm: {
             customer: {
                 name: customerDetails.name || "Siva",
@@ -42,35 +44,42 @@ document.addEventListener('alpine:init', () => {
         removeItemFromCart(code) {
             this.updateItemQuantity(code, 0);
         },
-        createOrder() {
-            let order = Object.assign({}, this.orderForm, {items: this.cart.items});
-            //console.log("Order ", order);
-            const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
-            const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
-            const headers = { 'Content-Type': 'application/json' };
-            if (csrfHeader && csrfToken) {
-                headers[csrfHeader] = csrfToken;
+        async createOrder() {
+            if (this.submitting) {
+                return;
             }
-            
-            fetch('/api/orders', {
-                method: 'POST',
-                headers: headers,
-                body: JSON.stringify(order)
-            })
-            .then(response => {
+            this.submitting = true;
+            const order = Object.assign({}, this.orderForm, { items: this.cart.items });
+            try {
+                const response = await window.retailUI.apiFetch('/api/orders', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Idempotency-Key': this.idempotencyKey
+                    },
+                    body: JSON.stringify(order)
+                });
                 if (!response.ok) {
-                    throw new Error("Order creation failed");
+                    const message = await window.retailUI.parseProblemMessage(
+                        response,
+                        'Order creation failed'
+                    );
+                    throw new Error(message);
                 }
-                return response.json();
-            })
-            .then(resp => {
+                const resp = await response.json();
+                this.idempotencyKey = window.retailUI.generateIdempotencyKey();
                 this.removeCart();
-                window.location = "/orders/" + resp.orderId;
-            })
-            .catch(err => {
-                console.error("Order Creation Error:", err);
-                alert("Order creation failed");
-            });
+                window.location = '/orders/' + resp.orderId;
+            } catch (err) {
+                console.error('Order Creation Error:', err);
+                window.retailUI.showToast(
+                    err?.message || 'Order creation failed. Please try again.',
+                    'danger',
+                    'Order Error'
+                );
+            } finally {
+                this.submitting = false;
+            }
         },
     }))
 });

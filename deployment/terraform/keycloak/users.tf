@@ -41,6 +41,7 @@ resource "keycloak_user_roles" "raja_roles" {
 
   role_ids = [
     data.keycloak_role.default_roles_retailstore.id,
+    keycloak_role.user_realm_role.id,
   ]
 }
 
@@ -68,6 +69,7 @@ resource "keycloak_user_roles" "retail_roles" {
 
   role_ids = [
     data.keycloak_role.default_roles_retailstore.id,
+    keycloak_role.user_realm_role.id,
     # Client roles ADMIN and OPERATOR — dependency graph: realm → client → client role → user role assignment
     keycloak_role.webapp_admin_role.id,
     keycloak_role.webapp_operator_role.id,

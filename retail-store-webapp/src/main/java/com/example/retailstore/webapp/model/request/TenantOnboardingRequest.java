@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 public record TenantOnboardingRequest(
         @NotBlank
         @Pattern(
-                regexp = "^[a-z0-9][a-z0-9_-]{1,31}$",
+                regexp = "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$",
                 message = "Tenant ID must be 2-32 lowercase alphanumeric characters, underscores, or hyphens")
         String tenantId,
 

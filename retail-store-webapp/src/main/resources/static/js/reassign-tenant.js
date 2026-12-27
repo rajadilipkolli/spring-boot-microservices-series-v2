@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const bulkForm = document.getElementById('bulkReassignForm');
     const resultsSection = document.getElementById('searchResultsSection');
     const tableBody = document.getElementById('usersTableBody');
+    const tenantRadioGroup = document.getElementById('tenantRadioGroup');
     const selectAllCheckbox = document.getElementById('selectAllUsers');
     const alertBox = document.getElementById('reassignAlert');
     const pagination = document.getElementById('usersPagination');
@@ -17,6 +18,67 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     let searchGeneration = 0;
+
+    function renderTenantRadios(tenantIds) {
+        if (!tenantRadioGroup) {
+            return;
+        }
+        const previouslySelected = bulkForm.querySelector('input[name="tenantId"]:checked')?.value;
+        tenantRadioGroup.innerHTML = '';
+        if (!tenantIds || tenantIds.length === 0) {
+            const emptyMsg = document.createElement('span');
+            emptyMsg.className = 'text-muted small';
+            emptyMsg.textContent = 'No registered tenants found.';
+            tenantRadioGroup.appendChild(emptyMsg);
+            return;
+        }
+        tenantIds.forEach((tenantId, index) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'form-check form-check-inline';
+
+            const radio = document.createElement('input');
+            radio.type = 'radio';
+            radio.className = 'form-check-input';
+            radio.name = 'tenantId';
+            radio.id = `tenant-radio-${index}`;
+            radio.value = tenantId;
+            radio.required = true;
+            if (previouslySelected && previouslySelected === tenantId) {
+                radio.checked = true;
+            }
+
+            const label = document.createElement('label');
+            label.className = 'form-check-label';
+            label.htmlFor = radio.id;
+            label.textContent = tenantId;
+
+            wrapper.append(radio, label);
+            tenantRadioGroup.appendChild(wrapper);
+        });
+    }
+
+    async function loadRegisteredTenants() {
+        try {
+            const response = await window.retailUI.apiFetch('/api/admin/tenants/users?query=&page=0&size=100');
+            if (!response.ok) {
+                return;
+            }
+            const users = await response.json().catch(() => []);
+            const tenantSet = new Set(['default']);
+            if (Array.isArray(users)) {
+                users.forEach(user => {
+                    if (user && user.tenantId && user.tenantId.trim()) {
+                        tenantSet.add(user.tenantId.trim());
+                    }
+                });
+            }
+            renderTenantRadios(Array.from(tenantSet).sort());
+        } catch (err) {
+            console.error('Failed to load registered tenants:', err);
+        }
+    }
+
+    loadRegisteredTenants();
 
     function showAlert(type, message) {
         alertBox.className = `alert alert-${type}`;
@@ -73,7 +135,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const requestedPage = Math.max(0, page);
         searchBtn.disabled = true;
         try {
-            const response = await fetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${requestedPage}&size=${pageSize}`);
+            const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${requestedPage}&size=${pageSize}`);
             const body = await response.json().catch(() => null);
             if (currentGeneration !== searchGeneration) {
                 return;
@@ -142,20 +204,18 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         const submitBtn = document.getElementById('reassignUsersBtn');
-        const csrfInput = bulkForm.querySelector('input[type="hidden"]');
-        const csrfToken = csrfInput ? csrfInput.value : '';
-        const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-        const csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
-        const tenantId = document.getElementById('newTenantId').value.trim();
+        const selectedTenantRadio = bulkForm.querySelector('input[name="tenantId"]:checked');
+        if (!selectedTenantRadio) {
+            showAlert('warning', 'Please select a target tenant.');
+            return;
+        }
+        const tenantId = selectedTenantRadio.value.trim();
 
         submitBtn.disabled = true;
         try {
-            const response = await fetch('/api/admin/tenants/users', {
+            const response = await window.retailUI.apiFetch('/api/admin/tenants/users', {
                 method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    [csrfHeader]: csrfToken
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ usernames: selectedUsernames, tenantId })
             });
             const body = await response.json().catch(() => ({}));

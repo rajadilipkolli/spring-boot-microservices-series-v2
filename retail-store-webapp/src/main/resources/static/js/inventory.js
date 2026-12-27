@@ -7,44 +7,48 @@ document.addEventListener('alpine:init', () => {
         init() {
             this.loadInventories(this.pageNo);
         },
-        loadInventories(pageNo) {
-            $.getJSON("/api/inventory?page="+pageNo, (resp)=> {
-//                console.log("Catalogs Resp:", resp)
-                this.catalogs = resp;
-            });
-        },
-        updateInventory(inventory) {
-            let inventoryForm = Object.assign({}, this.inventory);
-
-            const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
-            const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
-
-            $.ajax ({
-                url: '/inventory',
-                type: "PUT",
-                dataType: "json",
-                contentType: "application/json",
-                data : JSON.stringify(inventoryForm),
-                beforeSend: function(xhr) {
-                    if (csrfHeader && csrfToken) {
-                        xhr.setRequestHeader(csrfHeader, csrfToken);
-                    }
-                },
-                success: (resp) => {
-//                     console.log("InventoryUpdate Resp:", resp)
-                    alert("Inventory Updated successfully")
-                },
-                error: (err) => {
-                    console.log("Inventory Update Error:", err)
-                    if (err.status === 404) {
-                        alert("Inventory item not found.");
-                    } else if (err.status === 500) {
-                        alert("Server error, please try again later.");
-                    } else {
-                        alert("Failed to update inventory. Please check your input and try again.");
-                    }
+        async loadInventories(pageNo) {
+            try {
+                const response = await window.retailUI.apiFetch('/api/inventory?page=' + encodeURIComponent(pageNo));
+                if (!response.ok) {
+                    const msg = await window.retailUI.parseProblemMessage(response, 'Failed to load inventory');
+                    window.retailUI.showToast(msg, 'danger');
+                    return;
                 }
-            });
+                this.catalogs = await response.json();
+            } catch (err) {
+                console.error('Error loading inventory:', err);
+                window.retailUI.showToast('Failed to load inventory.', 'danger');
+            }
+        },
+        async updateInventory(inventory) {
+            const inventoryForm = Object.assign({}, this.inventory);
+            try {
+                const response = await window.retailUI.apiFetch('/inventory', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(inventoryForm)
+                });
+                if (response.ok) {
+                    window.retailUI.showToast('Inventory updated successfully', 'success');
+                } else if (response.status === 404) {
+                    window.retailUI.showToast('Inventory item not found.', 'danger');
+                } else if (response.status === 500) {
+                    window.retailUI.showToast('Server error, please try again later.', 'danger');
+                } else {
+                    const msg = await window.retailUI.parseProblemMessage(
+                        response,
+                        'Failed to update inventory. Please check your input and try again.'
+                    );
+                    window.retailUI.showToast(msg, 'danger');
+                }
+            } catch (err) {
+                console.error('Inventory Update Error:', err);
+                window.retailUI.showToast(
+                    'Failed to update inventory. Please check your input and try again.',
+                    'danger'
+                );
+            }
         }
     }))
 });

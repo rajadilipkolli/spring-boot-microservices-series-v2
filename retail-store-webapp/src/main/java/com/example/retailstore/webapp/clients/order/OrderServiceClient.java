@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import org.springframework.security.oauth2.client.annotation.ClientRegistrationId;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.HttpExchange;
 import org.springframework.web.service.annotation.PostExchange;
@@ -53,4 +54,12 @@ public interface OrderServiceClient {
      */
     @PostExchange("/api/orders")
     OrderConfirmationDTO createOrder(@Valid @RequestBody OrderRequestExternal orderRequestExternal);
+
+    /**
+     * Submits an order with an idempotency key so retries do not create duplicate orders.
+     */
+    @PostExchange("/api/orders")
+    OrderConfirmationDTO createOrder(
+            @Valid @RequestBody OrderRequestExternal orderRequestExternal,
+            @RequestHeader("Idempotency-Key") String idempotencyKey);
 }

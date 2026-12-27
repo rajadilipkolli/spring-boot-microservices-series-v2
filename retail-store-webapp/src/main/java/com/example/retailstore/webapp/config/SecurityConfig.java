@@ -4,6 +4,8 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -25,6 +27,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 @EnableMethodSecurity
 public class SecurityConfig {
     private final ClientRegistrationRepository clientRegistrationRepository;
+    private final String cspImgSrc;
 
     /**
      * Creates security configuration using the client registrations for OIDC logout.
@@ -32,7 +35,15 @@ public class SecurityConfig {
      * @param clientRegistrationRepository registered OAuth2 clients
      */
     public SecurityConfig(ClientRegistrationRepository clientRegistrationRepository) {
+        this(clientRegistrationRepository, "'self' data: https://example.com");
+    }
+
+    @Autowired
+    public SecurityConfig(
+            ClientRegistrationRepository clientRegistrationRepository,
+            @Value("${retailstore.csp.img-src:'self' data: https://example.com}") String cspImgSrc) {
         this.clientRegistrationRepository = clientRegistrationRepository;
+        this.cspImgSrc = cspImgSrc;
     }
 
     /**
@@ -63,10 +74,10 @@ public class SecurityConfig {
                         .logoutSuccessHandler(oidcLogoutSuccessHandler()))
                 // Alpine's standard build evaluates template expressions with AsyncFunction.
                 // Keep unsafe-eval until the templates can use Alpine's CSP build.
-                .headers(
-                        headers -> headers.contentSecurityPolicy(
-                                csp -> csp.policyDirectives(
-                                        "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://example.com; connect-src 'self'")));
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
+                        "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src "
+                                + cspImgSrc
+                                + "; connect-src 'self'")));
 
         return http.build();
     }
@@ -91,6 +102,18 @@ public class SecurityConfig {
 
             authorities.forEach(authority -> {
                 if (authority instanceof OidcUserAuthority oidcAuth) {
+                    Map<String, Object> realmAccess = oidcAuth.getIdToken().getClaimAsMap("realm_access");
+                    if (realmAccess == null && oidcAuth.getUserInfo() != null) {
+                        realmAccess = oidcAuth.getUserInfo().getClaimAsMap("realm_access");
+                    }
+                    if (realmAccess != null && realmAccess.get("roles") instanceof Collection<?> realmRoles) {
+                        realmRoles.stream()
+                                .filter(String.class::isInstance)
+                                .map(String.class::cast)
+                                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase()))
+                                .forEach(mappedAuthorities::add);
+                    }
+
                     Map<String, Object> resourceAccess = oidcAuth.getIdToken().getClaimAsMap("resource_access");
                     if (resourceAccess == null && oidcAuth.getUserInfo() != null) {
                         resourceAccess = oidcAuth.getUserInfo().getClaimAsMap("resource_access");

@@ -8,79 +8,99 @@
     <title>Tenant Onboarding</title>
 </head>
 <body>
-<div layout:fragment="content" class="container mt-4">
+<div layout:fragment="content" class="container mt-4 mb-5">
     <div class="row justify-content-center">
-        <div class="col-md-8">
+        <div class="col-lg-9">
             <div class="card shadow-sm">
-                <div class="card-header bg-primary text-white">
-                    <h4 class="mb-0">Onboard New Tenant</h4>
+                <div class="card-header bg-primary text-white py-3">
+                    <h4 class="mb-1">Onboard New Tenant</h4>
+                    <small class="text-white-50">Register a new tenant along with its initial user account and default address.</small>
                 </div>
-                <div class="card-body">
+                <div class="card-body p-4">
                     <div id="tenantAlert" class="alert d-none" role="alert"></div>
                     <form id="tenantOnboardingForm" method="post">
                         <input type="hidden" name="_csrf" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="tenantId" class="form-label">Tenant ID</label>
+
+                        <!-- Section 1: Tenant Details -->
+                        <h5 class="border-bottom pb-2 mb-3 text-primary">1. Tenant Details</h5>
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-7">
+                                <label for="tenantId" class="form-label fw-semibold">Tenant ID</label>
                                 <input type="text" class="form-control" id="tenantId" name="tenantId"
-                                       placeholder="e.g. acme-corp" required pattern="^[a-z0-9][a-z0-9_\-]{1,31}$"/>
+                                       placeholder="e.g. acme-corp" required pattern="^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+                                       aria-describedby="tenantIdHelp tenantIdFeedback"/>
+                                <div id="tenantIdHelp" class="form-text">Lowercase letters, digits, hyphens, or underscores (2–32 chars).</div>
+                                <div id="tenantIdFeedback" class="small mt-1 d-none"></div>
                             </div>
-                            <div class="col-md-6">
-                                <label for="initialBalance" class="form-label">Initial Balance</label>
+                            <div class="col-md-5">
+                                <label for="initialBalance" class="form-label fw-semibold">Initial Wallet Balance ($)</label>
                                 <input type="number" step="0.01" min="0.01" class="form-control" id="initialBalance"
                                        name="initialBalance" value="10000.00"/>
                             </div>
+                        </div>
+
+                        <!-- Section 2: Initial User Account -->
+                        <h5 class="border-bottom pb-2 mb-3 text-primary">2. Initial User Account</h5>
+                        <div class="row g-3 mb-4">
                             <div class="col-md-6">
-                                <label for="username" class="form-label">Initial Username</label>
+                                <label for="username" class="form-label fw-semibold">Username</label>
                                 <input type="text" class="form-control" id="username" name="username" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="email" class="form-label">Email</label>
+                                <label for="email" class="form-label fw-semibold">Email</label>
                                 <input type="email" class="form-control" id="email" name="email" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="firstName" class="form-label">First Name</label>
+                                <label for="firstName" class="form-label fw-semibold">First Name</label>
                                 <input type="text" class="form-control" id="firstName" name="firstName" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="lastName" class="form-label">Last Name</label>
+                                <label for="lastName" class="form-label fw-semibold">Last Name</label>
                                 <input type="text" class="form-control" id="lastName" name="lastName" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="password" class="form-label">Password</label>
+                                <label for="password" class="form-label fw-semibold">Password</label>
                                 <input type="password" class="form-control" id="password" name="password" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="phone" class="form-label">Phone</label>
+                                <label for="phone" class="form-label fw-semibold">Phone <span class="text-muted fw-normal">(optional)</span></label>
                                 <input type="number" class="form-control" id="phone" name="phone"/>
                             </div>
+                        </div>
+
+                        <!-- Section 3: Default Shipping Address -->
+                        <h5 class="border-bottom pb-2 mb-3 text-primary">3. Default Shipping Address</h5>
+                        <div class="row g-3 mb-4">
                             <div class="col-md-6">
-                                <label for="addressLine1" class="form-label">Address Line 1</label>
+                                <label for="addressLine1" class="form-label fw-semibold">Address Line 1</label>
                                 <input type="text" class="form-control" id="addressLine1" name="addressLine1" required/>
                             </div>
                             <div class="col-md-6">
-                                <label for="addressLine2" class="form-label">Address Line 2</label>
+                                <label for="addressLine2" class="form-label fw-semibold">Address Line 2 <span class="text-muted fw-normal">(optional)</span></label>
                                 <input type="text" class="form-control" id="addressLine2" name="addressLine2"/>
                             </div>
-                            <div class="col-md-3">
-                                <label for="city" class="form-label">City</label>
+                            <div class="col-md-4">
+                                <label for="city" class="form-label fw-semibold">City</label>
                                 <input type="text" class="form-control" id="city" name="city" required/>
                             </div>
                             <div class="col-md-3">
-                                <label for="state" class="form-label">State</label>
+                                <label for="state" class="form-label fw-semibold">State</label>
                                 <input type="text" class="form-control" id="state" name="state" required/>
                             </div>
-                            <div class="col-md-3">
-                                <label for="zipCode" class="form-label">Zip Code</label>
+                            <div class="col-md-2">
+                                <label for="zipCode" class="form-label fw-semibold">Zip Code</label>
                                 <input type="text" class="form-control" id="zipCode" name="zipCode" required/>
                             </div>
                             <div class="col-md-3">
-                                <label for="country" class="form-label">Country</label>
+                                <label for="country" class="form-label fw-semibold">Country</label>
                                 <input type="text" class="form-control" id="country" name="country" required/>
                             </div>
                         </div>
-                        <div class="mt-4 d-flex justify-content-end">
-                            <button type="submit" class="btn btn-primary" id="onboardTenantBtn">Onboard Tenant</button>
+
+                        <div class="pt-3 border-top d-flex justify-content-end">
+                            <button type="submit" class="btn btn-primary px-4" id="onboardTenantBtn">
+                                Onboard Tenant &amp; User
+                            </button>
                         </div>
                     </form>
                 </div>

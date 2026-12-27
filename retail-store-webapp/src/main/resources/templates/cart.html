@@ -127,7 +127,10 @@
                                x-model="orderForm.deliveryAddress.country"/>
                     </div>
                     <div class="col-12">
-                        <button type="submit" class="btn btn-primary">Place Order</button>
+                        <button type="submit" class="btn btn-primary" :disabled="submitting">
+                            <span x-show="submitting" class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                            <span x-text="submitting ? 'Placing Order...' : 'Place Order'">Place Order</span>
+                        </button>
                     </div>
                 </form>
             </div>
