@@ -608,6 +608,13 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     kubectl rollout status "deployment/${svc}" -n "$NAMESPACE" --timeout=180s
   done
 
+  # Wait for KEDA to finish registering ScaledObjects before sending load.
+  kubectl wait --for=condition=Ready ScaledObject inventory-service-scaler -n "$NAMESPACE" --timeout=120s 2>/dev/null || true
+  # Prod overlay caps gateway at 20 req/s; raise limit so load traffic reaches Kafka.
+  kubectl patch BackendTrafficPolicy base-traffic-policy -n "$NAMESPACE" --type='json' \
+    -p='[{"op":"replace","path":"/spec/rateLimit/local/rules/0/limit/requests","value":500}]' \
+    2>/dev/null || true
+
   if [[ "$OVERLAY" == "prod" ]]; then
     API_BASE="https://api.retailstore.local"
     TOKEN_URL="https://keycloak.local/realms/retailstore/protocol/openid-connect/token"
