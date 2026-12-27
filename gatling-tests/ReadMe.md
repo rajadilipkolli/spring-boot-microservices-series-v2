@@ -62,13 +62,19 @@ All simulations follow a standard three-phase load pattern to provide reliable a
 
 The following properties can be customized via Maven system properties. Note that the **runner script** (`run-tests.sh`) provides its own high-load defaults, which override the baseline defaults defined in the Java code.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:2f3f0699a3613e3fb7d80965537fd488eaa975daaa980b5a143255257fa715f1 -->
+
 | Property | Description | Script Default | Simulation Default |
 | :--- | :--- | :--- | :--- |
 | `baseUrl` | Base URL for the API Gateway | `http://localhost:8765` | `http://localhost:8765` |
-| `constantUsers` | Target users per second during steady-state | `20` (`run-tests.sh`) | `10` |
+| `constantUsers` | Target users per second during steady-state | `40` (`run-tests.sh`) | `10` |
 | `rampDuration` | Duration of ramp-up phase (seconds) | `30` | `30` |
 | `testDuration` | Duration of steady-state phase (seconds) | `300` | `60` |
 | `burstUsersPerSec` | Target rate for API Gateway tests | `50` | `30` |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 

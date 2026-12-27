@@ -12,6 +12,7 @@ import com.example.api.gateway.config.ContainerConfig;
 import io.restassured.RestAssured;
 import java.net.URL;
 import java.util.List;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -77,7 +78,7 @@ public abstract class BaseContractTest {
         ServiceInstanceListSupplier stubServiceInstanceListSupplier(StubFinder stubFinder) {
             return new ServiceInstanceListSupplier() {
                 @Override
-                public String getServiceId() {
+                public @NonNull String getServiceId() {
                     return "stub-runner";
                 }
 
@@ -87,7 +88,7 @@ public abstract class BaseContractTest {
                 }
 
                 @Override
-                public Flux<List<ServiceInstance>> get(Request request) {
+                public @NonNull Flux<List<ServiceInstance>> get(@NonNull Request request) {
                     if (request.getContext() instanceof RequestDataContext ctx) {
                         String path = ctx.getClientRequest().getUrl().getPath();
                         if (path != null && path.length() > 1) {

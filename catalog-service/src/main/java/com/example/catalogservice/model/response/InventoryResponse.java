@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2023 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2023 Raja Kolli.
+ */
 
 package com.example.catalogservice.model.response;
 

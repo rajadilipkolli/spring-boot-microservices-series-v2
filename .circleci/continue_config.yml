@@ -320,7 +320,8 @@ jobs:
           name: Start up services via Docker Compose
           command: |
             cd deployment
-            docker compose up -d postgresql redis grafana-lgtm otel-collector kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service
+            TRACING_PROBABILITY=0.1 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.1 \
+              docker compose up -d postgresql redis grafana-lgtm otel-collector kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service
             sleep 60
             docker ps -a
       - run:

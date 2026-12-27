@@ -7,6 +7,8 @@
 package com.example.orderservice.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.example.orderservice.client.CatalogServiceProxy;
 import com.example.orderservice.config.ApplicationProperties;
@@ -27,6 +29,22 @@ class CatalogServiceTest {
         ProductVerificationResult response = catalogService.productsExistsByCodes(codes);
 
         assertThat(response.exists()).isTrue();
+    }
+
+    @Test
+    void productsExistsByCodes_rechecksPreviouslyConfirmedProduct() {
+        CatalogServiceProxy proxy = mock(CatalogServiceProxy.class);
+        CatalogService catalogService =
+                new CatalogService(proxy, new ApplicationProperties("http://catalog", false, null));
+        List<String> codes = List.of("P001");
+
+        when(proxy.productsExistsByCodes(codes))
+                .thenReturn(
+                        new CatalogServiceProxy.ProductExistsResponse(true),
+                        new CatalogServiceProxy.ProductExistsResponse(false));
+
+        assertThat(catalogService.productsExistsByCodes(codes).exists()).isTrue();
+        assertThat(catalogService.productsExistsByCodes(codes).exists()).isFalse();
     }
 
     @Test

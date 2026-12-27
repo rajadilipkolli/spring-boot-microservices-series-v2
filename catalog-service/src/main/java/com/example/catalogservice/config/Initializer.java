@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2021-2025 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2021-2025 Raja Kolli.
+ */
 
 package com.example.catalogservice.config;
 

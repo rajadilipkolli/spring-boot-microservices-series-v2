@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2021-2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2021-2026 Raja Kolli.
+ */
 
 package com.example.catalogservice.web.controllers;
 
@@ -361,7 +360,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
     }
 
     @Test
-    void shouldRetryOnErrorAndBreakCircuitResponse() {
+    void shouldReturnOutOfStockAfterRetriesWhileCircuitIsHalfOpen() {
 
         int requestCount = mockWebServer.getRequestCount();
 
@@ -385,18 +384,17 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
 
         Product product = savedProductList.getFirst();
         Long productId = product.getId();
-        mockBackendEndpoint(
-                200,
-                jsonMapper.writeValueAsString(new InventoryResponse(product.getProductCode(), 10)));
-
         webTestClient
                 .get()
                 .uri("/api/catalog/id/{id}", productId)
                 .exchange()
                 .expectStatus()
-                .is5xxServerError()
+                .isOk()
                 .expectHeader()
-                .contentType(MediaType.APPLICATION_JSON);
+                .contentType(MediaType.APPLICATION_JSON)
+                .expectBody()
+                .jsonPath("$.inStock")
+                .isEqualTo(false);
         assertThat(mockWebServer.getRequestCount() - requestCount).isEqualTo(3);
 
         await().atMost(Duration.ofMillis(10000))
@@ -408,13 +406,12 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
      * remains closed.
      */
     @Test
-    void shouldRetryAndFailAndBreakCloseTheCircuitTest() {
+    void shouldRecoverAfterRetriesWhileCircuitStaysClosed() {
 
         int requestCount = mockWebServer.getRequestCount();
 
         Product product = savedProductList.getFirst();
         Long productId = product.getId();
-        // key here is adding 2nd enqueue request as call is made twice
         mockBackendEndpoint(
                 500,
                 """
@@ -426,28 +423,13 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     {"message":"Product with id 100 not found"}
                 """);
         mockBackendEndpoint(500, "ERROR");
+
+        Product recoveredProduct = savedProductList.get(1);
         mockBackendEndpoint(500, "ERROR");
         mockBackendEndpoint(
                 200,
-                jsonMapper.writeValueAsString(new InventoryResponse(product.getProductCode(), 10)));
-        webTestClient
-                .get()
-                .uri("/api/catalog/id/{id}", productId)
-                .exchange()
-                .expectStatus()
-                .is5xxServerError()
-                .expectHeader()
-                .contentType(MediaType.APPLICATION_JSON)
-                .expectBody()
-                .jsonPath("$.status")
-                .isEqualTo(500)
-                .jsonPath("$.path")
-                .isEqualTo("/api/catalog/id/" + productId);
-
-        checkHealthStatus("default", CircuitBreaker.State.CLOSED);
-        assertThat(mockWebServer.getRequestCount() - requestCount).isEqualTo(3);
-
-        // 2nd try
+                jsonMapper.writeValueAsString(
+                        new InventoryResponse(recoveredProduct.getProductCode(), 10)));
         webTestClient
                 .get()
                 .uri("/api/catalog/id/{id}", productId)
@@ -455,20 +437,49 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                .jsonPath("$.inStock")
+                .isEqualTo(false);
+
+        checkHealthStatus("default", CircuitBreaker.State.CLOSED);
+        assertThat(mockWebServer.getRequestCount() - requestCount).isEqualTo(3);
+
+        // A different product bypasses the cached result from the first lookup.
+        webTestClient
+                .get()
+                .uri("/api/catalog/id/{id}", recoveredProduct.getId())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
                 .jsonPath("$.id")
-                .isEqualTo(product.getId().toString())
+                .isEqualTo(recoveredProduct.getId().toString())
                 .jsonPath("$.productCode")
-                .isEqualTo(product.getProductCode())
+                .isEqualTo(recoveredProduct.getProductCode())
                 .jsonPath("$.productName")
-                .isEqualTo(product.getProductName())
+                .isEqualTo(recoveredProduct.getProductName())
                 .jsonPath("$.description")
-                .isEqualTo(product.getDescription())
+                .isEqualTo(recoveredProduct.getDescription())
                 .jsonPath("$.price")
-                .isEqualTo(product.getPrice().doubleValue())
+                .isEqualTo(recoveredProduct.getPrice().doubleValue())
                 .jsonPath("$.inStock")
                 .isEqualTo(true);
         checkHealthStatus("default", CircuitBreaker.State.CLOSED);
         assertThat(mockWebServer.getRequestCount() - requestCount).isEqualTo(5);
+    }
+
+    @Test
+    void shouldReturnServiceUnavailableWhenInventoryCircuitIsOpenOnCacheMiss() {
+        int requestCount = mockWebServer.getRequestCount();
+        transitionToOpenState("default");
+
+        webTestClient
+                .get()
+                .uri("/api/catalog/id/{id}", savedProductList.getFirst().getId())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+
+        assertThat(mockWebServer.getRequestCount()).isEqualTo(requestCount);
     }
 
     @Test
@@ -1148,10 +1159,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     jsonMapper.writeValueAsString(
                             new PagedResult<>(
                                     List.of(
-                                            new InventoryResponse("P001", 5),
                                             new InventoryResponse("P002", 3),
                                             new InventoryResponse("P003", 0)),
-                                    3L,
+                                    2L,
                                     1,
                                     1,
                                     true,
@@ -1167,15 +1177,15 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .isOk()
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
-                    .expectBody(PagedResult.class)
-                    .consumeWith(response -> {
-                        PagedResult<?> result = response.getResponseBody();
-                        assertThat(result).isNotNull();
-                        assertThat(result.data()).isNotNull();
-                        assertThat(result.data().size()).isEqualTo(3);
-                        // Products with "name" AND price between 10.0 and 12.0
-                        assertThat(result.totalElements()).isEqualTo(3);
-                    });
+                    .expectBody()
+                    .jsonPath("$.totalElements")
+                    .isEqualTo(2)
+                    .jsonPath("$.data.length()")
+                    .isEqualTo(2)
+                    .jsonPath("$.data[0].productCode")
+                    .isEqualTo("P002")
+                    .jsonPath("$.data[1].productCode")
+                    .isEqualTo("P003");
         }
 
         @Test

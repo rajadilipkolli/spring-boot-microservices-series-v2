@@ -29,6 +29,13 @@ resilience4j:
       #   baseConfig: default
       getInventoryByProductCodes:
         baseConfig: shared
+        registerHealthIndicator: true
+        slidingWindowSize: 20
+        minimumNumberOfCalls: 10
+        failureRateThreshold: 50
+        permittedNumberOfCallsInHalfOpenState: 3
+        waitDurationInOpenState: 10s
+        automaticTransitionFromOpenToHalfOpenEnabled: true
   retry:
     configs:
       default:

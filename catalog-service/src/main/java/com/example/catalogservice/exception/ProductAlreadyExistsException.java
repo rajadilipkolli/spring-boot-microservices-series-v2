@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2022-2025 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2022-2025 Raja Kolli.
+ */
 
 package com.example.catalogservice.exception;
 
