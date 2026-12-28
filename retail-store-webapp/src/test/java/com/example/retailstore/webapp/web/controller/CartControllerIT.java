@@ -13,7 +13,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.mock.web.MockHttpSession;
 
 class CartControllerIT extends AbstractIntegrationTest {
 
@@ -22,30 +21,27 @@ class CartControllerIT extends AbstractIntegrationTest {
      */
     @Test
     void cartDataShouldBeStoredInSession() {
-        MockHttpSession session = new MockHttpSession();
-
         CartItem item = new CartItem("PROD-1", "Product 1", BigDecimal.TEN, 1);
         CartState cart =
                 new CartState(List.of(item), BigDecimal.TEN, UUID.randomUUID().toString());
         String requestJson = jsonMapper.writeValueAsString(cart);
 
-        // 1. Add item to cart
-        mockMvcTester
+        var postResult = mockMvcTester
                 .post()
                 .uri("/api/cart")
-                .session(session)
                 .with(csrf())
                 .with(user("user"))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(requestJson)
-                .assertThat()
-                .hasStatus(HttpStatus.OK);
+                .exchange();
+        assertThat(postResult).hasStatus(HttpStatus.OK);
+        var sessionCookie = postResult.getResponse().getCookie("SESSION");
+        assertThat(sessionCookie).as("Spring Session cookie from the cart POST").isNotNull();
 
-        // 2. Fetch cart to verify it is in session
         mockMvcTester
                 .get()
                 .uri("/api/cart")
-                .session(session)
+                .cookie(sessionCookie)
                 .with(user("user"))
                 .assertThat()
                 .hasStatus(HttpStatus.OK)
