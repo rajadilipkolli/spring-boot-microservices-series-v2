@@ -53,7 +53,7 @@ resource "keycloak_realm" "retailstore" {
 # ---------------------------------------------------------------------------
 resource "keycloak_realm_user_profile" "retailstore" {
   realm_id                   = keycloak_realm.retailstore.id
-  unmanaged_attribute_policy = "ADMIN_EDIT"
+  unmanaged_attribute_policy = "DISABLED"
 
   attribute {
     name         = "username"
@@ -173,7 +173,7 @@ resource "keycloak_realm_user_profile" "retailstore" {
     validator {
       name = "pattern"
       config = {
-        pattern = "^[a-zA-Z0-9_-]{1,64}$"
+        pattern = "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
       }
     }
   }

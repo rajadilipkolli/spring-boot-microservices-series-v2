@@ -158,6 +158,13 @@ public class UserRegistrationService {
         return identityProviderPort.searchUsers(query, (int) offset, safeSize);
     }
 
+    /**
+     * Checks whether the given tenant ID is already registered in the identity provider.
+     */
+    public boolean isTenantRegistered(String tenantId) {
+        return "default".equalsIgnoreCase(tenantId) || identityProviderPort.isTenantRegistered(tenantId);
+    }
+
     private CustomerResponse registerUserAndCustomer(
             RegistrationRequest request,
             String tenantId,

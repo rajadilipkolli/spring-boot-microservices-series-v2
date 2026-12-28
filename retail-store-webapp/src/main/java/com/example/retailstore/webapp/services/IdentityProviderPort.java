@@ -76,6 +76,15 @@ public interface IdentityProviderPort {
     }
 
     /**
+     * Checks whether any user in the identity provider is already assigned to the given tenant ID.
+     */
+    default boolean isTenantRegistered(String tenantId) {
+        return searchUsers("", 0, 100).stream()
+                .map(UserSummary::tenantId)
+                .anyMatch(existing -> existing != null && existing.equalsIgnoreCase(tenantId));
+    }
+
+    /**
      * Deletes a user account matching the username.
      *
      * @param username the username to remove from the identity provider

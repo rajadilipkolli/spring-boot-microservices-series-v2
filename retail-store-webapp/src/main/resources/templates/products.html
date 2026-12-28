@@ -65,6 +65,10 @@
                                data-placement="top"
                                x-text="'Price: ' + formatMoney(product.price)"
                             >product.price</p>
+                            <span class="badge"
+                                  :class="product.inStock === true ? 'text-bg-success' : (product.inStock === false ? 'text-bg-danger' : 'text-bg-warning')"
+                                  x-text="product.inStock === true ? 'In Stock' : (product.inStock === false ? 'Out of Stock' : 'Availability Unknown')">
+                            </span>
                         </div>
                         <div class="card-footer" style="background: transparent; border-top: 0;">
                             <div class="d-grid gap-2">

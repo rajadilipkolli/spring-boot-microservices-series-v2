@@ -4,15 +4,73 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
     }
 
+    const alertBox = document.getElementById('tenantAlert');
+    const submitBtn = document.getElementById('onboardTenantBtn');
+    const tenantIdInput = document.getElementById('tenantId');
+    const tenantIdFeedback = document.getElementById('tenantIdFeedback');
+    let availabilityGeneration = 0;
+    let checkTimer = null;
+
+    function setFeedback(message, cssClass) {
+        if (!tenantIdFeedback) {
+            return;
+        }
+        if (!message) {
+            tenantIdFeedback.className = 'small mt-1 d-none';
+            tenantIdFeedback.textContent = '';
+            return;
+        }
+        tenantIdFeedback.className = `small mt-1 ${cssClass}`;
+        tenantIdFeedback.textContent = message;
+    }
+
+    async function checkTenantAvailability() {
+        const generation = ++availabilityGeneration;
+        const tenantId = tenantIdInput.value.trim();
+        if (!tenantId || !tenantIdInput.checkValidity()) {
+            tenantIdInput.classList.remove('is-valid');
+            setFeedback('', '');
+            return;
+        }
+        setFeedback('Checking availability...', 'text-muted');
+        try {
+            const response = await window.retailUI.apiFetch(
+                `/api/admin/tenants/availability?tenantId=${encodeURIComponent(tenantId)}`
+            );
+            const body = await response.json().catch(() => ({}));
+            if (generation !== availabilityGeneration || tenantIdInput.value.trim() !== tenantId) {
+                return;
+            }
+            if (response.ok && body.available === true) {
+                tenantIdInput.classList.add('is-valid');
+                setFeedback(body.message || 'Tenant ID is available.', 'text-success');
+            } else if (response.ok && body.available === false) {
+                tenantIdInput.classList.remove('is-valid');
+                setFeedback(`${body.message || 'Tenant ID is already registered.'} To resume onboarding, use the original username.`, 'text-warning');
+            } else {
+                tenantIdInput.classList.remove('is-valid');
+                setFeedback('', '');
+            }
+        } catch (err) {
+            if (generation !== availabilityGeneration || tenantIdInput.value.trim() !== tenantId) {
+                return;
+            }
+            tenantIdInput.classList.remove('is-valid');
+            setFeedback('', '');
+        }
+    }
+
+    tenantIdInput.addEventListener('input', function () {
+        availabilityGeneration++;
+        setFeedback('', '');
+        tenantIdInput.classList.remove('is-valid');
+        clearTimeout(checkTimer);
+        checkTimer = setTimeout(checkTenantAvailability, 400);
+    });
+    tenantIdInput.addEventListener('blur', checkTenantAvailability);
+
     form.addEventListener('submit', async function (event) {
         event.preventDefault();
-        const alertBox = document.getElementById('tenantAlert');
-        const submitBtn = document.getElementById('onboardTenantBtn');
-        const csrfInput = form.querySelector('input[type="hidden"]');
-        const csrfToken = csrfInput ? csrfInput.value : '';
-        const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-        const csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
-
         const payload = {
             tenantId: form.tenantId.value.trim(),
             username: form.username.value.trim(),
@@ -33,12 +91,9 @@ document.addEventListener('DOMContentLoaded', function () {
         submitBtn.disabled = true;
         alertBox.className = 'alert d-none';
         try {
-            const response = await fetch('/api/admin/tenants', {
+            const response = await window.retailUI.apiFetch('/api/admin/tenants', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    [csrfHeader]: csrfToken
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
             const body = await response.json().catch(() => ({}));
@@ -46,6 +101,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 alertBox.className = 'alert alert-success';
                 alertBox.textContent = `Tenant '${body.tenantId}' onboarded successfully (user: ${body.username}, customerId: ${body.customerId}).`;
                 form.reset();
+                availabilityGeneration++;
+                clearTimeout(checkTimer);
+                tenantIdInput.classList.remove('is-valid');
+                setFeedback('', '');
             } else {
                 alertBox.className = 'alert alert-danger';
                 const errorMessage = Array.isArray(body.errors) && body.errors.length > 0

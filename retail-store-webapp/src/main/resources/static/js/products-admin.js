@@ -8,10 +8,6 @@ document.addEventListener('DOMContentLoaded', function () {
         event.preventDefault();
         const alertBox = document.getElementById('createProductAlert');
         const submitBtn = document.getElementById('createProductBtn');
-        const csrfInput = form.querySelector('input[type="hidden"]');
-        const csrfToken = csrfInput ? csrfInput.value : '';
-        const csrfHeaderMeta = document.querySelector('meta[name="_csrf_header"]');
-        const csrfHeader = csrfHeaderMeta ? csrfHeaderMeta.getAttribute('content') : 'X-CSRF-TOKEN';
 
         const rawPrice = form.price.value.trim();
         if (!/^\d+(\.\d+)?$/.test(rawPrice)) {
@@ -31,12 +27,9 @@ document.addEventListener('DOMContentLoaded', function () {
         submitBtn.disabled = true;
         alertBox.className = 'alert d-none';
         try {
-            const response = await fetch('/api/products', {
+            const response = await window.retailUI.apiFetch('/api/products', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    [csrfHeader]: csrfToken
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
             const body = await response.json().catch(() => ({}));

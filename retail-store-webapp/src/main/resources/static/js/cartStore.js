@@ -25,15 +25,10 @@ async function fetchCart() {
 }
 
 async function saveCart(cart) {
-    const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
-    const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
-    const headers = { 'Content-Type': 'application/json' };
-    if (csrfHeader && csrfToken) headers[csrfHeader] = csrfToken;
-
     try {
-        const response = await fetch('/api/cart', {
+        const response = await window.retailUI.apiFetch('/api/cart', {
             method: 'POST',
-            headers: headers,
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(cart)
         });
         if (response.redirected) {
@@ -88,20 +83,15 @@ async function updateProductQuantity(code, quantity) {
     await saveCart(cart);
 }
 
-async function deleteCart() {
-    let cart = await fetchCart();
-    const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
-    const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
-    const headers = {};
-    if (csrfHeader && csrfToken) headers[csrfHeader] = csrfToken;
-
+async function deleteCart(revision) {
+    revision ??= (await fetchCart()).revision;
     let url = '/api/cart';
-    if (cart && cart.revision) {
-        url += `?revision=${encodeURIComponent(cart.revision)}`;
+    if (revision) {
+        url += `?revision=${encodeURIComponent(revision)}`;
     }
 
     try {
-        const response = await fetch(url, { method: 'DELETE', headers });
+        const response = await window.retailUI.apiFetch(url, { method: 'DELETE' });
         if (response.redirected) {
             window.location.href = '/login';
             return;

@@ -11,9 +11,12 @@ import com.example.retailstore.webapp.clients.order.OrderResponse;
 import com.example.retailstore.webapp.clients.order.OrderServiceClient;
 import com.example.retailstore.webapp.exception.InvalidRequestException;
 import com.example.retailstore.webapp.exception.ResourceNotFoundException;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException.NotFound;
 
 @Service
 public class OrderService {
@@ -78,8 +81,13 @@ public class OrderService {
      */
     public PagedResult<OrderResponse> getOrders() {
         String email = securityHelper.getLoggedInUserEmail();
-        CustomerResponse loggedInCustomer = customerServiceClient.getCustomerByEmail(email);
-        return orderServiceClient.getOrdersByCustomer(loggedInCustomer.customerId());
+        try {
+            CustomerResponse loggedInCustomer = customerServiceClient.getCustomerByEmail(email);
+            return orderServiceClient.getOrdersByCustomer(loggedInCustomer.customerId());
+        } catch (NotFound e) {
+            log.info("No customer profile found yet for {}; returning empty order page.", email);
+            return new PagedResult<>(new PageImpl<>(List.of()));
+        }
     }
 
     /**
@@ -91,11 +99,28 @@ public class OrderService {
      *     fails; existing instances propagate and other exceptions are converted to this type
      */
     public OrderConfirmationDTO createOrder(CreateOrderRequest orderRequest) {
+        return createOrder(orderRequest, null);
+    }
+
+    /**
+     * Creates an order using the customer ID resolved from the current user's email, forwarding
+     * the optional {@code Idempotency-Key} header to order-service.
+     *
+     * @param orderRequest items and delivery address to submit; customer details are not forwarded
+     * @param idempotencyKey optional client-supplied idempotency key
+     * @return the downstream order confirmation
+     * @throws InvalidRequestException if customer lookup, request conversion, or order creation
+     *     fails; existing instances propagate and other exceptions are converted to this type
+     */
+    public OrderConfirmationDTO createOrder(CreateOrderRequest orderRequest, String idempotencyKey) {
         try {
             String email = securityHelper.getLoggedInUserEmail();
             CustomerResponse loggedInCustomer = customerServiceClient.getCustomerByEmail(email);
 
             OrderRequestExternal orderRequestExternal = orderRequest.withCustomerId(loggedInCustomer.customerId());
+            if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+                return orderServiceClient.createOrder(orderRequestExternal, idempotencyKey.strip());
+            }
             return orderServiceClient.createOrder(orderRequestExternal);
         } catch (InvalidRequestException e) {
             throw e;

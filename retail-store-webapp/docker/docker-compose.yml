@@ -178,6 +178,8 @@ services:
   # ---------------------------------------------------------------------------
   terraform:
     image: dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT
+    container_name: terraform
+    extra_hosts: [ 'host.docker.internal:host-gateway' ]
     user: "root"
     depends_on:
       keycloak:

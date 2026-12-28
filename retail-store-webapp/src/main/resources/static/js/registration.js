@@ -29,18 +29,9 @@ function registerUser() {
         return;
     }
 
-    const csrfToken = document.querySelector('meta[name="_csrf"]')?.getAttribute('content');
-    const csrfHeader = document.querySelector('meta[name="_csrf_header"]')?.getAttribute('content');
-    const headers = {
-        'Content-Type': 'application/json',
-    };
-    if (csrfHeader && csrfToken) {
-        headers[csrfHeader] = csrfToken;
-    }
-
-    fetch('/api/register', {
+    window.retailUI.apiFetch('/api/register', {
         method: 'POST',
-        headers: headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
     })
     .then(response => {
