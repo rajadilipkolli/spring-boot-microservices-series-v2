@@ -14,6 +14,12 @@
          th:data-country="${customer?.country}">
         <div class="col-md-8 offset-md-2">
 
+            <div th:if="${customer != null}" x-show="pendingCheckout" class="alert alert-warning" role="status">
+                <p>The last submission is still unresolved. Retry it with the original items and address before placing another order.</p>
+                <button type="button" class="btn btn-outline-primary" @click="retryCheckout" :disabled="submitting">
+                    Retry last submission
+                </button>
+            </div>
             <div x-show="cart.items.length == 0">
                 <h3>Your cart is empty. <a href="/">Continue shopping</a></h3>
             </div>
@@ -58,7 +64,10 @@
                     </tfoot>
                 </table>
 
-                <form class="row g-3" method="post" @submit.prevent="createOrder">
+                <p th:unless="${customer != null}" class="alert alert-warning" role="alert">
+                    Your customer profile is missing. Ask your store administrator to restore it, then return to checkout.
+                </p>
+                <form th:if="${customer != null}" class="row g-3" method="post" @submit.prevent="createOrder">
                     <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}" />
                     <div class="col-md-6">
                         <label for="customerName" class="form-label">Customer Name</label>
@@ -88,7 +97,7 @@
                         <label for="deliveryAddressLine1" class="form-label">Delivery Address Line 1</label>
                         <input class="form-control"
                                id="deliveryAddressLine1"
-                               name="deliveryAddressLine1"
+                               name="deliveryAddressLine1" required
                                x-model="orderForm.deliveryAddress.addressLine1"/>
                     </div>
                     <div class="col-6">
@@ -102,28 +111,28 @@
                         <label for="deliveryAddressCity" class="form-label">Delivery Address City</label>
                         <input class="form-control"
                                id="deliveryAddressCity"
-                               name="deliveryAddressCity"
+                               name="deliveryAddressCity" required
                                x-model="orderForm.deliveryAddress.city"/>
                     </div>
                     <div class="col-6">
                         <label for="deliveryAddressState" class="form-label">Delivery Address State</label>
                         <input class="form-control"
                                id="deliveryAddressState"
-                               name="deliveryAddressState"
+                               name="deliveryAddressState" required
                                x-model="orderForm.deliveryAddress.state"/>
                     </div>
                     <div class="col-6">
                         <label for="deliveryAddressZipCode" class="form-label">Delivery Address ZipCode</label>
                         <input class="form-control"
                                id="deliveryAddressZipCode"
-                               name="deliveryAddressZipCode"
+                               name="deliveryAddressZipCode" required
                                x-model="orderForm.deliveryAddress.zipCode"/>
                     </div>
                     <div class="col-6">
                         <label for="deliveryAddressCountry" class="form-label">Delivery Address Country</label>
                         <input class="form-control"
                                id="deliveryAddressCountry"
-                               name="deliveryAddressCountry"
+                               name="deliveryAddressCountry" required
                                x-model="orderForm.deliveryAddress.country"/>
                     </div>
                     <div class="col-12">

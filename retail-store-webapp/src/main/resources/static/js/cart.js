@@ -4,20 +4,20 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('initData', () => ({
         cart: { items: [], totalAmount: 0 },
         submitting: false,
-        idempotencyKey: window.retailUI.generateIdempotencyKey(),
+        pendingCheckout: null,
         orderForm: {
             customer: {
-                name: customerDetails.name || "Siva",
-                email: customerDetails.email || "siva@gmail.com",
-                phone: customerDetails.phone || "999999999999"
+                name: customerDetails.name || '',
+                email: customerDetails.email || '',
+                phone: customerDetails.phone || ''
             },
             deliveryAddress: {
-                addressLine1: customerDetails.addressLine1 || "KPHB",
-                addressLine2: customerDetails.addressLine2,
-                city: customerDetails.city || "Hyderabad",
-                state: customerDetails.state || "TS",
-                zipCode: customerDetails.zipCode || "500072",
-                country: customerDetails.country || "India"
+                addressLine1: customerDetails.addressLine1 || '',
+                addressLine2: customerDetails.addressLine2 || '',
+                city: customerDetails.city || '',
+                state: customerDetails.state || '',
+                zipCode: customerDetails.zipCode || '',
+                country: customerDetails.country || ''
             }
         },
 
@@ -38,28 +38,50 @@ document.addEventListener('alpine:init', () => {
             updateProductQuantity(code, quantity);
             this.loadCart();
         },
-        removeCart() {
-            deleteCart();
+        removeCart(revision) {
+            return deleteCart(revision);
         },
         removeItemFromCart(code) {
             this.updateItemQuantity(code, 0);
         },
-        async createOrder() {
-            if (this.submitting) {
+        checkoutBody() {
+            return JSON.stringify({ ...this.orderForm, items: this.cart.items });
+        },
+        createOrder() {
+            const body = this.checkoutBody();
+            if (this.pendingCheckout && this.pendingCheckout.body !== body) {
+                window.retailUI.showToast('Retry the last submission before placing an edited order.', 'warning');
+                return;
+            }
+            this.pendingCheckout ??= Object.freeze({
+                key: window.retailUI.generateIdempotencyKey(),
+                body,
+                revision: this.cart.revision
+            });
+            return this.retryCheckout();
+        },
+        async retryCheckout() {
+            if (this.submitting || !this.pendingCheckout) {
                 return;
             }
             this.submitting = true;
-            const order = Object.assign({}, this.orderForm, { items: this.cart.items });
+            const { key, body, revision } = this.pendingCheckout;
             try {
                 const response = await window.retailUI.apiFetch('/api/orders', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
-                        'Idempotency-Key': this.idempotencyKey
+                        'Idempotency-Key': key
                     },
-                    body: JSON.stringify(order)
+                    body
                 });
                 if (!response.ok) {
+                    if (response.status === 400) {
+                        const problem = await response.clone().json().catch(() => ({}));
+                        if (problem?.type === 'https://api.retailstore.com/errors/validation') {
+                            this.pendingCheckout = null;
+                        }
+                    }
                     const message = await window.retailUI.parseProblemMessage(
                         response,
                         'Order creation failed'
@@ -67,8 +89,13 @@ document.addEventListener('alpine:init', () => {
                     throw new Error(message);
                 }
                 const resp = await response.json();
-                this.idempotencyKey = window.retailUI.generateIdempotencyKey();
-                this.removeCart();
+                if (!resp.orderId) {
+                    throw new Error('Order confirmation was incomplete. Retry the last submission.');
+                }
+                this.pendingCheckout = null;
+                if (revision && this.cart.revision === revision && this.checkoutBody() === body) {
+                    await this.removeCart(revision);
+                }
                 window.location = '/orders/' + resp.orderId;
             } catch (err) {
                 console.error('Order Creation Error:', err);

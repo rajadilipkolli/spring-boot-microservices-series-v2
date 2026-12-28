@@ -27,9 +27,9 @@
                             <div class="col-md-7">
                                 <label for="tenantId" class="form-label fw-semibold">Tenant ID</label>
                                 <input type="text" class="form-control" id="tenantId" name="tenantId"
-                                       placeholder="e.g. acme-corp" required pattern="^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"
+                                       placeholder="e.g. acme-corp" required pattern="^[a-zA-Z0-9][a-zA-Z0-9_\-]{0,63}$"
                                        aria-describedby="tenantIdHelp tenantIdFeedback"/>
-                                <div id="tenantIdHelp" class="form-text">Lowercase letters, digits, hyphens, or underscores (2–32 chars).</div>
+                                <div id="tenantIdHelp" class="form-text">Use 1–64 characters: letters (uppercase or lowercase), digits, hyphens, or underscores. Start with a letter or digit.</div>
                                 <div id="tenantIdFeedback" class="small mt-1 d-none"></div>
                             </div>
                             <div class="col-md-5">

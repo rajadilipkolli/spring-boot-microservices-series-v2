@@ -1,13 +1,16 @@
 package com.example.retailstore.webapp.web.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -135,12 +138,7 @@ class OrderControllerTest {
         // Mock security helper
         when(securityHelper.getLoggedInUserEmail()).thenReturn("test@example.com");
 
-        // Mock static SecurityHelper.getUsername()
-        when(securityHelper.getUsername()).thenReturn("test-username");
-
-        // Mock customer service client for cart
-        when(customerServiceClient.getCustomerByName(anyString())).thenReturn(customerResponse);
-        when(customerServiceClient.getCustomerByEmail(anyString())).thenReturn(customerResponse);
+        when(customerServiceClient.getCustomerByEmail("test@example.com")).thenReturn(customerResponse);
     }
 
     @Test
@@ -151,7 +149,22 @@ class OrderControllerTest {
         mockMvc.perform(get("/cart").with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(view().name("cart"))
-                .andExpect(model().attributeExists("customer"));
+                .andExpect(model().attribute("customer", customerResponse))
+                .andExpect(content().string(containsString("Place Order")));
+    }
+
+    @Test
+    @WithMockUser
+    void cart_shouldOfferProfileRecoveryInsteadOfCheckoutWhenCustomerIsMissing() throws Exception {
+        when(customerServiceClient.getCustomerByEmail("test@example.com"))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null, null, null));
+
+        mockMvc.perform(get("/cart").with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(view().name("cart"))
+                .andExpect(model().attributeDoesNotExist("customer"))
+                .andExpect(content().string(containsString("Ask your store administrator to restore it")))
+                .andExpect(content().string(not(containsString("Place Order"))));
     }
 
     @Test
@@ -257,7 +270,6 @@ class OrderControllerTest {
         CreateOrderRequest createOrderRequest = new CreateOrderRequest(items, customerRequest, address);
 
         // Mock client responses
-        when(customerServiceClient.getCustomerByName(anyString())).thenReturn(customerResponse);
         when(orderServiceClient.createOrder(any(OrderRequestExternal.class))).thenReturn(orderConfirmation);
 
         // Perform test

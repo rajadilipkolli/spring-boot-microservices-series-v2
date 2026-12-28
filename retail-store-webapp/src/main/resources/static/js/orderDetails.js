@@ -4,6 +4,8 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('initData', (orderNumber) => ({
         orderNumber: orderNumber,
         streaming: false,
+        streamFailed: false,
+        receivedStreamUpdate: false,
         eventSource: null,
         orderDetails: {
             items: [],
@@ -19,22 +21,27 @@ document.addEventListener('alpine:init', () => {
             try {
                 const response = await window.retailUI.apiFetch('/api/orders/' + encodeURIComponent(orderNumber));
                 if (response.ok) {
-                    this.orderDetails = await response.json();
+                    const data = await response.json();
+                    if (!this.receivedStreamUpdate) {
+                        this.orderDetails = data;
+                    }
                 }
             } catch (err) {
                 console.error('Failed to load order details:', err);
             }
         },
         startStatusStream(orderNumber) {
-            if (typeof window.EventSource !== 'function') {
+            if (this.eventSource || typeof window.EventSource !== 'function') {
                 return;
             }
+            this.streamFailed = false;
             this.streaming = true;
             const source = new EventSource('/api/orders/' + encodeURIComponent(orderNumber) + '/status-stream');
             this.eventSource = source;
             source.addEventListener('order-status', (event) => {
                 try {
                     const data = JSON.parse(event.data);
+                    this.receivedStreamUpdate = true;
                     this.orderDetails = data;
                     const status = (data.status || '').toUpperCase();
                     if (TERMINAL_STATUSES.has(status)) {
@@ -45,7 +52,10 @@ document.addEventListener('alpine:init', () => {
                 }
             });
             source.onerror = () => {
-                this.stopStatusStream();
+                if (this.eventSource === source && source.readyState === EventSource.CLOSED) {
+                    this.stopStatusStream();
+                    this.streamFailed = true;
+                }
             };
         },
         stopStatusStream() {

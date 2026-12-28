@@ -25,12 +25,12 @@ public class CartViewController {
 
     @GetMapping("/cart")
     public String cart(Model model) {
-        String username = securityHelper.getUsername();
+        String email = securityHelper.getLoggedInUserEmail();
         try {
-            CustomerResponse customer = customerServiceClient.getCustomerByName(username);
+            CustomerResponse customer = customerServiceClient.getCustomerByEmail(email);
             model.addAttribute("customer", customer);
         } catch (HttpClientErrorException.NotFound e) {
-            log.info("No customer profile found yet for '{}'; rendering empty checkout form.", username);
+            log.info("No customer profile found for the current checkout user.");
         }
         return "cart";
     }

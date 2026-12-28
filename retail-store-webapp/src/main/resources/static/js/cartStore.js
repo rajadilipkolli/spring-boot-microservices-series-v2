@@ -83,11 +83,11 @@ async function updateProductQuantity(code, quantity) {
     await saveCart(cart);
 }
 
-async function deleteCart() {
-    let cart = await fetchCart();
+async function deleteCart(revision) {
+    revision ??= (await fetchCart()).revision;
     let url = '/api/cart';
-    if (cart && cart.revision) {
-        url += `?revision=${encodeURIComponent(cart.revision)}`;
+    if (revision) {
+        url += `?revision=${encodeURIComponent(revision)}`;
     }
 
     try {

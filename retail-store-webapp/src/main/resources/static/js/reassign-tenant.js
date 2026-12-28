@@ -58,23 +58,42 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function loadRegisteredTenants() {
+        if (!tenantRadioGroup) {
+            return;
+        }
+        tenantRadioGroup.textContent = 'Loading tenants...';
         try {
-            const response = await window.retailUI.apiFetch('/api/admin/tenants/users?query=&page=0&size=100');
-            if (!response.ok) {
-                return;
-            }
-            const users = await response.json().catch(() => []);
             const tenantSet = new Set(['default']);
-            if (Array.isArray(users)) {
-                users.forEach(user => {
-                    if (user && user.tenantId && user.tenantId.trim()) {
-                        tenantSet.add(user.tenantId.trim());
+            const size = 100;
+            for (let page = 0; ; page++) {
+                const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=&page=${page}&size=${size}`);
+                if (!response.ok) {
+                    throw new Error(`Tenant list request failed (HTTP ${response.status}).`);
+                }
+                const users = await response.json();
+                if (!Array.isArray(users)) {
+                    throw new Error('Unexpected tenant list response.');
+                }
+                for (const user of users) {
+                    const tenantId = user?.tenantId?.trim();
+                    if (tenantId) {
+                        tenantSet.add(tenantId);
                     }
-                });
+                }
+                if (users.length < size) {
+                    break;
+                }
             }
             renderTenantRadios(Array.from(tenantSet).sort());
         } catch (err) {
             console.error('Failed to load registered tenants:', err);
+            tenantRadioGroup.textContent = 'Could not load destination tenants. ';
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'btn btn-outline-secondary btn-sm';
+            retry.textContent = 'Retry';
+            retry.addEventListener('click', loadRegisteredTenants);
+            tenantRadioGroup.appendChild(retry);
         }
     }
 

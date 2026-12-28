@@ -44,19 +44,14 @@
     }
 
     async function apiFetch(url, options = {}) {
-        const { timeoutMs = 15000, headers = {}, ...rest } = options;
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const response = await fetch(url, {
-                ...rest,
-                headers: getCsrfHeaders(headers),
-                signal: controller.signal
-            });
-            return response;
-        } finally {
-            clearTimeout(timer);
-        }
+        const { timeoutMs = 15000, headers = {}, signal, ...rest } = options;
+        // Fetch keeps this signal attached while the caller reads the response body.
+        const deadline = AbortSignal.timeout(timeoutMs);
+        return fetch(url, {
+            ...rest,
+            headers: getCsrfHeaders(headers),
+            signal: signal ? AbortSignal.any([signal, deadline]) : deadline
+        });
     }
 
     function showToast(message, variant = 'danger', title = '') {
