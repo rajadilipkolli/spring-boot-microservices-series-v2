@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -226,8 +227,9 @@ class TenantOnboardingControllerIT extends AbstractIntegrationTest {
                 .hasStatus(HttpStatus.CREATED);
 
         mockMvcTester
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri("/api/admin/tenants/users?query=" + USERNAME)
+                .with(csrf())
                 .with(oidcLogin()
                         .authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))
                         .idToken(token -> token.claim("tenant_id", "default")))
@@ -266,8 +268,9 @@ class TenantOnboardingControllerIT extends AbstractIntegrationTest {
     @Test
     void shouldForbidNonAdminFromSearchingOrBulkReassigningUsers() {
         mockMvcTester
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri("/api/admin/tenants/users?query=acme")
+                .with(csrf())
                 .with(oidcLogin()
                         .authorities(new SimpleGrantedAuthority("ROLE_USER"))
                         .idToken(token -> token.claim("tenant_id", "default")))
