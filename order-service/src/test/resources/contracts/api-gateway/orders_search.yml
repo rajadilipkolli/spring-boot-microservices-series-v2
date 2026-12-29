@@ -1,7 +1,7 @@
 description: "Should search orders by term"
 name: orders_search
 request:
-  method: GET
+  method: QUERY
   urlPath: /order-service/api/orders/search
   queryParameters:
     term: NEW

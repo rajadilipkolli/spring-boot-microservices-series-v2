@@ -21,6 +21,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -57,6 +58,7 @@ import org.quickperf.sql.annotation.ExpectJdbcBatching;
 import org.quickperf.sql.annotation.ExpectSelect;
 import org.quickperf.sql.annotation.ExpectUpdate;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.web.servlet.MvcResult;
@@ -853,7 +855,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
     @Test
     void shouldSearchOrdersByKeyword() throws Exception {
         mockMvc.perform(
-                        get("/api/orders/search")
+                        request(HttpMethod.QUERY, "/api/orders/search")
                                 .param("term", "Junit Address")
                                 .param("mode", "keyword")
                                 .param("page", "0")
@@ -875,7 +877,7 @@ class OrderControllerIT extends AbstractIntegrationTest {
     @Test
     void shouldSearchOrdersBySimilarity() throws Exception {
         mockMvc.perform(
-                        get("/api/orders/search")
+                        request(HttpMethod.QUERY, "/api/orders/search")
                                 .param("term", "Junit Adress")
                                 .param("mode", "similarity")
                                 .param("page", "0")

@@ -66,7 +66,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const tenantSet = new Set(['default']);
             const size = 100;
             for (let page = 0; ; page++) {
-                const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=&page=${page}&size=${size}`);
+                const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=&page=${page}&size=${size}`, {
+                    method: 'QUERY'
+                });
                 if (!response.ok) {
                     throw new Error(`Tenant list request failed (HTTP ${response.status}).`);
                 }
@@ -154,7 +156,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const requestedPage = Math.max(0, page);
         searchBtn.disabled = true;
         try {
-            const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${requestedPage}&size=${pageSize}`);
+            const response = await window.retailUI.apiFetch(`/api/admin/tenants/users?query=${encodeURIComponent(query)}&page=${requestedPage}&size=${pageSize}`, {
+                method: 'QUERY'
+            });
             const body = await response.json().catch(() => null);
             if (currentGeneration !== searchGeneration) {
                 return;

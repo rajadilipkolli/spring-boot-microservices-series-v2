@@ -34,7 +34,10 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("APIs related to Catalog")
                 .jsonPath("$.info.version")
                 .isEqualTo("v1")
-                // Check 9 catalog operations
+                // Check 8 GET/POST/PUT/DELETE catalog operations represented by swagger-models
+                // 3.0.0.
+                // HTTP QUERY on /api/catalog/search is documented in
+                // docs/openapi/search-openapi-3.2.yaml.
                 .jsonPath("$.paths['/api/catalog'].get")
                 .exists()
                 .jsonPath("$.paths['/api/catalog'].post")
@@ -52,7 +55,7 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                 .jsonPath("$.paths['/api/catalog/generate'].post")
                 .exists()
                 .jsonPath("$.paths['/api/catalog/search'].get")
-                .exists()
+                .doesNotExist()
                 // Check paginated 200 schema resolves concrete element type ProductResponse
                 .jsonPath("$.components.schemas.ProductResponse")
                 .exists()

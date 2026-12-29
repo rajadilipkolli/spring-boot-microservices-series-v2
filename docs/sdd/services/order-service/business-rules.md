@@ -56,4 +56,4 @@ This document specifies the domain invariants, state transition constraints, ten
 - **Statement**: `DELETE /api/orders/{id}` marks `deleted = true` and returns `202 Accepted`. `OrderManageService#confirm` uses unfiltered `updateOrderStatusAndSourceById` and `findById` so in-flight saga completions can still finalize soft-deleted orders.
 
 ### ORD-BR-008: Similarity Search Threshold Bounds
-- **Statement**: When `mode=similarity` and `threshold` is provided on `GET /api/orders/search`, `threshold` must be in `[0.0, 1.0]`; otherwise `IllegalArgumentException` (`400 Bad Request`) is thrown. Default threshold when omitted is `0.3`.
+- **Statement**: When `mode=similarity` and `threshold` is provided on `QUERY /api/orders/search`, `threshold` must be in `[0.0, 1.0]`; otherwise `IllegalArgumentException` (`400 Bad Request`) is thrown. Default threshold when omitted is `0.3`.

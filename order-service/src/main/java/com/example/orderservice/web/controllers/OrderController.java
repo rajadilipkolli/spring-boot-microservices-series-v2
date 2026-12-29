@@ -45,6 +45,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -171,7 +172,7 @@ public class OrderController implements OrderApi {
      * @return an HTTP 200 response containing matching orders and pagination metadata
      * @throws IllegalArgumentException if a supplied similarity threshold is outside 0.0 to 1.0
      */
-    @GetMapping("/search")
+    @RequestMapping(value = "/search", method = RequestMethod.QUERY)
     @Override
     public ResponseEntity<PagedResult<OrderResponse>> searchOrders(
             @RequestParam @NotBlank String term,

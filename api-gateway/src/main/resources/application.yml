@@ -73,7 +73,9 @@ spring:
                 - name: Retry
                   args:
                     retries: 3
-                    method: GET
+                    methods:
+                      - GET
+                      - QUERY
                     backoff:
                       firstBackoff: 50ms
                       maxBackoff: 500ms

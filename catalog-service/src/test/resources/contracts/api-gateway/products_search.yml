@@ -1,7 +1,7 @@
 description: "Should search products by query term"
 name: products_search
 request:
-  method: GET
+  method: QUERY
   urlPath: /catalog-service/api/catalog/search
   queryParameters:
     term: Sample

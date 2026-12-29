@@ -1,0 +1,235 @@
+openapi: 3.2.0
+info:
+  title: Retail Store Search API (HTTP QUERY)
+  version: 1.0.0
+  description: |
+    Canonical OpenAPI 3.2 specification for the search endpoints migrated from HTTP `GET` to HTTP `QUERY`.
+
+    ## Breaking Change & Client Migration
+    - HTTP `GET` has been **removed** from `/catalog-service/api/catalog/search`, `/order-service/api/orders/search`, and `/api/admin/tenants/users`.
+    - All callers (including the admin tenant reassignment UI, Gatling load tests, Playwright E2E assertions, and Spring Cloud Contract fixtures) must send HTTP `QUERY`.
+    - Existing query parameters, JSON response payloads, authentication/authorization rules, and CSRF requirements (for browser-based requests to `retail-store-webapp`) are unchanged.
+
+    ## Springdoc / Swagger UI Limitation
+    `springdoc-openapi` 3.3.0 depends on `swagger-models` 3.0.0, whose `PathItem.HttpMethod` enum does not include `QUERY`.
+    Consequently, generated `/v3/api-docs` documents and Swagger UI cannot represent HTTP `QUERY` operations.
+    This file is the authoritative contract for those operations until `swagger-models` and `springdoc-openapi` add OpenAPI 3.2 `query` support.
+servers:
+  - url: http://localhost:8765
+    description: API Gateway (catalog-service and order-service)
+  - url: http://localhost:8080
+    description: Retail Store Webapp (admin user search)
+paths:
+  /catalog-service/api/catalog/search:
+    query:
+      operationId: searchProducts
+      summary: Search products by term and/or price range
+      tags:
+        - Catalog Search
+      parameters:
+        - name: term
+          in: query
+          required: false
+          description: Search term matched against product name or description.
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          required: false
+          description: Minimum product price filter.
+          schema:
+            type: number
+        - name: maxPrice
+          in: query
+          required: false
+          description: Maximum product price filter.
+          schema:
+            type: number
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of results to return.
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque pagination cursor from a previous response.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching products returned as a cursor-paginated response.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid search or pagination parameter.
+        '401':
+          description: Authentication required.
+        '405':
+          description: Method not allowed (HTTP GET is no longer supported; use QUERY).
+      security:
+        - bearerAuth: []
+  /order-service/api/orders/search:
+    query:
+      operationId: searchOrders
+      summary: Search orders by keyword or trigram similarity
+      tags:
+        - Order Search
+      parameters:
+        - name: term
+          in: query
+          required: true
+          description: Nonblank search term for keyword or similarity matching.
+          schema:
+            type: string
+            pattern: '\S'
+        - name: mode
+          in: query
+          required: false
+          description: Search mode (`keyword` or `similarity`).
+          schema:
+            type: string
+            enum:
+              - keyword
+              - similarity
+        - name: threshold
+          in: query
+          required: false
+          description: Similarity threshold in `[0.0, 1.0]` when `mode=similarity` (default `0.3`).
+          schema:
+            type: number
+            minimum: 0.0
+            maximum: 1.0
+            default: 0.3
+        - name: customerId
+          in: query
+          description: Filter by customer ID.
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          description: Filter by order status.
+          schema:
+            type: string
+            enum:
+              - NEW
+              - ACCEPT
+              - REJECTED
+              - CONFIRMED
+              - FAILED
+              - ROLLBACK
+        - name: page
+          in: query
+          description: Zero-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: sort
+          in: query
+          description: Sort keyword results by ID (e.g., `id,desc`). Defaults to ascending ID for keyword search.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Matching orders.
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Invalid search parameter (e.g., `threshold` outside `[0.0, 1.0]`).
+        '401':
+          description: Authentication required.
+        '405':
+          description: Method not allowed (HTTP GET is no longer supported; use QUERY).
+      security:
+        - bearerAuth: []
+  /api/admin/tenants/users:
+    query:
+      operationId: searchUsers
+      summary: Search Keycloak users for admin tenant reassignment
+      tags:
+        - Admin Tenant Management
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: Substring matching username, email, or name.
+          schema:
+            type: string
+            default: ''
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            default: 50
+      responses:
+        '200':
+          description: List of matching user summaries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    username:
+                      type: string
+                    email:
+                      type: string
+                    firstName:
+                      type: string
+                    lastName:
+                      type: string
+                    tenantId:
+                      type: string
+        '400':
+          description: Invalid pagination parameters (e.g., offset exceeds integer limit).
+        '401':
+          description: Authentication required.
+        '403':
+          description: Requires `ROLE_ADMIN`.
+        '405':
+          description: Method not allowed (HTTP GET is no longer supported; use QUERY).
+      security:
+        - sessionAuth: []
+          csrfToken: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-XSRF-TOKEN

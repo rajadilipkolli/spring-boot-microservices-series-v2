@@ -15,11 +15,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.example.common.dto.ProductDto;
-import com.example.common.multitenancy.data.TenantDataAutoConfiguration;
 import com.example.inventoryservice.inventory.domain.models.InventoryRequest;
 import com.example.inventoryservice.inventory.exception.ProductAlreadyExistsException;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
-import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Optional;
@@ -34,7 +33,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mapstruct.factory.Mappers;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,8 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
             "spring.jpa.hibernate.ddl-auto=validate",
             "spring.cloud.config.enabled=false"
         })
-@Import(SQLContainersConfig.class)
-@ImportAutoConfiguration(TenantDataAutoConfiguration.class)
+@Import(CommonPostgresqlContainersConfig.class)
 @AutoConfigureTestDatabase
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class InventoryCreateConcurrencyIT {

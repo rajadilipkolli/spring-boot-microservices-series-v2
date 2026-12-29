@@ -39,6 +39,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -1123,7 +1124,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                     false)));
 
             webTestClient
-                    .get()
+                    .method(HttpMethod.QUERY)
                     .uri("/api/catalog/search?term=name")
                     .exchange()
                     .expectStatus()
@@ -1157,7 +1158,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                     false,
                                     false)));
             webTestClient
-                    .get()
+                    .method(HttpMethod.QUERY)
                     .uri("/api/catalog/search?minPrice=10.0&maxPrice=12.0")
                     .exchange()
                     .expectStatus()
@@ -1192,7 +1193,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                     false)));
 
             webTestClient
-                    .get()
+                    .method(HttpMethod.QUERY)
                     .uri("/api/catalog/search?term=name&minPrice=10.0&maxPrice=12.0")
                     .exchange()
                     .expectStatus()
@@ -1229,7 +1230,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                     false)));
 
             webTestClient
-                    .get()
+                    .method(HttpMethod.QUERY)
                     .uri("/api/catalog/search")
                     .exchange()
                     .expectStatus()
@@ -1253,7 +1254,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                             new PagedResult<>(List.of(), 0L, 1, 1, true, true, false, false)));
 
             webTestClient
-                    .get()
+                    .method(HttpMethod.QUERY)
                     .uri("/api/catalog/search?term=nonexistent")
                     .exchange()
                     .expectStatus()

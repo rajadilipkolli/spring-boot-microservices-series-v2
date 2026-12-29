@@ -19,7 +19,7 @@
 5. **Resume path**: If Keycloak returns `UserAlreadyExistsException` and the existing user already has the exact same `tenantId`, skips user creation and resumes step 3–4.
 
 ## 3. Admin User Search & Bulk Reassignment (`/admin/tenants/reassign`)
-1. Admin searches users (`GET /api/admin/tenants/users?query=...`). Client tracks `searchGeneration` so stale responses never overwrite newer results.
+1. Admin searches users (`QUERY /api/admin/tenants/users?query=...`). Client tracks `searchGeneration` so stale responses never overwrite newer results.
 2. Admin checks individual users or **Select All**, enters target `tenantId`, and submits `PUT /api/admin/tenants/users`.
 3. Backend updates each user independently in Keycloak, returning `BulkReassignmentResult` (`usernames`, `updatedCount`, `failed`, `failedCount`, `message`) with `200 OK` (all succeeded) or `207 Multi-Status` (partial/full failure).
 4. UI displays a success-styled alert on `200`/`207` (or a danger alert on failure) including the untransferred-data notice, and refreshes the table with `runSearch(true)` to preserve the alert.

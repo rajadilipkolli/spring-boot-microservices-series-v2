@@ -33,6 +33,7 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.core.io.buffer.DataBufferLimitException;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -655,7 +656,7 @@ class ProductControllerTest {
                 .willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri(uriBuilder ->
                         uriBuilder.path("/api/catalog/search").queryParam("term", "laptop").build())
                 .exchange()
@@ -677,7 +678,7 @@ class ProductControllerTest {
                 .willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri(uriBuilder ->
                         uriBuilder
                                 .path("/api/catalog/search")
@@ -709,7 +710,7 @@ class ProductControllerTest {
                 .willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri(uriBuilder ->
                         uriBuilder
                                 .path("/api/catalog/search")
@@ -735,7 +736,7 @@ class ProductControllerTest {
         given(productService.findAllProducts(10, null)).willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri("/api/catalog/search")
                 .exchange()
                 .expectStatus()
@@ -753,7 +754,7 @@ class ProductControllerTest {
         given(productService.findAllProducts(10, null)).willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri(uriBuilder ->
                         uriBuilder.path("/api/catalog/search").queryParam("term", "").build())
                 .exchange()
@@ -773,7 +774,7 @@ class ProductControllerTest {
                 .willReturn(Mono.just(cursorPage));
 
         webTestClient
-                .get()
+                .method(HttpMethod.QUERY)
                 .uri(uriBuilder ->
                         uriBuilder
                                 .path("/api/catalog/search")
@@ -787,5 +788,16 @@ class ProductControllerTest {
                 .expectBody(ProductCursorResponse.class);
 
         verify(productService).searchProductsByTerm("laptop", 5, "prev-token");
+    }
+
+    @Test
+    void shouldRejectGetOnSearchEndpoint() {
+        webTestClient
+                .get()
+                .uri(uriBuilder ->
+                        uriBuilder.path("/api/catalog/search").queryParam("term", "laptop").build())
+                .exchange()
+                .expectStatus()
+                .isEqualTo(405);
     }
 }

@@ -6,6 +6,7 @@
 
 package com.example.orderservice.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -13,6 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.orderservice.common.AbstractIntegrationTest;
+import io.swagger.v3.core.util.Yaml;
+import java.io.IOException;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -26,7 +30,7 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.info.title").value("order-service"))
                 .andExpect(jsonPath("$.info.description").value("APIs related to Orders"))
                 .andExpect(jsonPath("$.info.version").value("v1"))
-                // Check 8 order operations
+                // Check the 7 order operations represented in Springdoc
                 .andExpect(jsonPath("$.paths['/api/orders'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/orders'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/orders/{id}'].get").exists())
@@ -34,7 +38,8 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/orders/{id}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/orders/generate'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/orders/customer/{id}'].get").exists())
-                .andExpect(jsonPath("$.paths['/api/orders/search'].get").exists())
+                // Springdoc does not generate QUERY operations.
+                .andExpect(jsonPath("$.paths['/api/orders/search'].get").doesNotExist())
                 // Check paginated 200 schema resolves concrete element type OrderResponse
                 .andExpect(jsonPath("$.components.schemas.OrderResponse").exists())
                 .andExpect(
@@ -45,5 +50,13 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(
                         jsonPath("$.paths['/api/orders/{id}'].delete.responses['202'].content")
                                 .doesNotExist());
+    }
+
+    @Test
+    void shouldDocumentOrderSearchInCanonicalContract() throws IOException {
+        var specPath = Path.of("..", "docs", "openapi", "search-openapi-3.2.yaml");
+        var contract = Yaml.mapper().readTree(specPath.toFile());
+        var search = contract.at("/paths/~1order-service~1api~1orders~1search/query");
+        assertThat(search.path("operationId").asText()).isEqualTo("searchOrders");
     }
 }

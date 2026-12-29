@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -92,7 +94,10 @@ public class TenantOnboardingRestController {
                         "User tenant updated in Keycloak. Existing customer records, balances, and orders remain under the previous tenant and are not transferred. User must re-login for the new tenant to take effect."));
     }
 
-    @GetMapping(value = "/api/admin/tenants/users", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(
+            value = "/api/admin/tenants/users",
+            method = RequestMethod.QUERY,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<UserSummary>> searchUsers(
             @RequestParam(defaultValue = "") String query,

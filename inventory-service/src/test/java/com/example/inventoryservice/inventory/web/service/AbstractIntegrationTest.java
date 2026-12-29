@@ -10,9 +10,9 @@ import static com.example.inventoryservice.inventory.utils.AppConstants.PROFILE_
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
-import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import com.example.inventoryservice.inventory.shared.TestStockOrderListenerConfig;
 import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
         webEnvironment = RANDOM_PORT,
         properties = {"app.multitenancy.enabled=true", "app.multitenancy.rls-enabled=true"},
         classes = {
-            SQLContainersConfig.class,
+            CommonPostgresqlContainersConfig.class,
             CommonKafkaContainersConfig.class,
             TestStockOrderListenerConfig.class
         })

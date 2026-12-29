@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -58,6 +59,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -693,7 +695,7 @@ class OrderControllerTest {
         @ParameterizedTest
         @ValueSource(strings = {"", " ", "\t\n"})
         void shouldRejectBlankSearchTerms(String term) throws Exception {
-            mockMvc.perform(get("/api/orders/search").param("term", term))
+            mockMvc.perform(request(HttpMethod.QUERY, "/api/orders/search").param("term", term))
                     .andExpect(status().isBadRequest());
             verifyNoInteractions(orderService);
         }
@@ -709,7 +711,7 @@ class OrderControllerTest {
         @ValueSource(strings = {"-0.1", "1.1"})
         void shouldRejectInvalidSimilarityThresholds(String threshold) throws Exception {
             mockMvc.perform(
-                            get("/api/orders/search")
+                            request(HttpMethod.QUERY, "/api/orders/search")
                                     .param("term", "web")
                                     .param("mode", "similarity")
                                     .param("threshold", threshold))
@@ -750,7 +752,7 @@ class OrderControllerTest {
                     .willReturn(pagedResult);
 
             mockMvc.perform(
-                            get("/api/orders/search")
+                            request(HttpMethod.QUERY, "/api/orders/search")
                                     .param("term", "term")
                                     .param("mode", "keyword")
                                     .param("page", "0")
@@ -796,7 +798,7 @@ class OrderControllerTest {
                     .willReturn(pagedResult);
 
             mockMvc.perform(
-                            get("/api/orders/search")
+                            request(HttpMethod.QUERY, "/api/orders/search")
                                     .param("term", "term")
                                     .param("mode", "similarity")
                                     .param("threshold", "0.3")

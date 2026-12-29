@@ -29,6 +29,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
@@ -122,7 +123,10 @@ public class ProductController implements ProductApi {
                 .switchIfEmpty(Mono.just(ResponseEntity.notFound().build()));
     }
 
-    @GetMapping(value = "/search", produces = MediaType.APPLICATION_JSON_VALUE)
+    @RequestMapping(
+            value = "/search",
+            method = RequestMethod.QUERY,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
     public Mono<ProductCursorResponse> searchProducts(
             @RequestParam(required = false) String term,

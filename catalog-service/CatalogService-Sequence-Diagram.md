@@ -166,7 +166,7 @@ sequenceDiagram
     
     rect rgba(139, 92, 246, 0.3)
         Note over Client, CatalogAPI: <span style="color: white">Product Search & Filtering</span>
-        Client->>Gateway: GET /catalog-service/api/catalog/search?term=laptop&minPrice=500&maxPrice=2000
+        Client->>Gateway: QUERY /catalog-service/api/catalog/search?term=laptop&minPrice=500&maxPrice=2000
         Gateway->>CatalogAPI: Forward search request
         CatalogAPI->>CatalogAPI: Analyze search parameters<br/>(term + price range)
         
@@ -318,7 +318,7 @@ sequenceDiagram
 | `/api/catalog/id/{id}` | GET | Get product by ID | Reactive lookup with stock info |
 | `/api/catalog/product-code/{code}` | GET | Get product by code | Case-insensitive search, optional stock |
 | `/api/catalog/exists?productCodes=` | GET | Check product existence | Bulk existence validation |
-| `/api/catalog/search` | GET | Advanced product search | Multi-criteria filtering |
+| `/api/catalog/search` | QUERY | Advanced product search | Multi-criteria filtering |
 | `/api/catalog` | POST | Create product | Idempotent creation, Kafka events |
 | `/api/catalog/{id}` | PUT | Update product | Reactive updates |
 | `/api/catalog/{id}` | DELETE | Delete product | Safe deletion |
