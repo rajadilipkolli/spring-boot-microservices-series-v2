@@ -32,6 +32,15 @@ parameters:
   gatling-tests-changed:
     type: boolean
     default: false
+  config-server-changed:
+    type: boolean
+    default: false
+  service-registry-changed:
+    type: boolean
+    default: false
+  terraform-changed:
+    type: boolean
+    default: false
 
 commands:
   skip-bot-commit:
@@ -422,6 +431,34 @@ jobs:
                 command: |
                   ./mvnw -B -pl retail-store-webapp test -Dtest=*ContractTest -DfailIfNoTests=true
 
+  build-terraform-runner-image:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Build Keycloak Terraform Runner Docker image
+          command: |
+            docker build --platform linux/amd64 \
+              -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT \
+              -t dockertmt/mmv2-keycloak-terraform-runner:latest \
+              -f deployment/terraform/Dockerfile deployment/terraform/
+      - run:
+          name: Push image to DockerHub (main only)
+          command: |
+            if [ "${CIRCLE_BRANCH}" != "main" ]; then
+              echo "Not on main branch; skipping push."
+              exit 0
+            fi
+            if [ -z "${DOCKER_USERNAME}" ] || [ -z "${DOCKER_PASSCODE}" ]; then
+              echo "Error: DOCKER_USERNAME or DOCKER_PASSCODE is not set in CircleCI project environment variables."
+              exit 1
+            fi
+            echo "${DOCKER_PASSCODE}" | docker login -u "${DOCKER_USERNAME}" --password-stdin
+            docker push dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT
+            docker push dockertmt/mmv2-keycloak-terraform-runner:latest
+
 # Orchestrate jobs using workflows
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
@@ -444,6 +481,8 @@ workflows:
         - << pipeline.parameters.payment-service-changed >>
         - << pipeline.parameters.api-gateway-changed >>
         - << pipeline.parameters.retail-store-webapp-changed >>
+        - << pipeline.parameters.config-server-changed >>
+        - << pipeline.parameters.service-registry-changed >>
     jobs:
       - contract-tests
       - e2e-tests:
@@ -514,6 +553,26 @@ workflows:
             branches:
               only: [main]
 
+  verify-config-server-only:
+    when: << pipeline.parameters.config-server-changed >>
+    jobs:
+      - verify-module:
+          name: verify-config-server
+          module: config-server
+          filters:
+            branches:
+              only: [main]
+
+  verify-service-registry-only:
+    when: << pipeline.parameters.service-registry-changed >>
+    jobs:
+      - verify-module:
+          name: verify-service-registry
+          module: service-registry
+          filters:
+            branches:
+              only: [main]
+
   build-common-only:
     when: << pipeline.parameters.common-changed >>
     jobs:
@@ -526,6 +585,11 @@ workflows:
     when: << pipeline.parameters.gatling-tests-changed >>
     jobs:
       - gatling-tests
+
+  build-terraform-runner-image-only:
+    when: << pipeline.parameters.terraform-changed >>
+    jobs:
+      - build-terraform-runner-image
 
   chaos-resilience-scheduled:
     triggers:
