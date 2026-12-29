@@ -12,7 +12,7 @@ Maps every service HTTP operation (with context prefix preserved) to its executa
 | `POST` | `/catalog-service/api/catalog` | `catalog-service/src/test/resources/contracts/api-gateway/product_create.yml` | Covered |
 | `PUT` | `/catalog-service/api/catalog/{id}` | `catalog-service/src/test/resources/contracts/api-gateway/product_update.yml` | Covered |
 | `DELETE` | `/catalog-service/api/catalog/{id}` | `catalog-service/src/test/resources/contracts/api-gateway/product_delete.yml` | Covered |
-| `GET` | `/catalog-service/api/catalog/search` | `catalog-service/src/test/resources/contracts/api-gateway/products_search.yml` | Covered |
+| `QUERY` | `/catalog-service/api/catalog/search` | `catalog-service/src/test/resources/contracts/api-gateway/products_search.yml` | Covered |
 | `POST` | `/catalog-service/api/catalog/generate` | `catalog-service/src/test/resources/contracts/api-gateway/catalog_generate_missing_idempotency_key.yml` | Covered (`400`) |
 
 ## 2. `inventory-service` (`/inventory-service`)
@@ -37,7 +37,7 @@ Maps every service HTTP operation (with context prefix preserved) to its executa
 | `DELETE` | `/order-service/api/orders/{id}` | `order-service/src/test/resources/contracts/api-gateway/order_delete.yml` | Covered |
 | `POST` | `/order-service/api/orders/generate` | `order-service/src/test/resources/contracts/api-gateway/orders_generate_missing_idempotency_key.yml` | Covered (`400`) |
 | `GET` | `/order-service/api/orders/customer/{id}` | `order-service/src/test/resources/contracts/api-gateway/orders_by_customer.yml` | Covered |
-| `GET` | `/order-service/api/orders/search` | `order-service/src/test/resources/contracts/api-gateway/orders_search.yml` | Covered |
+| `QUERY` | `/order-service/api/orders/search` | `order-service/src/test/resources/contracts/api-gateway/orders_search.yml` | Covered |
 
 ## 4. `payment-service` (`/payment-service`)
 | Method | Path Template | Contract YAML | Status |
@@ -73,3 +73,5 @@ Maps every service HTTP operation (with context prefix preserved) to its executa
 
 ## 7. OpenAPI Snapshots Policy
 Generated OpenAPI snapshots supplement behavioral Spring Cloud Contract tests and must not be treated as proof of runtime behavior absent from generated docs. When adding snapshot tests, normalize only unstable server URLs and key ordering so real schema, parameter, response, and path diffs fail review.
+
+> **OpenAPI 3.2 / `QUERY` Limitation (`springdoc-openapi` 3.3.0):** `springdoc-openapi` 3.3.0 depends on `swagger-models` 3.0.0, whose `PathItem.HttpMethod` enum does not include `QUERY`. Therefore, generated `/v3/api-docs` output and Swagger UI cannot represent HTTP `QUERY` operations. The canonical specification for the migrated search endpoints (`GET` removed; `QUERY` required) is published separately in [search-openapi-3.2.yaml](../../openapi/search-openapi-3.2.yaml).

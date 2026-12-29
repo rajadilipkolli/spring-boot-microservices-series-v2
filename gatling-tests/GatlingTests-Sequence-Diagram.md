@@ -95,12 +95,12 @@ sequenceDiagram
             end
         and Active Searchers (20% traffic)
             loop Search Products Flow
-                Gatling->>Gateway: GET /catalog-service/api/catalog/search?term=product
+                Gatling->>Gateway: QUERY /catalog-service/api/catalog/search?term=product
                 Gateway->>Catalog: Search by term
                 Catalog-->>Gateway: 200 OK + Search results
                 Gateway-->>Gatling: Search completed
                 
-                Gatling->>Gateway: GET /catalog-service/api/catalog/search?minPrice=10&maxPrice=100
+                Gatling->>Gateway: QUERY /catalog-service/api/catalog/search?minPrice=10&maxPrice=100
                 Gateway->>Catalog: Search by price range
                 Catalog-->>Gateway: 200 OK + Filtered results
                 Gateway-->>Gatling: Price filter applied

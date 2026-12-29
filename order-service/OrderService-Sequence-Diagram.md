@@ -227,7 +227,7 @@ sequenceDiagram
 | `/api/orders/{id}`          | PUT    | Update existing order | Transactional updates                                       |
 | `/api/orders/{id}`          | DELETE | Delete order          | Soft deletion (`deleted = true`)                            |
 | `/api/orders/customer/{id}` | GET    | Get customer orders   | Customer-specific pagination                                |
-| `/api/orders/search`        | GET    | Search orders         | Trigram similarity or keyword search                        |
+| `/api/orders/search`        | QUERY  | Search orders         | Trigram similarity or keyword search                        |
 | `/api/orders/generate`      | POST   | Generate mock orders  | Batch order generation with `Idempotency-Key` header        |
 
 ## Kafka Topics & Event Flow

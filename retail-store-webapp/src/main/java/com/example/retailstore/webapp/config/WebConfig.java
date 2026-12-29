@@ -22,7 +22,7 @@ public class WebConfig {
             public void addCorsMappings(@NonNull CorsRegistry registry) {
                 registry.addMapping("/api/**")
                         .allowedOrigins("http://localhost:8080")
-                        .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                        .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS", "QUERY")
                         .allowedHeaders("*")
                         .allowCredentials(true)
                         .maxAge(3600); // Cache preflight response for 1 hour

@@ -121,7 +121,7 @@ public class ScenarioBuilders {
     /** Chain to search for products. */
     public static ChainBuilder searchChain() {
         return exec(http("Search products")
-                        .get("/catalog-service/api/catalog/search?term=product")
+                        .httpRequest("QUERY", "/catalog-service/api/catalog/search?term=product")
                         .check(status().is(200)))
                 .pause(session -> randomPause());
     }

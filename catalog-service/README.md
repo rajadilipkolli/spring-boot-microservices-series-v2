@@ -7,8 +7,8 @@ The **Catalog Service** manages product information, inventory-enriched product 
 ## 🛠️ Tech Stack & Architecture
 
 - **Java**: Java 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1
 - **Reactive Framework**: Spring WebFlux (Reactor Netty)
 - **Reactive Persistence**: Spring Data R2DBC with PostgreSQL driver (`r2dbc-postgresql`)
 - **Distributed Caching**: Redis Reactive (`ReactiveRedisOperations<String, Object>`), cache generation invalidation, and ShedLock (`RedisLockProvider`)
@@ -91,7 +91,7 @@ You can run `TestCatalogServiceApplication.java` directly from your IDE, or laun
 | `GET` | `/catalog-service/api/catalog/id/{id}` | Get product by ID | 5-minute Redis cache, stock lookup |
 | `GET` | `/catalog-service/api/catalog/product-code/{code}` | Get product by product code | Case-insensitive lookup, optional stock info |
 | `GET` | `/catalog-service/api/catalog/exists?productCodes=` | Check product existence | Bulk product validation |
-| `GET` | `/catalog-service/api/catalog/search` | Advanced search | Multi-criteria filtering (query, price range) |
+| `QUERY` | `/catalog-service/api/catalog/search` | Advanced search | Multi-criteria filtering (query, price range); see [OpenAPI 3.2 search spec](../docs/openapi/search-openapi-3.2.yaml) |
 | `POST` | `/catalog-service/api/catalog` | Create product | TSID assigned, Kafka event published, cache invalidated |
 | `PUT` | `/catalog-service/api/catalog/{id}` | Update product | Reactive update, cache eviction |
 | `DELETE` | `/catalog-service/api/catalog/{id}` | Soft delete product | Sets `deleted=true`, cache eviction |

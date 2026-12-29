@@ -17,7 +17,7 @@ class WebFluxConfig implements WebFluxConfigurer {
     @Override
     public void addCorsMappings(@NonNull CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedMethods("GET", "POST", "OPTIONS", "HEAD", "PUT")
+                .allowedMethods("GET", "POST", "OPTIONS", "HEAD", "PUT", "QUERY")
                 .allowedHeaders("Access-Control-Allow-Origin")
                 .allowedOrigins("http://localhost:8765", "mytrustedwebsite.com")
                 .allowCredentials(true);

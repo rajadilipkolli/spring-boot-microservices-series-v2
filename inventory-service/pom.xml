@@ -25,7 +25,7 @@
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
         <rest-assured.version>7.0.1</rest-assured.version>
         <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
-        <microservices-common.version>0.2.23</microservices-common.version>
+        <microservices-common.version>0.2.24</microservices-common.version>
 
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <testcontainers-jooq-codegen-maven-plugin.version>1.0.1</testcontainers-jooq-codegen-maven-plugin.version>

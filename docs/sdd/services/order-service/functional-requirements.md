@@ -9,7 +9,7 @@
 | `ORD-FR-002` | List Orders (paginated) | `GET /api/orders` | `OrderController#getAllOrders`, `OrderService#findAllOrders` |
 | `ORD-FR-003` | Get Order by ID (Resilience4j protected) | `GET /api/orders/{id}` | `OrderController#getOrderById` |
 | `ORD-FR-004` | List Orders by Customer | `GET /api/orders/customer/{id}` | `OrderController#ordersByCustomerId` |
-| `ORD-FR-005` | Search Orders (`keyword` / `similarity`) | `GET /api/orders/search` | `OrderController#searchOrders`, `OrderSearchRepository` |
+| `ORD-FR-005` | Search Orders (`keyword` / `similarity`) | `QUERY /api/orders/search` | `OrderController#searchOrders`, `OrderSearchRepository` |
 | `ORD-FR-006` | Update Order | `PUT /api/orders/{id}` | `OrderController#updateOrder` |
 | `ORD-FR-007` | Soft-Delete Order | `DELETE /api/orders/{id}` | `OrderController#deleteOrder` |
 | `ORD-FR-008` | Generate Mock Orders | `POST /api/orders/generate` | `OrderController#createMockOrders`, `OrderGeneratorService` |
