@@ -14,6 +14,7 @@
 | `orders` | Inbound (Consume) | `stock` (`inventory-orders`) | `orderId` (String) | `OrderDto` (JSON) | Inbound order saga commands (`NEW`, `CONFIRMED`, `ROLLBACK`). |
 | `productTopic` | Inbound (Consume) | `product` (`products`) | Aggregate ID (String) | `ProductDto` (JSON) | Inbound product catalog creations and deletions from Catalog Service. |
 | `stock-orders` | Outbound (Produce) | Modulith Outbox | `orderId` (String) | Flat `OrderDto` (JSON) | Outbound inventory processing outcomes (`ACCEPT` or `REJECT`) with `source = "INVENTORY"`. |
+| `inventory-availability` | Outbound (Produce) | Modulith Outbox | `tenantId:productCode` (String) | Flat `InventoryAvailabilityEvent` (JSON) | Outbound committed availability snapshots (`tenantId`, `productCode`, `availableQuantity`, `revision`) with `X-Tenant-Id` header. |
 
 ---
 
@@ -29,6 +30,13 @@
   - Wrapped with a custom `ByteArrayJacksonJsonMessageConverter` that copies the configured `X-Tenant-Id` message header into Kafka record headers when present.
   - **Flat JSON without Type Headers**: Prevents leaking internal Spring Modulith or Inventory Java class names across service boundaries while preserving tenant context for downstream Kafka Streams correlation. Produces raw, flat `OrderDto` JSON matching downstream Kafka Streams deserialization expectations.
   - **Regression Test**: `KafkaListenerConfigIntTest#onNewOrderEvent_PropagatesTenantHeaderThroughOutbox` verifies the externalized stock outcome retains the tenant identifier.
+
+### 2.1.1 Outbound Event: `InventoryAvailabilityEvent`
+- **Class Reference**: `inventory-service/src/main/java/com/example/inventoryservice/inventory/events/InventoryAvailabilityEvent.java#InventoryAvailabilityEvent`
+- **Destination Topic**: `inventory-availability` (DLT for catalog consumer: `inventory-availability-dlt-catalog`)
+- **Key**: `tenantId + ":" + productCode`
+- **Payload**: Flat JSON `(tenantId, productCode, availableQuantity, revision)` carrying the matching `X-Tenant-Id` header.
+- **Revision Authority**: Additive `BIGINT availability_revision` column on `inventory` (migration `14-add-inventory-availability-revision.sql`), incremented in the same transaction as availability-changing mutations (create, restore, edit, soft delete with quantity `0`, reserve, rollback/release). Confirmations that change only `reserved_items` emit no availability event.
 
 ### 2.2 Cross-Service Correlation with Order Service
 - **Downstream Consumer**: `order-service` via `KafkaStreamsConfig.java`.

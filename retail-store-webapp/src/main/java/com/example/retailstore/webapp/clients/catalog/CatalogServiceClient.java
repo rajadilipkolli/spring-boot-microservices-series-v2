@@ -1,6 +1,6 @@
 package com.example.retailstore.webapp.clients.catalog;
 
-import com.example.common.dto.PagedResult;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.client.annotation.ClientRegistrationId;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -13,14 +13,16 @@ public interface CatalogServiceClient {
 
     /**
      * Retrieves catalog products using the authenticated user's {@code retailstore-webapp} OAuth2
-     * registration.
+     * registration with cursor pagination.
      *
-     * @param pageNo zero-based page number to fetch
-     * @return the paginated product list returned by the catalog service
+     * @param limit maximum number of products to return (1..100)
+     * @param cursor optional opaque cursor token for the next page
+     * @return the cursor-paginated product list returned by the catalog service
      */
     @ClientRegistrationId("retailstore-webapp")
     @GetExchange("/api/catalog")
-    PagedResult<ProductResponse> getProducts(@RequestParam int pageNo);
+    ProductCursorResponse getProducts(
+            @RequestParam(defaultValue = "10") int limit, @RequestParam(required = false) @Nullable String cursor);
 
     /**
      * Creates a catalog product using the {@code retailstore-webapp} OAuth2 registration.

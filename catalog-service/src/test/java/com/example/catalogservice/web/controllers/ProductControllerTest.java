@@ -17,10 +17,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import com.example.catalogservice.entities.Product;
 import com.example.catalogservice.exception.ProductNotFoundException;
 import com.example.catalogservice.model.request.ProductRequest;
+import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.catalogservice.model.response.ProductResponse;
 import com.example.catalogservice.services.ProductGeneratorService;
 import com.example.catalogservice.services.ProductService;
-import com.example.common.dto.PagedResult;
 import com.example.common.dto.ProductDto;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -33,8 +33,6 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
 import org.springframework.core.io.buffer.DataBufferLimitException;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -88,7 +86,7 @@ class ProductControllerTest {
 
     @Test
     void shouldReturnConsistentContentTooLargeProblem() {
-        given(productService.findAllProducts(0, 10, "id", "asc"))
+        given(productService.findAllProducts(10, null))
                 .willReturn(Mono.error(new DataBufferLimitException("Request limit exceeded")));
 
         webTestClient
@@ -108,10 +106,9 @@ class ProductControllerTest {
 
     @Test
     void shouldFetchAllProducts() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
-        given(productService.findAllProducts(0, 10, "id", "asc"))
-                .willReturn(Mono.just(pagedResult));
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
+        given(productService.findAllProducts(10, null)).willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -119,18 +116,13 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class)
+                .expectBody(ProductCursorResponse.class)
                 .value(response ->
                         assertThat(response)
                                 .isNotNull()
                                 .satisfies(r -> {
-                                    assertThat(r.isFirst()).isTrue();
-                                    assertThat(r.isLast()).isTrue();
                                     assertThat(r.hasNext()).isFalse();
-                                    assertThat(r.hasPrevious()).isFalse();
-                                    assertThat(r.totalElements()).isEqualTo(3);
-                                    assertThat(r.pageNumber()).isEqualTo(1);
-                                    assertThat(r.totalPages()).isEqualTo(1);
+                                    assertThat(r.nextCursor()).isNull();
                                     assertThat(r.data()).hasSameSizeAs(productResponseList);
                                 }));
     }
@@ -656,11 +648,11 @@ class ProductControllerTest {
 
     @Test
     void shouldSearchByTermOnly() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
 
-        given(productService.searchProductsByTerm("laptop", 0, 10, "id", "asc"))
-                .willReturn(Mono.just(pagedResult));
+        given(productService.searchProductsByTerm("laptop", 10, null))
+                .willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -669,26 +661,20 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
-        verify(productService).searchProductsByTerm("laptop", 0, 10, "id", "asc");
+        verify(productService).searchProductsByTerm("laptop", 10, null);
     }
 
-    /** Verifies decimal price bounds select the price-range search with default pagination. */
     @Test
     void shouldSearchByPriceRangeOnly() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
 
         given(
                         productService.searchProductsByPriceRange(
-                                BigDecimal.valueOf(50.0),
-                                BigDecimal.valueOf(150.0),
-                                0,
-                                10,
-                                "id",
-                                "asc"))
-                .willReturn(Mono.just(pagedResult));
+                                BigDecimal.valueOf(50.0), BigDecimal.valueOf(150.0), 10, null))
+                .willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -701,31 +687,26 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
         verify(productService)
                 .searchProductsByPriceRange(
-                        BigDecimal.valueOf(50.0), BigDecimal.valueOf(150.0), 0, 10, "id", "asc");
+                        BigDecimal.valueOf(50.0), BigDecimal.valueOf(150.0), 10, null);
     }
 
-    /**
-     * Verifies a term and decimal price bounds select the combined search with default pagination.
-     */
     @Test
     void shouldSearchByTermAndPriceRange() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
 
         given(
                         productService.searchProductsByTermAndPriceRange(
                                 "laptop",
                                 BigDecimal.valueOf(50.0),
                                 BigDecimal.valueOf(150.0),
-                                0,
                                 10,
-                                "id",
-                                "asc"))
-                .willReturn(Mono.just(pagedResult));
+                                null))
+                .willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -739,26 +720,19 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
         verify(productService)
                 .searchProductsByTermAndPriceRange(
-                        "laptop",
-                        BigDecimal.valueOf(50.0),
-                        BigDecimal.valueOf(150.0),
-                        0,
-                        10,
-                        "id",
-                        "asc");
+                        "laptop", BigDecimal.valueOf(50.0), BigDecimal.valueOf(150.0), 10, null);
     }
 
     @Test
     void shouldReturnAllProductsWhenNoSearchCriteriaProvided() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
 
-        given(productService.findAllProducts(0, 10, "id", "asc"))
-                .willReturn(Mono.just(pagedResult));
+        given(productService.findAllProducts(10, null)).willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -766,18 +740,17 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
-        verify(productService).findAllProducts(0, 10, "id", "asc");
+        verify(productService).findAllProducts(10, null);
     }
 
     @Test
     void shouldHandleEmptySearchTermAsNoCriteria() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, false, null);
 
-        given(productService.findAllProducts(0, 10, "id", "asc"))
-                .willReturn(Mono.just(pagedResult));
+        given(productService.findAllProducts(10, null)).willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -786,18 +759,18 @@ class ProductControllerTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
-        verify(productService).findAllProducts(0, 10, "id", "asc");
+        verify(productService).findAllProducts(10, null);
     }
 
     @Test
-    void shouldSearchWithCustomPaginationAndSorting() {
-        Page<ProductResponse> page = new PageImpl<>(productResponseList);
-        PagedResult<ProductResponse> pagedResult = new PagedResult<>(page);
+    void shouldSearchWithCustomCursorPagination() {
+        ProductCursorResponse cursorPage =
+                new ProductCursorResponse(productResponseList, true, "next-token");
 
-        given(productService.searchProductsByTerm("laptop", 1, 5, "name", "DESC"))
-                .willReturn(Mono.just(pagedResult));
+        given(productService.searchProductsByTerm("laptop", 5, "prev-token"))
+                .willReturn(Mono.just(cursorPage));
 
         webTestClient
                 .get()
@@ -805,16 +778,14 @@ class ProductControllerTest {
                         uriBuilder
                                 .path("/api/catalog/search")
                                 .queryParam("term", "laptop")
-                                .queryParam("pageNo", 1)
-                                .queryParam("pageSize", 5)
-                                .queryParam("sortBy", "name")
-                                .queryParam("sortDir", "DESC")
+                                .queryParam("limit", 5)
+                                .queryParam("cursor", "prev-token")
                                 .build())
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
-        verify(productService).searchProductsByTerm("laptop", 1, 5, "name", "DESC");
+        verify(productService).searchProductsByTerm("laptop", 5, "prev-token");
     }
 }

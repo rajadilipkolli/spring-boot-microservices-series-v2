@@ -8,15 +8,12 @@ package com.example.catalogservice.repositories;
 import com.example.catalogservice.entities.Product;
 import java.math.BigDecimal;
 import java.util.List;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.r2dbc.repository.Query;
 import org.springframework.data.repository.reactive.ReactiveCrudRepository;
-import org.springframework.data.repository.reactive.ReactiveSortingRepository;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-public interface ProductRepository
-        extends ReactiveCrudRepository<Product, Long>, ReactiveSortingRepository<Product, Long> {
+public interface ProductRepository extends ReactiveCrudRepository<Product, Long> {
 
     /**
      * Counts distinct active product codes matching the supplied codes case-insensitively. Database
@@ -48,62 +45,104 @@ public interface ProductRepository
 
     Mono<Void> deleteByProductCodeAllIgnoreCase(String productCode);
 
-    /** Counts active products, excluding retained deleted rows; database errors propagate. */
-    Mono<Long> countByDeletedFalse();
-
-    /** Returns active products using the requested page and sort; database errors propagate. */
-    Flux<Product> findAllByDeletedFalse(Pageable pageable);
-
-    // Search by term (in product name or description)
-    // Explicit @Query with ILIKE replaces derived ContainingIgnoreCase (which emits
-    // UPPER(col) LIKE ... and prevents PostgreSQL from using the pg_trgm GIN indexes on
-    // product_name/description). Grouping deleted = false once at the top level avoids
-    // repeating the filter on each OR branch and allows a BitmapOr index scan.
     /**
-     * Returns active products whose name contains productName or whose description contains
-     * description, ignoring case using ILIKE so PostgreSQL can leverage pg_trgm GIN indexes.
+     * Fetches the first {@code limit} active products ordered by ascending ID for cursor paging.
      */
     @Query(
             """
             SELECT * FROM products
             WHERE deleted = false
-              AND (product_name ILIKE CONCAT('%', :productName, '%')
-                   OR description ILIKE CONCAT('%', :description, '%'))
-            ORDER BY :#{#pageable.sort.isSorted() ? 'id' : 'id'}
-            LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
+            ORDER BY id ASC
+            LIMIT :limit
             """)
-    Flux<Product>
-            findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndDeletedFalse(
-                    String productName, String description, Pageable pageable);
+    Flux<Product> findFirstActiveCursorPage(int limit);
 
-    // Search by price range
-    /**
-     * Returns active products within the inclusive unit-price bounds using the requested page and
-     * sort. Database errors propagate through the returned Flux.
-     */
-    Flux<Product> findByPriceBetweenAndDeletedFalse(
-            BigDecimal minPrice, BigDecimal maxPrice, Pageable pageable);
+    /** Fetches up to {@code limit} active products strictly after {@code lastId}, ordered by ID. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND id > :lastId
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findActiveCursorPageAfter(long lastId, int limit);
 
-    // Search by both term and price range
-    /**
-     * Returns active products matching productName or description case-insensitively within the
-     * inclusive unit-price bounds, using ILIKE so PostgreSQL can leverage pg_trgm GIN indexes.
-     */
+    /** Fetches the first {@code limit} active products matching term via ILIKE ordered by ID. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND (product_name ILIKE CONCAT('%', :term, '%')
+                   OR description ILIKE CONCAT('%', :term, '%'))
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findFirstByTermCursor(String term, int limit);
+
+    /** Fetches active products matching term via ILIKE strictly after {@code lastId}. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND id > :lastId
+              AND (product_name ILIKE CONCAT('%', :term, '%')
+                   OR description ILIKE CONCAT('%', :term, '%'))
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findByTermCursorAfter(String term, long lastId, int limit);
+
+    /** Fetches the first {@code limit} active products within the inclusive price range. */
     @Query(
             """
             SELECT * FROM products
             WHERE deleted = false
               AND price BETWEEN :minPrice AND :maxPrice
-              AND (product_name ILIKE CONCAT('%', :productName, '%')
-                   OR description ILIKE CONCAT('%', :description, '%'))
-            ORDER BY id
-            LIMIT :#{#pageable.pageSize} OFFSET :#{#pageable.offset}
+            ORDER BY id ASC
+            LIMIT :limit
             """)
-    Flux<Product>
-            findByProductNameContainingIgnoreCaseAndDeletedFalseOrDescriptionContainingIgnoreCaseAndPriceBetweenAndDeletedFalse(
-                    String productName,
-                    String description,
-                    BigDecimal minPrice,
-                    BigDecimal maxPrice,
-                    Pageable pageable);
+    Flux<Product> findFirstByPriceRangeCursor(BigDecimal minPrice, BigDecimal maxPrice, int limit);
+
+    /** Fetches active products within the inclusive price range strictly after {@code lastId}. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND id > :lastId
+              AND price BETWEEN :minPrice AND :maxPrice
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findByPriceRangeCursorAfter(
+            BigDecimal minPrice, BigDecimal maxPrice, long lastId, int limit);
+
+    /** Fetches the first {@code limit} active products matching term and price range. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND price BETWEEN :minPrice AND :maxPrice
+              AND (product_name ILIKE CONCAT('%', :term, '%')
+                   OR description ILIKE CONCAT('%', :term, '%'))
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findFirstByTermAndPriceRangeCursor(
+            String term, BigDecimal minPrice, BigDecimal maxPrice, int limit);
+
+    /** Fetches active products matching term and price range strictly after {@code lastId}. */
+    @Query(
+            """
+            SELECT * FROM products
+            WHERE deleted = false
+              AND id > :lastId
+              AND price BETWEEN :minPrice AND :maxPrice
+              AND (product_name ILIKE CONCAT('%', :term, '%')
+                   OR description ILIKE CONCAT('%', :term, '%'))
+            ORDER BY id ASC
+            LIMIT :limit
+            """)
+    Flux<Product> findByTermAndPriceRangeCursorAfter(
+            String term, BigDecimal minPrice, BigDecimal maxPrice, long lastId, int limit);
 }

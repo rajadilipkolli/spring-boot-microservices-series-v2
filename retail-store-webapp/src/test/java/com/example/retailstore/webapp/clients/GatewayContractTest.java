@@ -52,8 +52,7 @@ class GatewayContractTest {
 
     @Test
     void listsProducts() {
-        var page = catalog.getProducts(0);
-        assertThat(page.totalElements()).isEqualTo(1);
+        var page = catalog.getProducts(10, null);
         assertThat(page.data()).singleElement().satisfies(product -> {
             assertThat(product.id()).isEqualTo(1L);
             assertThat(product.productCode()).isEqualTo("P001");
@@ -61,7 +60,7 @@ class GatewayContractTest {
             assertThat(product.inStock()).isTrue();
         });
         assertThat(page.hasNext()).isFalse();
-        assertThat(page.hasPrevious()).isFalse();
+        assertThat(page.nextCursor()).isNull();
     }
 
     @Test

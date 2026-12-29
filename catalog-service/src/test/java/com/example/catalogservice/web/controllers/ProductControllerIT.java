@@ -14,6 +14,7 @@ import com.example.catalogservice.entities.OutboxEventStatus;
 import com.example.catalogservice.entities.Product;
 import com.example.catalogservice.model.request.ProductRequest;
 import com.example.catalogservice.model.response.InventoryResponse;
+import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.common.dto.PagedResult;
 import com.example.common.dto.ProductDto;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -24,6 +25,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -115,6 +117,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                         productRepository
                                 .deleteAll()
                                 .then(outboxEventRepository.deleteAll())
+                                .then(
+                                        productCacheGenerationRepository.updateCacheGeneration(
+                                                UUID.randomUUID().toString()))
                                 .thenMany(productRepository.saveAll(productList))
                                 .collectList()
                                 .doOnNext(products -> savedProductList = products))
@@ -139,27 +144,56 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                 true,
                                 false,
                                 false)));
+        mockBackendEndpoint(
+                200,
+                jsonMapper.writeValueAsString(
+                        new PagedResult<>(
+                                List.of(new InventoryResponse("P003", 0)),
+                                1L,
+                                1,
+                                1,
+                                true,
+                                true,
+                                false,
+                                false)));
+
+        ProductCursorResponse firstPage =
+                webTestClient
+                        .get()
+                        .uri("/api/catalog?limit=2")
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectHeader()
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .expectBody(ProductCursorResponse.class)
+                        .returnResult()
+                        .getResponseBody();
+        assertThat(firstPage).isNotNull();
+        assertThat(firstPage.data()).hasSize(2);
+        assertThat(firstPage.hasNext()).isTrue();
+        assertThat(firstPage.nextCursor()).isNotBlank();
 
         webTestClient
                 .get()
-                .uri("/api/catalog?pageSize=2&pageNo=1")
+                .uri(uriBuilder ->
+                        uriBuilder
+                                .path("/api/catalog")
+                                .queryParam("limit", 2)
+                                .queryParam("cursor", firstPage.nextCursor())
+                                .build())
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectHeader()
                 .contentType(MediaType.APPLICATION_JSON)
-                .expectBody(PagedResult.class)
+                .expectBody(ProductCursorResponse.class)
                 .consumeWith(response -> {
-                    PagedResult<Product> pagedResult = response.getResponseBody();
-                    assertThat(pagedResult).isNotNull();
-                    assertThat(pagedResult.isFirst()).isFalse();
-                    assertThat(pagedResult.isLast()).isTrue();
-                    assertThat(pagedResult.hasNext()).isFalse();
-                    assertThat(pagedResult.hasPrevious()).isTrue();
-                    assertThat(pagedResult.totalElements()).isEqualTo(3);
-                    assertThat(pagedResult.pageNumber()).isEqualTo(2);
-                    assertThat(pagedResult.totalPages()).isEqualTo(2);
-                    assertThat(pagedResult.data()).hasSize(1);
+                    ProductCursorResponse secondPage = response.getResponseBody();
+                    assertThat(secondPage).isNotNull();
+                    assertThat(secondPage.hasNext()).isFalse();
+                    assertThat(secondPage.nextCursor()).isNull();
+                    assertThat(secondPage.data()).hasSize(1);
                 });
 
         checkHealthStatus("getInventoryByProductCodes", CircuitBreaker.State.CLOSED);
@@ -169,33 +203,23 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
     void shouldFetchAllProductsAsEmpty() {
         transitionToClosedState("getInventoryByProductCodes");
 
-        // Use StepVerifier to wait for deleteAll to complete
         StepVerifier.create(productRepository.deleteAll()).verifyComplete();
 
         webTestClient
                 .get()
-                .uri(uriBuilder -> {
-                    uriBuilder.queryParam("sortDir", "desc");
-                    uriBuilder.path("/api/catalog");
-                    return uriBuilder.build();
-                })
+                .uri("/api/catalog")
                 .exchange()
                 .expectStatus()
                 .isOk()
                 .expectHeader()
                 .contentType(MediaType.APPLICATION_JSON)
-                .expectBody(PagedResult.class)
+                .expectBody(ProductCursorResponse.class)
                 .value(response ->
                         assertThat(response)
                                 .isNotNull()
                                 .satisfies(r -> {
-                                    assertThat(r.isFirst()).isTrue();
-                                    assertThat(r.isLast()).isTrue();
                                     assertThat(r.hasNext()).isFalse();
-                                    assertThat(r.hasPrevious()).isFalse();
-                                    assertThat(r.totalElements()).isZero();
-                                    assertThat(r.pageNumber()).isEqualTo(1);
-                                    assertThat(r.totalPages()).isZero();
+                                    assertThat(r.nextCursor()).isNull();
                                     assertThat(r.data()).isEmpty();
                                 }));
 
@@ -222,22 +246,16 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .isOk()
                 .expectHeader()
                 .contentType(MediaType.APPLICATION_JSON)
-                .expectBody(PagedResult.class)
+                .expectBody(ProductCursorResponse.class)
                 .value(response ->
                         assertThat(response)
                                 .isNotNull()
                                 .satisfies(r -> {
-                                    assertThat(r.isFirst()).isTrue();
-                                    assertThat(r.isLast()).isTrue();
                                     assertThat(r.hasNext()).isFalse();
-                                    assertThat(r.hasPrevious()).isFalse();
-                                    assertThat(r.totalElements()).isEqualTo(3);
-                                    assertThat(r.pageNumber()).isEqualTo(1);
-                                    assertThat(r.totalPages()).isEqualTo(1);
+                                    assertThat(r.nextCursor()).isNull();
                                     assertThat(r.data()).hasSameSizeAs(savedProductList);
                                 }));
 
-        // Then, As it is still failing state should not change
         checkHealthStatus("getInventoryByProductCodes", CircuitBreaker.State.HALF_OPEN);
     }
 
@@ -256,19 +274,30 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                 true,
                                 false,
                                 false)));
+        mockBackendEndpoint(
+                200,
+                jsonMapper.writeValueAsString(
+                        new PagedResult<>(
+                                List.of(new InventoryResponse("P003", 0)),
+                                1L,
+                                1,
+                                1,
+                                true,
+                                true,
+                                false,
+                                false)));
 
-        // First call - should hit the endpoint and cache the result
         webTestClient
                 .get()
-                .uri("/api/catalog?pageSize=2&pageNo=1")
+                .uri("/api/catalog?limit=2")
                 .exchange()
                 .expectStatus()
                 .isOk()
-                .expectBody(PagedResult.class);
+                .expectBody(ProductCursorResponse.class);
 
-        // Verify cache is populated
         String generation = productCacheGenerationRepository.findCacheGeneration().block();
-        Boolean hasKey = redisOps.hasKey("v2:default:products:1_2_id_asc:" + generation).block();
+        Boolean hasKey =
+                redisOps.hasKey("v3:default:products:cursor:2:first:" + generation).block();
         assertThat(hasKey).isTrue();
     }
 
@@ -1101,17 +1130,12 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .isOk()
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
-                    .expectBody(PagedResult.class)
+                    .expectBody(ProductCursorResponse.class)
                     .consumeWith(response -> {
-                        PagedResult<?> result = response.getResponseBody();
+                        ProductCursorResponse result = response.getResponseBody();
                         assertThat(result).isNotNull();
-                        assertThat(result.data()).isNotNull();
-                        assertThat(result.data().size()).isEqualTo(3); // All
-                        // three
-                        // products have
-                        // "name" in their
-                        // name
-                        assertThat(result.totalElements()).isEqualTo(3);
+                        assertThat(result.data()).hasSize(3);
+                        assertThat(result.hasNext()).isFalse();
                     });
         }
 
@@ -1140,14 +1164,12 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .isOk()
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
-                    .expectBody(PagedResult.class)
+                    .expectBody(ProductCursorResponse.class)
                     .consumeWith(response -> {
-                        PagedResult<?> result = response.getResponseBody();
+                        ProductCursorResponse result = response.getResponseBody();
                         assertThat(result).isNotNull();
-                        assertThat(result.data()).isNotNull();
-                        assertThat(result.data().size()).isEqualTo(2); // Products with price
-                        // between 10.0 and 12.0
-                        assertThat(result.totalElements()).isEqualTo(2);
+                        assertThat(result.data()).hasSize(2);
+                        assertThat(result.hasNext()).isFalse();
                     });
         }
 
@@ -1178,8 +1200,8 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
                     .expectBody()
-                    .jsonPath("$.totalElements")
-                    .isEqualTo(2)
+                    .jsonPath("$.hasNext")
+                    .isEqualTo(false)
                     .jsonPath("$.data.length()")
                     .isEqualTo(2)
                     .jsonPath("$.data[0].productCode")
@@ -1214,13 +1236,12 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .isOk()
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
-                    .expectBody(PagedResult.class)
+                    .expectBody(ProductCursorResponse.class)
                     .consumeWith(response -> {
-                        PagedResult<?> result = response.getResponseBody();
+                        ProductCursorResponse result = response.getResponseBody();
                         assertThat(result).isNotNull();
-                        assertThat(result.data()).isNotNull();
-                        assertThat(result.data().size()).isEqualTo(3); // All products returned
-                        assertThat(result.totalElements()).isEqualTo(3);
+                        assertThat(result.data()).hasSize(3);
+                        assertThat(result.hasNext()).isFalse();
                     });
         }
 
@@ -1239,12 +1260,13 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                     .isOk()
                     .expectHeader()
                     .contentType(MediaType.APPLICATION_JSON)
-                    .expectBody(PagedResult.class)
+                    .expectBody(ProductCursorResponse.class)
                     .consumeWith(response -> {
-                        PagedResult<?> result = response.getResponseBody();
+                        ProductCursorResponse result = response.getResponseBody();
                         assertThat(result).isNotNull();
                         assertThat(result.data()).isEmpty();
-                        assertThat(result.totalElements()).isZero();
+                        assertThat(result.hasNext()).isFalse();
+                        assertThat(result.nextCursor()).isNull();
                     });
         }
     }

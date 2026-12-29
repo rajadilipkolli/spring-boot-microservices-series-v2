@@ -9,12 +9,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
 
-import com.example.common.dto.PagedResult;
+import com.example.retailstore.webapp.clients.catalog.ProductCursorResponse;
 import com.example.retailstore.webapp.clients.catalog.ProductRequest;
 import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.common.AbstractIntegrationTest;
 import java.math.BigDecimal;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -35,7 +34,7 @@ class ProductControllerIT extends AbstractIntegrationTest {
     @Test
     void testProducts() {
         // Example stub for catalog service
-        gatewayServiceMock.stubFor(get(urlEqualTo("/catalog-service/api/catalog?pageNo=0"))
+        gatewayServiceMock.stubFor(get(urlEqualTo("/catalog-service/api/catalog?limit=10"))
                 .withHeader(HttpHeaders.AUTHORIZATION, matching("Bearer .+"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
@@ -51,13 +50,8 @@ class ProductControllerIT extends AbstractIntegrationTest {
                                   "inStock": true
                                 }
                               ],
-                              "totalElements": 1,
-                              "pageNumber": 1,
-                              "totalPages": 1,
-                              "isFirst": true,
-                              "isLast": true,
                               "hasNext": false,
-                              "hasPrevious": false
+                              "nextCursor": null
                             }
                         """)));
 
@@ -72,36 +66,20 @@ class ProductControllerIT extends AbstractIntegrationTest {
                 .hasContentType(MediaType.APPLICATION_JSON)
                 .hasStatus(HttpStatus.OK)
                 .bodyJson()
-                .convertTo(PagedResult.class)
-                .satisfies(pagedResult -> {
-                    assertThat(pagedResult).isNotNull();
-
-                    // Assertions for PagedResult fields
-                    assertThat(pagedResult.totalElements()).isEqualTo(1L);
-                    assertThat(pagedResult.pageNumber()).isEqualTo(1);
-                    assertThat(pagedResult.totalPages()).isEqualTo(1);
-                    assertThat(pagedResult.isFirst()).isTrue();
-                    assertThat(pagedResult.isLast()).isTrue();
-                    assertThat(pagedResult.hasNext()).isFalse();
-                    assertThat(pagedResult.hasPrevious()).isFalse();
-
-                    // Assertions for the data content
-                    assertThat(pagedResult.data()).isNotEmpty().hasSize(1);
-
-                    // Due to type erasure with PagedResult.class, pagedResult.data() will be List<Object>,
-                    // where each Object is a LinkedHashMap.
-                    Object rawProductData = pagedResult.data().getFirst();
-                    assertThat(rawProductData).isInstanceOf(Map.class);
-                    @SuppressWarnings("unchecked") // Safe cast after isInstanceOf check
-                    Map<String, Object> productMap = (Map<String, Object>) rawProductData;
-
-                    assertThat(productMap.get("id")).isEqualTo("1");
-                    assertThat(productMap.get("productCode")).isEqualTo("TESTPROD001");
-                    assertThat(productMap.get("productName")).isEqualTo("Test Product");
-                    assertThat(productMap.get("description")).isEqualTo("A beautiful product");
-                    assertThat(productMap.get("imageUrl")).isNull();
-                    assertThat(productMap.get("price")).isEqualTo(10.0);
-                    assertThat(productMap.get("inStock")).isEqualTo(true);
+                .convertTo(ProductCursorResponse.class)
+                .satisfies(cursorResult -> {
+                    assertThat(cursorResult).isNotNull();
+                    assertThat(cursorResult.hasNext()).isFalse();
+                    assertThat(cursorResult.nextCursor()).isNull();
+                    assertThat(cursorResult.data()).singleElement().satisfies(product -> {
+                        assertThat(product.id()).isEqualTo(1L);
+                        assertThat(product.productCode()).isEqualTo("TESTPROD001");
+                        assertThat(product.productName()).isEqualTo("Test Product");
+                        assertThat(product.description()).isEqualTo("A beautiful product");
+                        assertThat(product.imageUrl()).isNull();
+                        assertThat(product.price()).isEqualByComparingTo(BigDecimal.valueOf(10.0));
+                        assertThat(product.inStock()).isTrue();
+                    });
                 });
     }
 

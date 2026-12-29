@@ -9,12 +9,12 @@ import static org.mockito.BDDMockito.given;
 
 import com.example.catalogservice.exception.ProductNotFoundException;
 import com.example.catalogservice.model.request.ProductRequest;
+import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.catalogservice.model.response.ProductResponse;
 import com.example.catalogservice.services.ProductGeneratorService;
 import com.example.catalogservice.services.ProductService;
 import com.example.catalogservice.web.controllers.ProductController;
 import com.example.catalogservice.web.controllers.ProductMockGeneratorController;
-import com.example.common.dto.PagedResult;
 import io.restassured.module.webtestclient.RestAssuredWebTestClient;
 import java.math.BigDecimal;
 import java.util.List;
@@ -24,7 +24,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.webflux.autoconfigure.HttpHandlerAutoConfiguration;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.http.server.reactive.HttpHandler;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.HttpHandlerConnector;
@@ -46,16 +45,14 @@ public abstract class BaseContractTest {
 
     @BeforeEach
     void setupContractTest() {
-        // Use Boot's HTTP handler so the mock exchange honors the configured WebFlux base path.
         RestAssuredWebTestClient.webTestClient(
                 WebTestClient.bindToServer(new HttpHandlerConnector(httpHandler)).build());
         var product =
                 new ProductResponse(
                         1L, "P001", "Sample Product", null, null, new BigDecimal("49.99"), true);
-        var page = new PagedResult<>(new PageImpl<>(List.of(product)));
-        given(productService.findAllProducts(0, 10, "id", "asc")).willReturn(Mono.just(page));
-        given(productService.searchProductsByTerm("Sample", 0, 10, "id", "asc"))
-                .willReturn(Mono.just(page));
+        var page = new ProductCursorResponse(List.of(product), false, null);
+        given(productService.findAllProducts(10, null)).willReturn(Mono.just(page));
+        given(productService.searchProductsByTerm("Sample", 10, null)).willReturn(Mono.just(page));
         given(productService.findProductByProductCode("P001", false))
                 .willReturn(Mono.just(product));
         given(productService.findProductById(999999L))

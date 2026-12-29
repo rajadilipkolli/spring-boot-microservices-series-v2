@@ -21,7 +21,12 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        redisOps.delete("catalog:availability:tenant-a", "catalog:availability:tenant-b").block();
+        redisOps.delete(
+                        "catalog:availability:tenant-a",
+                        "catalog:availability:tenant-b",
+                        "catalog:availability:v2:tenant-a",
+                        "catalog:availability:v2:tenant-b")
+                .block();
     }
 
     @Test
@@ -38,6 +43,33 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
 
         StepVerifier.create(projection.getAvailabilityBatch("tenant-b", List.of("P100", "P200")))
                 .assertNext(result -> assertThat(result).isEqualTo(Map.of("P100", 25)))
+                .verifyComplete();
+    }
+
+    @Test
+    void shouldApplyOnlyNewerRevisionsAndPreventReopeningZeroEntries() {
+        StepVerifier.create(projection.applyEventAvailability("tenant-a", "P100", 10, 1L))
+                .expectNext(true)
+                .verifyComplete();
+        // Duplicate revision ignored
+        StepVerifier.create(projection.applyEventAvailability("tenant-a", "P100", 99, 1L))
+                .expectNext(false)
+                .verifyComplete();
+        // Zero (soft delete or out of stock) accepted at newer revision
+        StepVerifier.create(projection.applyEventAvailability("tenant-a", "P100", 0, 2L))
+                .expectNext(true)
+                .verifyComplete();
+        // Older positive event cannot reopen zero entry
+        StepVerifier.create(projection.applyEventAvailability("tenant-a", "P100", 50, 1L))
+                .expectNext(false)
+                .verifyComplete();
+
+        StepVerifier.create(projection.getAvailabilityBatch("tenant-a", List.of("P100"), true))
+                .assertNext(result -> assertThat(result).isEqualTo(Map.of("P100", 0)))
+                .verifyComplete();
+        // Isolated from tenant-b
+        StepVerifier.create(projection.getAvailabilityBatch("tenant-b", List.of("P100"), true))
+                .assertNext(result -> assertThat(result).isEmpty())
                 .verifyComplete();
     }
 }

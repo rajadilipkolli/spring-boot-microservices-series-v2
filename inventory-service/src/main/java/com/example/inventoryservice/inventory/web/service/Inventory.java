@@ -39,6 +39,9 @@ class Inventory {
     @Column(name = "deleted", nullable = false)
     private boolean deleted = false;
 
+    @Column(name = "availability_revision", nullable = false)
+    private long availabilityRevision = 0L;
+
     @Version private Short version = 0;
 
     public Inventory() {}
@@ -120,5 +123,20 @@ class Inventory {
     public Inventory setVersion(Short version) {
         this.version = version;
         return this;
+    }
+
+    public long getAvailabilityRevision() {
+        return availabilityRevision;
+    }
+
+    public Inventory setAvailabilityRevision(long availabilityRevision) {
+        this.availabilityRevision = availabilityRevision;
+        return this;
+    }
+
+    /** Advances the monotonic per-row availability revision within the write transaction. */
+    public long advanceAvailabilityRevision() {
+        this.availabilityRevision += 1L;
+        return this.availabilityRevision;
     }
 }

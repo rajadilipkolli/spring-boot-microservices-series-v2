@@ -60,6 +60,6 @@ class SwaggerConfigIntegrationTest extends AbstractIntegrationTest {
                         "$.paths['/api/catalog'].get.responses['200'].content['application/json'].schema.$ref")
                 .value(ref ->
                         org.assertj.core.api.Assertions.assertThat((String) ref)
-                                .contains("ProductResponse"));
+                                .contains("ProductCursorResponse"));
     }
 }

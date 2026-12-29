@@ -1,15 +1,12 @@
 document.addEventListener('alpine:init', () => {
     Alpine.data('initData', () => ({
-        pageNo: 0,
+        limit: 10,
+        cursor: null,
+        cursorHistory: [],
         products: {
             data: [],
-            totalPages: 0,
-            totalElements: 0,
-            pageNumber: 0,
-            isFirst: true,
-            isLast: false,
             hasNext: false,
-            hasPrevious: false
+            nextCursor: null
         },
         /** Loads the initial product page when Alpine initializes this component. */
         init() {
@@ -17,15 +14,17 @@ document.addEventListener('alpine:init', () => {
         },
         async loadProducts() {
             try {
-                const response = await window.retailUI.apiFetch(`/api/products?page=${this.pageNo}`);
+                const params = new URLSearchParams({ limit: String(this.limit) });
+                if (this.cursor) {
+                    params.set('cursor', this.cursor);
+                }
+                const response = await window.retailUI.apiFetch(`/api/products?${params.toString()}`);
                 if (!response.ok) {
                     const msg = await window.retailUI.parseProblemMessage(response, 'Error loading products');
                     window.retailUI.showToast(msg, 'danger');
                     return;
                 }
-                const data = await response.json();
-                this.products = data;
-                this.pageNo = data.pageNumber - 1;
+                this.products = await response.json();
             } catch (error) {
                 console.error('Error loading products:', error);
                 window.retailUI.showToast('Error loading products.', 'danger');
@@ -34,30 +33,24 @@ document.addEventListener('alpine:init', () => {
         addToCart(product) {
             addProductToCart(product)
         },
-        goToPage(pageNo) {
-            if (pageNo >= 0 && pageNo < this.products.totalPages) {
-                this.pageNo = pageNo;
+        nextPage() {
+            if (this.products.hasNext && this.products.nextCursor) {
+                this.cursorHistory.push(this.cursor);
+                this.cursor = this.products.nextCursor;
                 this.loadProducts();
             }
         },
-        nextPage() {
-            if (this.products.hasNext) {
-                this.goToPage(this.products.pageNumber);
-            }
-        },
         previousPage() {
-            if (this.products.hasPrevious) {
-                this.goToPage(this.products.pageNumber - 2);
+            if (this.cursorHistory.length > 0) {
+                this.cursor = this.cursorHistory.pop();
+                this.loadProducts();
             }
         },
         firstPage() {
-            if (!this.products.isFirst) {
-                this.goToPage(0);
-            }
-        },
-        lastPage() {
-            if (!this.products.isLast) {
-                this.goToPage(this.products.totalPages - 1);
+            if (this.cursorHistory.length > 0 || this.cursor !== null) {
+                this.cursorHistory = [];
+                this.cursor = null;
+                this.loadProducts();
             }
         }
     }))

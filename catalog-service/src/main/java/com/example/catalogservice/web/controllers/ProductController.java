@@ -7,12 +7,12 @@ package com.example.catalogservice.web.controllers;
 
 import com.example.catalogservice.exception.ProductNotFoundException;
 import com.example.catalogservice.model.request.ProductRequest;
+import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.catalogservice.model.response.ProductExistsResponse;
 import com.example.catalogservice.model.response.ProductResponse;
 import com.example.catalogservice.services.ProductService;
 import com.example.catalogservice.utils.AppConstants;
 import com.example.catalogservice.web.api.ProductApi;
-import com.example.common.dto.PagedResult;
 import com.example.common.logging.Loggable;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
@@ -47,23 +47,14 @@ public class ProductController implements ProductApi {
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public Mono<PagedResult<ProductResponse>> getAllProducts(
-            @RequestParam(defaultValue = AppConstants.DEFAULT_PAGE_NUMBER, required = false)
-                    int pageNo,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_PAGE_SIZE, required = false)
-                    int pageSize,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_SORT_BY, required = false)
-                    String sortBy,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_SORT_DIRECTION, required = false)
-                    String sortDir) {
-        return productService.findAllProducts(pageNo, pageSize, sortBy, sortDir);
+    public Mono<ProductCursorResponse> getAllProducts(
+            @RequestParam(defaultValue = AppConstants.DEFAULT_CURSOR_LIMIT, required = false)
+                    int limit,
+            @RequestParam(required = false) String cursor) {
+        return productService.findAllProducts(limit, cursor);
     }
 
     @GetMapping(value = "/id/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
-    //  @Retry(name = "product-api", fallbackMethod = "hardcodedResponse")
-    //  @CircuitBreaker(name = "default", fallbackMethod = "hardcodedResponse")
-    //  @RateLimiter(name="default")
-    //  @Bulkhead(name = "product-api")
     @Override
     public Mono<ResponseEntity<ProductResponse>> getProductById(@PathVariable Long id) {
         return productService.findProductById(id).map(ResponseEntity::ok);
@@ -106,11 +97,6 @@ public class ProductController implements ProductApi {
                 });
     }
 
-    /**
-     * Updates a product and returns its saved details. Service errors propagate.
-     *
-     * @return HTTP 200 with the updated product, or ProductNotFoundException as an error if absent
-     */
     @PutMapping(
             value = "/{id}",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -136,52 +122,26 @@ public class ProductController implements ProductApi {
                 .switchIfEmpty(Mono.just(ResponseEntity.notFound().build()));
     }
 
-    /**
-     * Searches products by a nonempty term, a complete price range, or both. Falls back to the full
-     * product listing when neither criterion is available.
-     *
-     * @param term optional search term
-     * @param minPrice lower price bound, used only when both bounds are present
-     * @param maxPrice upper price bound, used only when both bounds are present
-     * @param pageNo zero-based page index
-     * @param pageSize maximum products per page
-     * @param sortBy property used for sorting
-     * @param sortDir sort direction
-     * @return the matching page of products
-     */
     @GetMapping(value = "/search", produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
-    public Mono<PagedResult<ProductResponse>> searchProducts(
+    public Mono<ProductCursorResponse> searchProducts(
             @RequestParam(required = false) String term,
             @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_PAGE_NUMBER, required = false)
-                    int pageNo,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_PAGE_SIZE, required = false)
-                    int pageSize,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_SORT_BY, required = false)
-                    String sortBy,
-            @RequestParam(defaultValue = AppConstants.DEFAULT_SORT_DIRECTION, required = false)
-                    String sortDir) {
+            @RequestParam(defaultValue = AppConstants.DEFAULT_CURSOR_LIMIT, required = false)
+                    int limit,
+            @RequestParam(required = false) String cursor) {
 
-        // If both term and price range are provided, search by both
         if (term != null && !term.isEmpty() && minPrice != null && maxPrice != null) {
             return productService.searchProductsByTermAndPriceRange(
-                    term, minPrice, maxPrice, pageNo, pageSize, sortBy, sortDir);
+                    term, minPrice, maxPrice, limit, cursor);
         }
-
-        // If only term is provided, search by term
         if (term != null && !term.isEmpty()) {
-            return productService.searchProductsByTerm(term, pageNo, pageSize, sortBy, sortDir);
+            return productService.searchProductsByTerm(term, limit, cursor);
         }
-
-        // If only price range is provided, search by price
         if (minPrice != null && maxPrice != null) {
-            return productService.searchProductsByPriceRange(
-                    minPrice, maxPrice, pageNo, pageSize, sortBy, sortDir);
+            return productService.searchProductsByPriceRange(minPrice, maxPrice, limit, cursor);
         }
-
-        // If no specific search criteria provided, return all products
-        return productService.findAllProducts(pageNo, pageSize, sortBy, sortDir);
+        return productService.findAllProducts(limit, cursor);
     }
 }

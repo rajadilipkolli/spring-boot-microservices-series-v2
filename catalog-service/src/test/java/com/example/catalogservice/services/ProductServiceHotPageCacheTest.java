@@ -6,7 +6,7 @@
 package com.example.catalogservice.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -17,13 +17,10 @@ import com.example.catalogservice.mapper.ProductMapper;
 import com.example.catalogservice.model.response.ProductResponse;
 import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
-import com.example.common.dto.PagedResult;
 import io.hypersistence.tsid.TSID;
 import java.math.BigDecimal;
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -32,7 +29,7 @@ import reactor.test.StepVerifier;
 class ProductServiceHotPageCacheTest {
 
     @Test
-    void findAllProducts_pageZero_usesAsyncCaffeineCacheOnSecondCall() {
+    void findAllProducts_firstCursorPage_usesAsyncCaffeineCacheOnSecondCall() {
         ProductRepository productRepository = mock(ProductRepository.class);
         ProductMapper productMapper = mock(ProductMapper.class);
         OutboxService outboxService = mock(OutboxService.class);
@@ -62,26 +59,21 @@ class ProductServiceHotPageCacheTest {
                         .setPrice(BigDecimal.TEN);
         ProductResponse response =
                 new ProductResponse(1L, "P001", "Widget", null, null, BigDecimal.TEN, true);
-        PagedResult<ProductResponse> expectedPage =
-                new PagedResult<>(new PageImpl<>(List.of(response)));
 
         when(cacheGenRepo.findCacheGeneration()).thenReturn(Mono.just("gen-1"));
         when(redisOps.opsForValue()).thenReturn(null);
-        when(productRepository.countByDeletedFalse()).thenReturn(Mono.just(1L));
-        when(productRepository.findAllByDeletedFalse(any(Pageable.class)))
-                .thenReturn(Flux.just(product));
+        when(productRepository.findFirstActiveCursorPage(11)).thenReturn(Flux.just(product));
         when(productMapper.toProductResponse(product)).thenReturn(response);
-        when(enricher.enrichWithAvailability(any(), any(), any()))
-                .thenReturn(Mono.just(expectedPage));
+        when(enricher.enrichWithAvailability(anyList())).thenReturn(Mono.just(List.of(response)));
 
-        StepVerifier.create(service.findAllProducts(0, 10, "id", "asc"))
+        StepVerifier.create(service.findAllProducts(10, null))
                 .assertNext(page -> assertThat(page.data()).hasSize(1))
                 .verifyComplete();
 
-        StepVerifier.create(service.findAllProducts(0, 10, "id", "asc"))
+        StepVerifier.create(service.findAllProducts(10, null))
                 .assertNext(page -> assertThat(page.data()).hasSize(1))
                 .verifyComplete();
 
-        verify(productRepository, times(1)).countByDeletedFalse();
+        verify(productRepository, times(1)).findFirstActiveCursorPage(11);
     }
 }

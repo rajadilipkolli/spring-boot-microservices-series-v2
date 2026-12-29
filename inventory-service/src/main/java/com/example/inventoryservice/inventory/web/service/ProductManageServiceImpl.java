@@ -8,13 +8,19 @@ package com.example.inventoryservice.inventory.web.service;
 
 import com.example.common.dto.ProductDto;
 import com.example.common.logging.Loggable;
+import com.example.common.multitenancy.TenantContext;
 import com.example.inventoryservice.inventory.ProductManageService;
+import com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.Assert;
 
 @Service
 @Loggable
@@ -26,6 +32,7 @@ class ProductManageServiceImpl implements ProductManageService {
     private final InventoryJOOQRepository inventoryJOOQRepository;
     private final InventoryMapper inventoryMapper;
     private final InventoryRetryHandler retryHandler;
+    private final @Nullable ApplicationEventPublisher eventPublisher;
 
     /** Creates the product handler with repositories for reads (jOOQ) and writes (JPA). */
     public ProductManageServiceImpl(
@@ -33,10 +40,21 @@ class ProductManageServiceImpl implements ProductManageService {
             InventoryJOOQRepository inventoryJOOQRepository,
             InventoryMapper inventoryMapper,
             InventoryRetryHandler retryHandler) {
+        this(inventoryRepository, inventoryJOOQRepository, inventoryMapper, retryHandler, null);
+    }
+
+    @Autowired
+    public ProductManageServiceImpl(
+            InventoryRepository inventoryRepository,
+            InventoryJOOQRepository inventoryJOOQRepository,
+            InventoryMapper inventoryMapper,
+            InventoryRetryHandler retryHandler,
+            @Nullable ApplicationEventPublisher eventPublisher) {
         this.inventoryRepository = inventoryRepository;
         this.inventoryJOOQRepository = inventoryJOOQRepository;
         this.inventoryMapper = inventoryMapper;
         this.retryHandler = retryHandler;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -79,7 +97,7 @@ class ProductManageServiceImpl implements ProductManageService {
                 }
                 Inventory inventory = inventoryMapper.toEntity(record);
                 inventory.markDeleted();
-                inventoryRepository.save(inventory);
+                saveAndPublish(inventory);
                 log.info("Soft deleted inventory for productCode: {}", productCode);
             } else {
                 log.info("No inventory found to soft delete for productCode: {}", productCode);
@@ -94,6 +112,27 @@ class ProductManageServiceImpl implements ProductManageService {
         }
 
         Inventory inventory = new Inventory().setProductCode(productCode);
-        this.inventoryRepository.save(inventory);
+        saveAndPublish(inventory);
+    }
+
+    private void saveAndPublish(Inventory inventory) {
+        inventory.advanceAvailabilityRevision();
+        Inventory saved = inventoryRepository.save(inventory);
+        Assert.notNull(eventPublisher, () -> "EventPublisher cant be call");
+        publishEvent(saved, eventPublisher);
+    }
+
+    void publishEvent(Inventory saved, ApplicationEventPublisher eventPublisher) {
+        String tenantId =
+                !saved.getTenantId().isBlank()
+                        ? saved.getTenantId()
+                        : TenantContext.getTenantId().orElse("default");
+        int projectedQty = saved.isDeleted() ? 0 : Math.max(0, saved.getAvailableQuantity());
+        eventPublisher.publishEvent(
+                new InventoryAvailabilityEvent(
+                        tenantId,
+                        saved.getProductCode(),
+                        projectedQty,
+                        saved.getAvailabilityRevision()));
     }
 }
