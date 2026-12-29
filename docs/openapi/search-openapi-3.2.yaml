@@ -83,10 +83,11 @@ paths:
       parameters:
         - name: term
           in: query
-          required: false
-          description: Search term for keyword or similarity matching.
+          required: true
+          description: Nonblank search term for keyword or similarity matching.
           schema:
             type: string
+            pattern: '\S'
         - name: mode
           in: query
           required: false
@@ -105,6 +106,43 @@ paths:
             minimum: 0.0
             maximum: 1.0
             default: 0.3
+        - name: customerId
+          in: query
+          description: Filter by customer ID.
+          schema:
+            type: integer
+            format: int64
+        - name: status
+          in: query
+          description: Filter by order status.
+          schema:
+            type: string
+            enum:
+              - NEW
+              - ACCEPT
+              - REJECTED
+              - CONFIRMED
+              - FAILED
+              - ROLLBACK
+        - name: page
+          in: query
+          description: Zero-based page index.
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - name: sort
+          in: query
+          description: Sort keyword results by ID (e.g., `id,desc`). Defaults to ascending ID for keyword search.
+          schema:
+            type: string
       responses:
         '200':
           description: Matching orders.
