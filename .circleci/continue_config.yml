@@ -376,7 +376,7 @@ jobs:
             docker ps -a > docker-diagnostics/ps.txt 2>&1 || true
             (cd deployment && docker compose ps -a) > docker-diagnostics/compose-ps.txt 2>&1 || true
             for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service; do
-              (cd deployment && docker compose logs --no-color --tail=500 "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
+              (cd deployment && docker compose logs --no-color "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
             done
             zip -r docker-diagnostics.zip docker-diagnostics
       - store_artifacts:
