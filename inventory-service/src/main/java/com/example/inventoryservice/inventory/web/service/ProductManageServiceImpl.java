@@ -1,8 +1,8 @@
 /***
-<p>
-    Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
-</p>
-***/
+ <p>
+ Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
+ </p>
+ ***/
 
 package com.example.inventoryservice.inventory.web.service;
 
@@ -122,7 +122,7 @@ class ProductManageServiceImpl implements ProductManageService {
         publishEvent(saved, eventPublisher);
     }
 
-    void publishEvent(Inventory saved, ApplicationEventPublisher eventPublisher) {
+    static void publishEvent(Inventory saved, ApplicationEventPublisher eventPublisher) {
         String tenantId =
                 !saved.getTenantId().isBlank()
                         ? saved.getTenantId()
