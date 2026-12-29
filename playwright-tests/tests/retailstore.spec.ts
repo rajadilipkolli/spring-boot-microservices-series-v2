@@ -117,12 +117,12 @@ test.describe('RetailStore E2E Flows', () => {
 
   test('admin onboarding, product creation, cart/orders, and bulk tenant reassignment', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6);
-    const reassignmentTenant = `pw-tenant-${suffix}`;
     const tenantUser = `pwadmin${suffix}`;
     const productCode = `PW-${suffix}`;
 
     // The gateway writes customer data under the tenant in the admin's token.
     const tenantId = await ensureAdminCustomer();
+    const reassignmentTenant = tenantId === 'default' ? 'retail' : 'default';
     await loginWithKeycloak(page, ADMIN_USER, ADMIN_PASS);
 
     // Cart & Orders
@@ -193,14 +193,23 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#userSearchQuery').fill(tenantUser);
 
     const searchPromise = page.waitForResponse(
-      (resp) => resp.url().includes('/api/admin/tenants/users') && resp.request().method() === 'GET',
+      (resp) => {
+        const url = new URL(resp.url());
+        return url.pathname === '/api/admin/tenants/users'
+          && url.searchParams.get('query') === tenantUser
+          && resp.request().method() === 'GET';
+      },
     );
     await page.locator('#searchUsersBtn').click();
     const searchResp = await searchPromise;
     expect(searchResp.status()).toBe(200);
 
-    await page.locator(`input.user-select-checkbox[value="${tenantUser}"]`).check();
-    await page.locator('#newTenantId').fill(reassignmentTenant);
+    const userCheckbox = page.getByRole('checkbox', { name: `Select ${tenantUser}`, exact: true });
+    await expect(page.locator('.user-select-checkbox')).toHaveCount(1);
+    await expect(userCheckbox).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Select all users' }).check();
+    await expect(userCheckbox).toBeChecked();
+    await page.getByRole('radio', { name: reassignmentTenant, exact: true }).check();
 
     const bulkPromise = page.waitForResponse(
       (resp) => resp.url().endsWith('/api/admin/tenants/users') && resp.request().method() === 'PUT',
@@ -208,6 +217,8 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#reassignUsersBtn').click();
     const bulkResp = await bulkPromise;
     expect(bulkResp.status()).toBe(200);
+    const userRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: tenantUser, exact: true }) });
+    await expect(userRow.getByRole('cell', { name: reassignmentTenant, exact: true })).toBeVisible();
 
     // Create Order from Products -> Cart -> Verify on Orders
     await page.goto('/products');
