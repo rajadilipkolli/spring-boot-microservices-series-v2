@@ -70,13 +70,12 @@ class RetailStoreWebappAuthE2ETest {
     @DisplayName("CatalogServiceClient: GET /catalog-service/api/catalog (paginated products)")
     void shouldFetchCatalogProductsWithAuthToken() {
         given().spec(E2EConfig.authenticatedRequestSpec())
-                .queryParam("pageNo", 0)
                 .when()
                 .get("/catalog-service/api/catalog")
                 .then()
                 .statusCode(200)
                 .body("data", notNullValue())
-                .body("pageNumber", notNullValue());
+                .body("hasNext", notNullValue());
     }
 
     @Test

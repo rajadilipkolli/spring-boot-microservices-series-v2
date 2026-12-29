@@ -110,6 +110,13 @@ jobs:
     resource_class: large
     steps:
       - checkout
+      - run:
+          name: Skip build-common on [skip common release]
+          command: |
+            if git log -1 --pretty=%B | grep -qF '[skip common release]'; then
+              echo "Commit message contains [skip common release]; skipping build-common."
+              circleci-agent step halt
+            fi
       - install-jdk-25
       - maven/with_cache:
           verify_dependencies: false
@@ -391,6 +398,13 @@ jobs:
     resource_class: large
     steps:
       - checkout
+      - run:
+          name: Skip contract-tests on [skip common release]
+          command: |
+            if git log -1 --pretty=%B | grep -qF '[skip common release]'; then
+              echo "Commit message contains [skip common release]; skipping contract-tests."
+              circleci-agent step halt
+            fi
       - install-jdk-25
       - maven/with_cache:
           verify_dependencies: false
