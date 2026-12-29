@@ -2,6 +2,11 @@ version: 2.1
 
 setup: true
 
+parameters:
+  gatling-tests-changed:
+    type: boolean
+    default: false
+
 orbs:
   path-filtering: circleci/path-filtering@3.0.0
 
@@ -23,3 +28,4 @@ workflows:
             config-server/.* config-server-changed true
             service-registry/.* service-registry-changed true
             deployment/terraform/.* terraform-changed true
+          parameters: '{"gatling-tests-changed": << pipeline.parameters.gatling-tests-changed >>}'
