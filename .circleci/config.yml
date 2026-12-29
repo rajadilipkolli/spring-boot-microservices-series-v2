@@ -3,7 +3,7 @@ version: 2.1
 setup: true
 
 parameters:
-  gatling-tests-changed:
+  run-gatling-tests:
     type: boolean
     default: false
 
@@ -14,7 +14,7 @@ orbs:
 workflows:
   setup-workflow:
     when:
-      not: << pipeline.parameters.gatling-tests-changed >>
+      not: << pipeline.parameters.run-gatling-tests >>
     jobs:
       - path-filtering/filter:
           base-revision: main
@@ -32,8 +32,8 @@ workflows:
             service-registry/.* service-registry-changed true
             deployment/terraform/.* terraform-changed true
   trigger-gatling-tests:
-    when: << pipeline.parameters.gatling-tests-changed >>
+    when: << pipeline.parameters.run-gatling-tests >>
     jobs:
       - continuation/continue:
           configuration_path: .circleci/continue_config.yml
-          parameters: '{"common-changed": false, "catalog-service-changed": false, "inventory-service-changed": false, "order-service-changed": false, "payment-service-changed": false, "api-gateway-changed": false, "retail-store-webapp-changed": false, "gatling-tests-changed": true, "config-server-changed": false, "service-registry-changed": false, "terraform-changed": false}'
+          parameters: '{"gatling-tests-changed": true}'
