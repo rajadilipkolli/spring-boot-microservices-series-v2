@@ -7,6 +7,7 @@
 package com.example.api.gateway.config;
 
 import com.example.common.security.KeycloakJwtAuthenticationConverter;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -25,6 +26,8 @@ import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.firewall.ServerWebExchangeFirewall;
+import org.springframework.security.web.server.firewall.StrictServerWebExchangeFirewall;
 
 @AutoConfiguration(
         after = ReactiveOAuth2ResourceServerAutoConfiguration.class,
@@ -35,6 +38,22 @@ class GatewaySecurityAutoConfiguration {
 
     private static final Logger log =
             LoggerFactory.getLogger(GatewaySecurityAutoConfiguration.class);
+
+    @Bean
+    ServerWebExchangeFirewall allowQueryServerWebExchangeFirewall() {
+        StrictServerWebExchangeFirewall firewall = new StrictServerWebExchangeFirewall();
+        firewall.setAllowedHttpMethods(
+                Set.of(
+                        HttpMethod.GET,
+                        HttpMethod.HEAD,
+                        HttpMethod.POST,
+                        HttpMethod.PUT,
+                        HttpMethod.PATCH,
+                        HttpMethod.DELETE,
+                        HttpMethod.OPTIONS,
+                        HttpMethod.QUERY));
+        return firewall;
+    }
 
     @Bean
     @ConditionalOnBean(ReactiveJwtDecoder.class)
