@@ -1,8 +1,8 @@
 /***
- <p>
- Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
- </p>
- ***/
+<p>
+    Licensed under MIT License Copyright (c) 2022-2026 Raja Kolli.
+</p>
+***/
 
 package com.example.inventoryservice.inventory.web.service;
 
@@ -16,7 +16,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -35,15 +34,6 @@ class ProductManageServiceImpl implements ProductManageService {
     private final @Nullable ApplicationEventPublisher eventPublisher;
 
     /** Creates the product handler with repositories for reads (jOOQ) and writes (JPA). */
-    public ProductManageServiceImpl(
-            InventoryRepository inventoryRepository,
-            InventoryJOOQRepository inventoryJOOQRepository,
-            InventoryMapper inventoryMapper,
-            InventoryRetryHandler retryHandler) {
-        this(inventoryRepository, inventoryJOOQRepository, inventoryMapper, retryHandler, null);
-    }
-
-    @Autowired
     public ProductManageServiceImpl(
             InventoryRepository inventoryRepository,
             InventoryJOOQRepository inventoryJOOQRepository,
@@ -123,11 +113,17 @@ class ProductManageServiceImpl implements ProductManageService {
     }
 
     static void publishEvent(Inventory saved, ApplicationEventPublisher eventPublisher) {
+        if (eventPublisher == null || saved == null) {
+            return;
+        }
         String tenantId =
-                !saved.getTenantId().isBlank()
+                saved.getTenantId() != null && !saved.getTenantId().isBlank()
                         ? saved.getTenantId()
                         : TenantContext.getTenantId().orElse("default");
-        int projectedQty = saved.isDeleted() ? 0 : Math.max(0, saved.getAvailableQuantity());
+        int projectedQty =
+                saved.isDeleted() || saved.getAvailableQuantity() == null
+                        ? 0
+                        : Math.max(0, saved.getAvailableQuantity());
         eventPublisher.publishEvent(
                 new InventoryAvailabilityEvent(
                         tenantId,
