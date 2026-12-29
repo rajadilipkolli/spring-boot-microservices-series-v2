@@ -2,6 +2,7 @@ package com.example.retailstore.webapp.config;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -107,11 +108,7 @@ public class SecurityConfig {
                         realmAccess = oidcAuth.getUserInfo().getClaimAsMap("realm_access");
                     }
                     if (realmAccess != null && realmAccess.get("roles") instanceof Collection<?> realmRoles) {
-                        realmRoles.stream()
-                                .filter(String.class::isInstance)
-                                .map(String.class::cast)
-                                .map(role -> new SimpleGrantedAuthority("ROLE_" + role.toUpperCase()))
-                                .forEach(mappedAuthorities::add);
+                        addNormalizedRoles(mappedAuthorities, realmRoles);
                     }
 
                     Map<String, Object> resourceAccess = oidcAuth.getIdToken().getClaimAsMap("resource_access");
@@ -122,20 +119,14 @@ public class SecurityConfig {
                     if (resourceAccess != null) {
                         // For Keycloak, azp usually holds the client ID
                         String clientId = oidcAuth.getIdToken().getClaimAsString("azp");
-                        if (clientId == null) {
+                        if (clientId == null || clientId.isBlank()) {
                             clientId = "retailstore-webapp";
                         }
 
                         Object clientAccess = resourceAccess.get(clientId);
-                        if (clientAccess instanceof Map<?, ?> client) {
-                            Object roles = client.get("roles");
-                            if (roles instanceof Collection<?> roleCollection) {
-                                roleCollection.stream()
-                                        .filter(String.class::isInstance)
-                                        .map(String.class::cast)
-                                        .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                                        .forEach(mappedAuthorities::add);
-                            }
+                        if (clientAccess instanceof Map<?, ?> client
+                                && client.get("roles") instanceof Collection<?> roleCollection) {
+                            addNormalizedRoles(mappedAuthorities, roleCollection);
                         }
                     }
                 }
@@ -144,5 +135,15 @@ public class SecurityConfig {
 
             return mappedAuthorities;
         };
+    }
+
+    private static void addNormalizedRoles(Set<GrantedAuthority> target, Collection<?> roles) {
+        for (Object role : roles) {
+            if (role instanceof String roleName && !roleName.isBlank()) {
+                String normalized = roleName.trim().toUpperCase(Locale.ROOT);
+                target.add(
+                        new SimpleGrantedAuthority(normalized.startsWith("ROLE_") ? normalized : "ROLE_" + normalized));
+            }
+        }
     }
 }

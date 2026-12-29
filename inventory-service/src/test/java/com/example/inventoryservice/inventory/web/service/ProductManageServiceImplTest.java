@@ -25,6 +25,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith({MockitoExtension.class, InstancioExtension.class})
@@ -35,6 +36,7 @@ class ProductManageServiceImplTest {
     @Mock private InventoryRepository inventoryRepository;
     @Mock private InventoryJOOQRepository inventoryJOOQRepository;
     @Mock private InventoryMapper inventoryMapper;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private InventoryRetryHandler retryHandler;
     private ProductManageServiceImpl productManageService;
@@ -47,7 +49,8 @@ class ProductManageServiceImplTest {
                         inventoryRepository,
                         inventoryJOOQRepository,
                         inventoryMapper,
-                        retryHandler);
+                        retryHandler,
+                        eventPublisher);
     }
 
     @Test

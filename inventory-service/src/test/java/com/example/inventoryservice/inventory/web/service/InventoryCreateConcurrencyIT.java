@@ -37,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -57,6 +58,7 @@ class InventoryCreateConcurrencyIT {
     @Autowired private InventoryRepository repository;
     @Autowired private JdbcClient jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private ApplicationEventPublisher eventPublisher;
 
     private InventoryJOOQRepository reads;
     private InventoryService service;
@@ -70,8 +72,8 @@ class InventoryCreateConcurrencyIT {
         InventoryRepository writes = repository;
         InventoryMapper mapper = Mappers.getMapper(InventoryMapper.class);
         InventoryRetryHandler retries = new InventoryRetryHandler(transactionManager);
-        service = new InventoryService(writes, mapper, reads, retries);
-        products = new ProductManageServiceImpl(writes, reads, mapper, retries);
+        service = new InventoryService(writes, mapper, reads, retries, eventPublisher);
+        products = new ProductManageServiceImpl(writes, reads, mapper, retries, eventPublisher);
         barrier = new CyclicBarrier(2);
         readCount = new AtomicInteger();
         when(reads.findByProductCode(anyString()))
@@ -130,8 +132,8 @@ class InventoryCreateConcurrencyIT {
                     .save(any(Inventory.class));
             InventoryMapper mapper = Mappers.getMapper(InventoryMapper.class);
             InventoryRetryHandler retries = new InventoryRetryHandler(transactionManager);
-            service = new InventoryService(writes, mapper, reads, retries);
-            products = new ProductManageServiceImpl(writes, reads, mapper, retries);
+            service = new InventoryService(writes, mapper, reads, retries, eventPublisher);
+            products = new ProductManageServiceImpl(writes, reads, mapper, retries, eventPublisher);
         }
     }
 

@@ -6,4 +6,9 @@
 package com.example.catalogservice.model.event;
 
 public record InventoryAvailabilityEvent(
-        String tenantId, String productCode, int availableQuantity) {}
+        String tenantId, String productCode, int availableQuantity, long revision) {
+
+    public InventoryAvailabilityEvent(String tenantId, String productCode, int availableQuantity) {
+        this(tenantId, productCode, availableQuantity, 0L);
+    }
+}

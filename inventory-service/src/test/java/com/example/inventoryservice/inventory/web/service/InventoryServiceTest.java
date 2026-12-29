@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import com.example.inventoryservice.inventory.domain.models.InventoryRequest;
+import com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent;
 import com.example.inventoryservice.inventory.exception.ProductAlreadyExistsException;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.util.Optional;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class InventoryServiceTest {
@@ -29,6 +31,7 @@ class InventoryServiceTest {
     @Mock private InventoryRepository inventoryRepository;
     @Mock private InventoryMapper inventoryMapper;
     @Mock private InventoryJOOQRepository inventoryJOOQRepository;
+    @Mock private ApplicationEventPublisher eventPublisher;
 
     private InventoryRetryHandler retryHandler;
     private InventoryService inventoryService;
@@ -41,7 +44,8 @@ class InventoryServiceTest {
                         inventoryRepository,
                         inventoryMapper,
                         inventoryJOOQRepository,
-                        retryHandler);
+                        retryHandler,
+                        eventPublisher);
     }
 
     @Test
@@ -56,18 +60,16 @@ class InventoryServiceTest {
                                 .setAvailableQuantity(100)
                                 .setReservedItems(0));
         given(inventoryRepository.save(any(Inventory.class)))
-                .willReturn(
-                        new Inventory()
-                                .setId(1L)
-                                .setProductCode("ProductCode1")
-                                .setAvailableQuantity(100)
-                                .setReservedItems(0));
+                .willAnswer(invocation ->
+                        invocation.<Inventory>getArgument(0).setId(1L).setTenantId("tenant-a"));
 
         Inventory savedInventory = inventoryService.saveInventory(inventoryRequest);
 
         assertThat(savedInventory).isNotNull();
         assertThat(savedInventory.getId()).isEqualTo(1L);
         assertThat(savedInventory.getProductCode()).isEqualTo("ProductCode1");
+        verify(eventPublisher)
+                .publishEvent(new InventoryAvailabilityEvent("tenant-a", "ProductCode1", 100, 1L));
     }
 
     @Test

@@ -7,6 +7,7 @@
 package com.example.inventoryservice.inventory.config;
 
 import com.example.common.multitenancy.TenantProperties;
+import com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import java.nio.charset.StandardCharsets;
 import org.apache.kafka.common.header.Headers;
@@ -43,6 +44,26 @@ class EventExternalizationConfig {
                         it ->
                                 RoutingTarget.forTarget("stock-orders")
                                         .andKey(String.valueOf(it.order().orderId())))
+                .mapping(
+                        InventoryAvailabilityEvent.class,
+                        it -> toAvailabilityPayload(it, tenantProperties.getObject()))
+                .route(
+                        InventoryAvailabilityEvent.class,
+                        it ->
+                                RoutingTarget.forTarget("inventory-availability")
+                                        .andKey(it.tenantId() + ":" + it.productCode()))
+                .build();
+    }
+
+    private Object toAvailabilityPayload(
+            InventoryAvailabilityEvent event, TenantProperties tenantProperties) {
+        String tenantId = event.tenantId();
+        if (tenantId == null || tenantId.isBlank()) {
+            return event;
+        }
+        return MessageBuilder.withPayload(event)
+                .setHeader(
+                        tenantProperties.getHeaderName(), tenantId.getBytes(StandardCharsets.UTF_8))
                 .build();
     }
 

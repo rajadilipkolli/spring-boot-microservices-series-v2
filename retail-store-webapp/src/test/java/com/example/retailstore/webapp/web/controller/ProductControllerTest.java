@@ -4,6 +4,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,8 +15,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
-import com.example.common.dto.PagedResult;
 import com.example.retailstore.webapp.clients.catalog.CatalogServiceClient;
+import com.example.retailstore.webapp.clients.catalog.ProductCursorResponse;
 import com.example.retailstore.webapp.clients.catalog.ProductRequest;
 import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.config.SecurityConfig;
@@ -52,7 +53,7 @@ class ProductControllerTest {
     @Autowired
     private JsonMapper jsonMapper;
 
-    private PagedResult<ProductResponse> pagedResult;
+    private ProductCursorResponse cursorResult;
 
     /**
      * Builds a single page of product response fixtures with decimal prices.
@@ -74,16 +75,7 @@ class ProductControllerTest {
                         BigDecimal.valueOf(30.99),
                         true));
 
-        pagedResult = new PagedResult<>(
-                productResponseList,
-                3L, // Total elements
-                0, // Page number
-                1, // Total pages
-                true, // Is first
-                true, // Is last
-                false, // Has next
-                false // Has previous
-                );
+        cursorResult = new ProductCursorResponse(productResponseList, false, null);
     }
 
     @Test
@@ -118,8 +110,8 @@ class ProductControllerTest {
     /** Verifies that the product page returns string product IDs and pagination metadata. */
     @Test
     @WithMockUser
-    void products_shouldReturnPagedResult() throws Exception {
-        when(catalogServiceClient.getProducts(anyInt())).thenReturn(pagedResult);
+    void products_shouldReturnCursorResult() throws Exception {
+        when(catalogServiceClient.getProducts(10, null)).thenReturn(cursorResult);
 
         mockMvc.perform(get("/api/products").with(csrf()))
                 .andExpect(status().isOk())
@@ -130,21 +122,19 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.data[0].price", is(10.99)))
                 .andExpect(jsonPath("$.data[1].id", is("2")))
                 .andExpect(jsonPath("$.data[2].id", is("3")))
-                .andExpect(jsonPath("$.totalElements", is(3)))
-                .andExpect(jsonPath("$.pageNumber", is(0)))
-                .andExpect(jsonPath("$.totalPages", is(1)))
-                .andExpect(jsonPath("$.isFirst", is(true)))
-                .andExpect(jsonPath("$.isLast", is(true)))
                 .andExpect(jsonPath("$.hasNext", is(false)))
-                .andExpect(jsonPath("$.hasPrevious", is(false)));
+                .andExpect(jsonPath("$.nextCursor").doesNotExist());
     }
 
     @Test
     @WithMockUser
-    void products_shouldReturnPagedResultForSpecifiedPage() throws Exception {
-        when(catalogServiceClient.getProducts(2)).thenReturn(pagedResult);
+    void products_shouldForwardLimitAndCursor() throws Exception {
+        when(catalogServiceClient.getProducts(5, "cursor-123")).thenReturn(cursorResult);
 
-        mockMvc.perform(get("/api/products").param("page", "2").with(csrf()))
+        mockMvc.perform(get("/api/products")
+                        .param("limit", "5")
+                        .param("cursor", "cursor-123")
+                        .with(csrf()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data", hasSize(3)));
     }
@@ -193,7 +183,7 @@ class ProductControllerTest {
     @Test
     @WithMockUser
     void products_shouldHandleErrorWhenServiceFails() throws Exception {
-        when(catalogServiceClient.getProducts(anyInt()))
+        when(catalogServiceClient.getProducts(anyInt(), isNull()))
                 .thenThrow(new HttpClientErrorException(HttpStatus.INTERNAL_SERVER_ERROR, "Service unavailable"));
 
         mockMvc.perform(get("/api/products").with(csrf())).andExpect(status().isBadRequest());

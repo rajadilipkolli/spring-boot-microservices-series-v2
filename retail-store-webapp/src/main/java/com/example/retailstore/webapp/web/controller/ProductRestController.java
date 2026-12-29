@@ -1,12 +1,13 @@
 package com.example.retailstore.webapp.web.controller;
 
-import com.example.common.dto.PagedResult;
 import com.example.common.logging.LogSanitizer;
 import com.example.retailstore.webapp.clients.catalog.CatalogServiceClient;
+import com.example.retailstore.webapp.clients.catalog.ProductCursorResponse;
 import com.example.retailstore.webapp.clients.catalog.ProductRequest;
 import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.exception.InvalidRequestException;
 import jakarta.validation.Valid;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -40,10 +41,14 @@ class ProductRestController {
     }
 
     @GetMapping("/api/products")
-    PagedResult<ProductResponse> products(@RequestParam(defaultValue = "0") int page) {
-        log.info("Fetching products for page: {}", LogSanitizer.sanitizeForLog(String.valueOf(page)));
+    ProductCursorResponse products(
+            @RequestParam(defaultValue = "10") int limit, @RequestParam(required = false) @Nullable String cursor) {
+        log.info(
+                "Fetching products limit={} cursor={}",
+                LogSanitizer.sanitizeForLog(String.valueOf(limit)),
+                LogSanitizer.sanitizeForLog(String.valueOf(cursor)));
         try {
-            return catalogServiceClient.getProducts(page);
+            return catalogServiceClient.getProducts(limit, cursor);
         } catch (Exception e) {
             log.error("Error fetching products: {}", LogSanitizer.sanitizeException(e));
             throw new InvalidRequestException("Failed to fetch products", e);

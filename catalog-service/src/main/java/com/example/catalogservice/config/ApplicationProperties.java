@@ -11,6 +11,7 @@ import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 import org.springframework.validation.annotation.Validated;
 
 @ConfigurationProperties("application")
@@ -19,8 +20,10 @@ public record ApplicationProperties(
         @NotBlank(message = "Inventory Service URL cannot be blank") String inventoryServiceUrl,
         @NestedConfigurationProperty @Valid Cors cors,
         @Valid Resilience resilience,
-        @Valid Outbox outbox) {
+        @Valid Outbox outbox,
+        @Valid Availability availability) {
 
+    @ConstructorBinding
     public ApplicationProperties {
         // Default values for nested properties
         if (cors == null) {
@@ -32,6 +35,15 @@ public record ApplicationProperties(
         if (outbox == null) {
             outbox = new Outbox();
         }
+        if (availability == null) {
+            availability = new Availability();
+        }
+    }
+
+    /** Backwards-compatible constructor using default availability flags. */
+    public ApplicationProperties(
+            String inventoryServiceUrl, Cors cors, Resilience resilience, Outbox outbox) {
+        this(inventoryServiceUrl, cors, resilience, outbox, new Availability());
     }
 
     public static class Cors {
@@ -152,6 +164,18 @@ public record ApplicationProperties(
 
         public void setLockTimeout(Duration lockTimeout) {
             this.lockTimeout = lockTimeout;
+        }
+    }
+
+    public static class Availability {
+        private boolean projectionOnly = false;
+
+        public boolean isProjectionOnly() {
+            return projectionOnly;
+        }
+
+        public void setProjectionOnly(boolean projectionOnly) {
+            this.projectionOnly = projectionOnly;
         }
     }
 }

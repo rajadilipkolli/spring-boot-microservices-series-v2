@@ -56,14 +56,14 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void testFindAllProductsIsCached() {
-        StepVerifier.create(productService.findAllProducts(0, 10, "id", "asc"))
+        StepVerifier.create(productService.findAllProducts(10, null))
                 .consumeNextWith(result -> assertThat(result.data()).isNotEmpty())
                 .verifyComplete();
 
-        StepVerifier.create(redisOps.hasKey(cacheKey("products:0_10_id_asc")))
+        StepVerifier.create(redisOps.hasKey(cacheKey("products:cursor:10:first")))
                 .expectNext(true)
                 .verifyComplete();
-        assertThat(redisOps.getExpire(cacheKey("products:0_10_id_asc")).block())
+        assertThat(redisOps.getExpire(cacheKey("products:cursor:10:first")).block())
                 .isPositive()
                 .isLessThanOrEqualTo(Duration.ofMinutes(5));
     }
@@ -128,15 +128,15 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
                 .isPositive()
                 .isLessThanOrEqualTo(Duration.ofMinutes(5));
 
-        productService.findAllProducts(0, 10, "id", "asc").block();
-        String beforeUpdate = cacheKey("products:0_10_id_asc");
+        productService.findAllProducts(10, null).block();
+        String beforeUpdate = cacheKey("products:cursor:10:first");
         productService
                 .updateProduct(
                         new ProductRequest(
                                 "P001", "Updated name", "Updated", null, BigDecimal.valueOf(20)),
                         product)
                 .block();
-        assertThat(cacheKey("products:0_10_id_asc")).isNotEqualTo(beforeUpdate);
+        assertThat(cacheKey("products:cursor:10:first")).isNotEqualTo(beforeUpdate);
 
         String beforeDelete = productCacheGenerationRepository.findCacheGeneration().block();
         productService.deleteProductById(product.getId()).block();
@@ -166,7 +166,7 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String cacheKey(String key) {
-        return "v2:default:"
+        return "v3:default:"
                 + key
                 + ":"
                 + productCacheGenerationRepository.findCacheGeneration().block();

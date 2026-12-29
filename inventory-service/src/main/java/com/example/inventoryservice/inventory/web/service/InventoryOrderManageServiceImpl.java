@@ -12,6 +12,7 @@ import com.example.common.multitenancy.TenantContext;
 import com.example.common.multitenancy.TenantProperties;
 import com.example.common.multitenancy.TenantValidator;
 import com.example.inventoryservice.inventory.InventoryOrderManageService;
+import com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent;
 import com.example.inventoryservice.inventory.events.InventoryProcessedEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import com.example.inventoryservice.inventory.utils.AppConstants;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -247,10 +249,16 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                 inventoryFromDB.setReservedItems(inventoryFromDB.getReservedItems() + productCount);
                 inventoryFromDB.setAvailableQuantity(
                         inventoryFromDB.getAvailableQuantity() - productCount);
+                inventoryFromDB.advanceAvailabilityRevision();
                 updatedInventoryList.add(inventoryFromDB);
             }
             // Persist changes via Spring Data JPA with custom fallback retry
-            inventoryRepository.saveAll(updatedInventoryList);
+            List<Inventory> savedList = inventoryRepository.saveAll(updatedInventoryList);
+            if (savedList != null) {
+                savedList.forEach(saved -> publishAvailability(tenantId, saved));
+            } else {
+                updatedInventoryList.forEach(saved -> publishAvailability(tenantId, saved));
+            }
             finalOrderDto = orderDto.withStatus("ACCEPT");
             this.inventoryReservationsCounter.increment();
             if (orderDto.orderId() != null) {
@@ -331,22 +339,42 @@ class InventoryOrderManageServiceImpl implements InventoryOrderManageService {
                         .map(inventoryMapper::toEntity)
                         .collect(Collectors.toMap(Inventory::getProductCode, Function.identity()));
 
+        List<Inventory> availabilityChanged = new ArrayList<>();
         for (OrderDto.OrderItemDto orderItemDto : orderDto.items()) {
             String productId = orderItemDto.productId();
             Inventory inventory = inventoryMap.get(productId);
 
             if (inventory != null) {
+                Integer previousAvailable = inventory.getAvailableQuantity();
                 for (OrderStockActionStrategy strategy : stockActionStrategies) {
                     if (strategy.supports(orderDto.status(), orderDto.source())) {
                         strategy.apply(inventory, orderItemDto);
                     }
+                }
+                if (!Objects.equals(previousAvailable, inventory.getAvailableQuantity())) {
+                    inventory.advanceAvailabilityRevision();
+                    availabilityChanged.add(inventory);
                 }
             }
         }
 
         // Persist changes via Spring Data JPA with custom fallback retry
         inventoryRepository.saveAll(inventoryMap.values());
+        availabilityChanged.forEach(saved -> publishAvailability(tenantId, saved));
 
         LOGGER.info("Order confirmation completed for order ID: {}", orderDto.orderId());
+    }
+
+    private void publishAvailability(String tenantId, Inventory saved) {
+        int projectedQty =
+                saved.isDeleted() || saved.getAvailableQuantity() == null
+                        ? 0
+                        : Math.max(0, saved.getAvailableQuantity());
+        eventPublisher.publishEvent(
+                new InventoryAvailabilityEvent(
+                        tenantId,
+                        saved.getProductCode(),
+                        projectedQty,
+                        saved.getAvailabilityRevision()));
     }
 }

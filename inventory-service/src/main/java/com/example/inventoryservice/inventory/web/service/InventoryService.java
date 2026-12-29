@@ -14,6 +14,7 @@ import com.example.inventoryservice.inventory.exception.ProductAlreadyExistsExce
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -36,16 +37,19 @@ class InventoryService {
     private final InventoryMapper inventoryMapper;
     private final InventoryJOOQRepository inventoryJOOQRepository;
     private final InventoryRetryHandler retryHandler;
+    private final ApplicationEventPublisher eventPublisher;
 
     public InventoryService(
             InventoryRepository inventoryRepository,
             InventoryMapper inventoryMapper,
             InventoryJOOQRepository inventoryJOOQRepository,
-            InventoryRetryHandler retryHandler) {
+            InventoryRetryHandler retryHandler,
+            ApplicationEventPublisher eventPublisher) {
         this.inventoryRepository = inventoryRepository;
         this.inventoryMapper = inventoryMapper;
         this.inventoryJOOQRepository = inventoryJOOQRepository;
         this.retryHandler = retryHandler;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -184,7 +188,7 @@ class InventoryService {
                 .map(record -> {
                     Inventory entity = inventoryMapper.toEntity(record);
                     inventoryMapper.updateInventoryFromRequest(inventoryRequest, entity);
-                    return inventoryMapper.toResponse(inventoryRepository.save(entity));
+                    return inventoryMapper.toResponse(saveWithCustomFallback(entity));
                 });
     }
 
@@ -208,7 +212,7 @@ class InventoryService {
                 .map(record -> {
                     Inventory entity = inventoryMapper.toEntity(record);
                     inventoryMapper.updateInventoryFromRequest(inventoryRequest, entity);
-                    return inventoryMapper.toResponse(inventoryRepository.save(entity));
+                    return inventoryMapper.toResponse(saveWithCustomFallback(entity));
                 });
     }
 
@@ -223,6 +227,13 @@ class InventoryService {
      * failures propagate.
      */
     private Inventory saveWithCustomFallback(Inventory inventory) {
-        return inventoryRepository.save(inventory);
+        inventory.advanceAvailabilityRevision();
+        Inventory saved = inventoryRepository.save(inventory);
+        publishAvailability(saved);
+        return saved;
+    }
+
+    private void publishAvailability(Inventory saved) {
+        ProductManageServiceImpl.publishEvent(saved, eventPublisher);
     }
 }

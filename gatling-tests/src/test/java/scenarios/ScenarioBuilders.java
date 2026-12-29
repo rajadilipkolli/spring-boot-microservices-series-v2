@@ -113,7 +113,7 @@ public class ScenarioBuilders {
     /** Chain to browse the product catalog. */
     public static ChainBuilder browseChain() {
         return exec(http("Browse catalog")
-                        .get("/catalog-service/api/catalog?pageNo=0&pageSize=10")
+                        .get("/catalog-service/api/catalog?limit=10")
                         .check(status().is(200)))
                 .pause(session -> randomPause());
     }

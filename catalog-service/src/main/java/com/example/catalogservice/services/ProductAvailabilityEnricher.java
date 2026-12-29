@@ -5,19 +5,19 @@
 
 package com.example.catalogservice.services;
 
+import com.example.catalogservice.config.ApplicationProperties;
 import com.example.catalogservice.exception.CustomResponseStatusException;
 import com.example.catalogservice.model.response.InventoryResponse;
 import com.example.catalogservice.model.response.ProductResponse;
-import com.example.common.dto.PagedResult;
 import com.example.common.multitenancy.TenantContext;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -25,7 +25,8 @@ import reactor.util.context.ContextView;
 
 /**
  * Dedicated service component responsible for enriching product responses with stock availability
- * from {@link ProductAvailabilityProjection}, falling back to inventory-service on cache misses.
+ * from {@link ProductAvailabilityProjection}, optionally falling back to inventory-service on cache
+ * misses when {@code projectionOnly} is false.
  */
 @Component
 public class ProductAvailabilityEnricher {
@@ -35,112 +36,103 @@ public class ProductAvailabilityEnricher {
 
     private final InventoryServiceProxy inventoryServiceProxy;
     private final ProductAvailabilityProjection projection;
+    private final boolean projectionOnly;
 
     public ProductAvailabilityEnricher(
             InventoryServiceProxy inventoryServiceProxy, ProductAvailabilityProjection projection) {
+        this(inventoryServiceProxy, projection, null);
+    }
+
+    @Autowired
+    public ProductAvailabilityEnricher(
+            InventoryServiceProxy inventoryServiceProxy,
+            ProductAvailabilityProjection projection,
+            @Nullable ApplicationProperties applicationProperties) {
         this.inventoryServiceProxy = inventoryServiceProxy;
         this.projection = projection;
+        this.projectionOnly =
+                applicationProperties != null
+                        && applicationProperties.availability().isProjectionOnly();
     }
 
     /**
-     * Sets stock availability from positive inventory quantities, checking the projection first and
-     * only querying inventory-service for missing product codes. An empty product stream yields an
-     * empty page with total zero without querying inventory. On inventory-service errors, missing
-     * codes degrade to out of stock ({@code inStock = false}).
+     * Sets stock availability on a list of products from positive inventory quantities, checking
+     * the projection first and only querying inventory-service for missing product codes when
+     * {@code projectionOnly} is false. On inventory-service errors, missing codes degrade to out of
+     * stock ({@code inStock = false}).
      *
-     * @param productResponseFlux products to enrich, preserving their order
-     * @param pageable pagination details
-     * @param totalCount total element count, or null to use the collected product count
-     * @return the page with updated {@code inStock} flags
+     * @param productResponseList products to enrich, preserving their order
+     * @return list of products with updated {@code inStock} flags
      */
-    public Mono<PagedResult<ProductResponse>> enrichWithAvailability(
-            Flux<ProductResponse> productResponseFlux, Pageable pageable, Long totalCount) {
-        return productResponseFlux
-                .collectList()
-                .flatMap(productResponseList ->
-                        Mono.deferContextual(context -> {
-                            if (productResponseList.isEmpty()) {
-                                return Mono.just(
-                                        new PagedResult<>(
-                                                new PageImpl<>(
-                                                        Collections.emptyList(), pageable, 0)));
-                            }
+    public Mono<List<ProductResponse>> enrichWithAvailability(
+            List<ProductResponse> productResponseList) {
+        if (productResponseList.isEmpty()) {
+            return Mono.just(Collections.emptyList());
+        }
+        return Mono.deferContextual(context -> {
+            String tenantId = resolveTenant(context);
+            List<String> productCodes =
+                    productResponseList.stream().map(ProductResponse::productCode).toList();
 
-                            String tenantId = resolveTenant(context);
-                            List<String> productCodes =
-                                    productResponseList.stream()
-                                            .map(ProductResponse::productCode)
-                                            .toList();
+            Mono<Map<String, Integer>> batchMono =
+                    projectionOnly
+                            ? projection.getAvailabilityBatch(tenantId, productCodes, true)
+                            : projection.getAvailabilityBatch(tenantId, productCodes);
 
-                            return projection
-                                    .getAvailabilityBatch(tenantId, productCodes)
-                                    .defaultIfEmpty(Collections.emptyMap())
-                                    .flatMap(cachedMap -> {
-                                        Map<String, Integer> availabilityMap =
-                                                new HashMap<>(cachedMap);
-                                        List<String> missingCodes =
-                                                productCodes.stream()
-                                                        .filter(code ->
-                                                                !availabilityMap.containsKey(code))
-                                                        .toList();
+            return batchMono
+                    .defaultIfEmpty(Collections.emptyMap())
+                    .flatMap(cachedMap -> {
+                        Map<String, Integer> availabilityMap = new HashMap<>(cachedMap);
+                        if (projectionOnly) {
+                            return Mono.just(availabilityMap);
+                        }
+                        List<String> missingCodes =
+                                productCodes.stream()
+                                        .filter(code -> !availabilityMap.containsKey(code))
+                                        .toList();
 
-                                        if (missingCodes.isEmpty()) {
-                                            return Mono.just(availabilityMap);
-                                        }
+                        if (missingCodes.isEmpty()) {
+                            return Mono.just(availabilityMap);
+                        }
 
-                                        return inventoryServiceProxy
-                                                .getInventoryByProductCodes(missingCodes)
-                                                .collectMap(
-                                                        InventoryResponse::productCode,
-                                                        InventoryResponse::availableQuantity)
-                                                .flatMap(fetchedMap ->
-                                                        Flux.fromIterable(fetchedMap.entrySet())
-                                                                .filter(entry ->
-                                                                        entry.getValue() > 0)
-                                                                .flatMap(entry ->
-                                                                        projection
-                                                                                .updateAvailability(
-                                                                                        tenantId,
-                                                                                        entry
-                                                                                                .getKey(),
-                                                                                        entry
-                                                                                                .getValue()))
-                                                                .then(
-                                                                        Mono.fromSupplier(() -> {
-                                                                            availabilityMap.putAll(
-                                                                                    fetchedMap);
-                                                                            return availabilityMap;
-                                                                        })))
-                                                .onErrorResume(ex -> {
-                                                    log.warn(
-                                                            "Failed to fetch inventory for missing product codes {} (tenant={}); degrading to out of stock",
-                                                            missingCodes,
-                                                            tenantId,
-                                                            ex);
-                                                    missingCodes.forEach(code ->
-                                                            availabilityMap.putIfAbsent(code, 0));
-                                                    return Mono.just(availabilityMap);
-                                                });
-                                    })
-                                    .map(inventoriesMap ->
-                                            productResponseList.stream()
-                                                    .map(product ->
-                                                            product.withInStock(
-                                                                    inventoriesMap.getOrDefault(
-                                                                                    product
-                                                                                            .productCode(),
-                                                                                    0)
-                                                                            > 0))
-                                                    .toList())
-                                    .map(updatedList ->
-                                            new PagedResult<>(
-                                                    new PageImpl<>(
-                                                            updatedList,
-                                                            pageable,
-                                                            totalCount != null
-                                                                    ? totalCount
-                                                                    : productResponseList.size())));
-                        }));
+                        return inventoryServiceProxy
+                                .getInventoryByProductCodes(missingCodes)
+                                .collectMap(
+                                        InventoryResponse::productCode,
+                                        InventoryResponse::availableQuantity)
+                                .flatMap(fetchedMap ->
+                                        Flux.fromIterable(fetchedMap.entrySet())
+                                                .filter(entry -> entry.getValue() > 0)
+                                                .flatMap(entry ->
+                                                        projection.updateAvailability(
+                                                                tenantId,
+                                                                entry.getKey(),
+                                                                entry.getValue()))
+                                                .then(
+                                                        Mono.fromSupplier(() -> {
+                                                            availabilityMap.putAll(fetchedMap);
+                                                            return availabilityMap;
+                                                        })))
+                                .onErrorResume(ex -> {
+                                    log.warn(
+                                            "Failed to fetch inventory for missing product codes {} (tenant={}); degrading to out of stock",
+                                            missingCodes,
+                                            tenantId,
+                                            ex);
+                                    missingCodes.forEach(
+                                            code -> availabilityMap.putIfAbsent(code, 0));
+                                    return Mono.just(availabilityMap);
+                                });
+                    })
+                    .map(inventoriesMap ->
+                            productResponseList.stream()
+                                    .map(product ->
+                                            product.withInStock(
+                                                    inventoriesMap.getOrDefault(
+                                                                    product.productCode(), 0)
+                                                            > 0))
+                                    .toList());
+        });
     }
 
     /**
@@ -170,8 +162,6 @@ public class ProductAvailabilityEnricher {
                                         .getInventoryByProductCode(productCode)
                                         .flatMap(inventory -> {
                                             int quantity = inventory.availableQuantity();
-                                            // Do not persist zero quantities from HTTP misses:
-                                            // timeouts and rate-limit fallbacks return synthetic 0.
                                             if (quantity <= 0) {
                                                 return Mono.just(
                                                         productResponse.withInStock(false));

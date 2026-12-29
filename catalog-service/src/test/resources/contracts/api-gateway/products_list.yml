@@ -1,4 +1,4 @@
-description: "Should return a paginated list of products from catalog-service"
+description: "Should return a cursor-paginated list of products from catalog-service"
 name: products_list
 request:
   method: GET
@@ -16,13 +16,8 @@ response:
         productName: "Sample Product"
         price: 49.99
         inStock: true
-    totalElements: 1
-    pageNumber: 1
-    totalPages: 1
-    isFirst: true
-    isLast: true
     hasNext: false
-    hasPrevious: false
+    nextCursor: null
   matchers:
     body:
       - path: $.data[0].id
@@ -34,6 +29,5 @@ response:
         type: by_type
       - path: $.data[0].inStock
         type: by_type
-      - path: $.totalElements
-        type: by_regex
-        value: "[0-9]+"
+      - path: $.hasNext
+        type: by_type

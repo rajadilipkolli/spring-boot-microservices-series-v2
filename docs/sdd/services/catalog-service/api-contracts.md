@@ -2,7 +2,7 @@
 
 - **Base Path**: `/catalog-service/api/catalog` (`ProductController`, `ProductApi`).
 - **Operations**:
-  - `GET` on the base path (paginated), `GET /id/{id}`, `GET /product-code/{productCode}` (optional `fetchInStock`, `delay`), `GET /exists` (`productCodes`), `GET /search` (`term`, `minPrice`, `maxPrice`, paging).
+  - `GET` on the base path (`limit` 1..100, default 10; optional opaque `cursor`; returns `ProductCursorResponse {data, hasNext, nextCursor}`), `GET /id/{id}`, `GET /product-code/{productCode}` (optional `fetchInStock`, `delay`), `GET /exists` (`productCodes`), `GET /search` (`term`, `minPrice`, `maxPrice`, `limit`, `cursor`).
   - `POST` on the base path (`201 Created`, idempotent / restores soft-deleted), `PUT /{id}`, `DELETE /{id}` (soft-delete, `200` with pre-delete response or empty `404`).
 - **Mock Generator**: `POST /catalog-service/api/catalog/generate` (requires `Idempotency-Key`, optional `batchSize` `1..10000`).
 - **Errors**:
