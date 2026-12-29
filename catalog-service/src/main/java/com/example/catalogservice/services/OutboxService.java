@@ -20,6 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Transactional helper that serializes domain events and writes them to the outbox table. Outbox
+ * events are later claimed and published to Kafka by {@link OutboxPublisherService}.
+ */
 @Service
 public class OutboxService {
 
@@ -28,6 +32,12 @@ public class OutboxService {
     private final OutboxEventRepository outboxEventRepository;
     private final JsonMapper jsonMapper;
 
+    /**
+     * Creates the outbox service with its repository and JSON serializer.
+     *
+     * @param outboxEventRepository repository used to persist outbox events
+     * @param jsonMapper mapper used to serialize event payloads to JSON
+     */
     public OutboxService(OutboxEventRepository outboxEventRepository, JsonMapper jsonMapper) {
         this.outboxEventRepository = outboxEventRepository;
         this.jsonMapper = jsonMapper;

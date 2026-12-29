@@ -20,6 +20,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+/**
+ * Scheduled service that keeps the outbox table healthy. It refreshes event-count gauges, purges
+ * published events older than the configured retention period, removes failed events past their
+ * extended retention period, and reclaims processing-locked events that have exceeded the lock
+ * timeout so that they can be retried.
+ */
 @Service
 public class OutboxHousekeepingService {
 

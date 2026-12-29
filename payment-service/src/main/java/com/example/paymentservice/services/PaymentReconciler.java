@@ -24,6 +24,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+/**
+ * Scheduled reconciler that retries payment operations left in an {@code UNKNOWN} state due to
+ * provider timeouts or infrastructure failures. Each scheduled run claims a batch of stale
+ * operations, queries the provider for their outcome, and completes or backs them off with
+ * exponential delay.
+ */
 @Service
 public class PaymentReconciler {
 

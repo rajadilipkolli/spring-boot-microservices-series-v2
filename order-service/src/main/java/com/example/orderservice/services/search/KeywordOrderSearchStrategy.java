@@ -12,6 +12,10 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+/**
+ * {@link OrderSearchStrategy} that uses ILIKE-based keyword matching. Selected for any mode other
+ * than {@code "similarity"}; the {@code threshold} parameter is ignored.
+ */
 @Component
 public class KeywordOrderSearchStrategy implements OrderSearchStrategy {
 
@@ -21,11 +25,16 @@ public class KeywordOrderSearchStrategy implements OrderSearchStrategy {
         this.orderSearchRepository = orderSearchRepository;
     }
 
+    /** Returns {@code true} for every mode except {@code "similarity"} (case-insensitive). */
     @Override
     public boolean supports(String mode) {
         return !"similarity".equalsIgnoreCase(mode);
     }
 
+    /**
+     * Searches orders using case-insensitive keyword matching. The {@code threshold} parameter is
+     * not used. Repository failures propagate.
+     */
     @Override
     public Page<Long> search(
             String term, Long customerId, OrderStatus status, Double threshold, Pageable pageable) {

@@ -15,6 +15,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 
+/**
+ * {@link OrderSearchStrategy} that uses PostgreSQL trigram similarity scoring. Selected only when
+ * the mode is exactly {@code "similarity"} (case-insensitive). Requires the {@code pg_trgm}
+ * extension and resolves the active tenant via {@link TenantValidator}.
+ */
 @Component
 public class SimilarityOrderSearchStrategy implements OrderSearchStrategy {
 

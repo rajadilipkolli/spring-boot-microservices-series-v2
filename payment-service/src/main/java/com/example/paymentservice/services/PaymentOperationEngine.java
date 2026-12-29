@@ -33,6 +33,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Core engine that manages the full lifecycle of a payment operation: arrival (idempotent
+ * insert-or-get), provider execution, fenced completion, and settlement. All state transitions are
+ * guarded by a fencing token to prevent zombie completions from concurrent retries. UNKNOWN
+ * operations are deferred for background reconciliation by {@link PaymentReconciler}.
+ */
 @Service
 public class PaymentOperationEngine {
 
