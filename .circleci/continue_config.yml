@@ -349,7 +349,7 @@ jobs:
           command: |
             cd deployment
             TRACING_PROBABILITY=0.1 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.1 \
-              docker compose up -d postgresql redis grafana-lgtm otel-collector kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service
+              docker compose up -d
             docker ps -a
       - run:
           name: Run Gatling tests
