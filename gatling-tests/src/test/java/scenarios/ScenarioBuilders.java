@@ -1,10 +1,13 @@
 package scenarios;
 
+import static config.Configuration.ASYNC_POLL_PAUSE_SECONDS;
 import static config.Configuration.MAX_PAUSE_MS;
 import static config.Configuration.MIN_PAUSE_MS;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.exec;
 import static io.gatling.javaapi.core.CoreDsl.jsonPath;
+import static io.gatling.javaapi.core.CoreDsl.pause;
+import static io.gatling.javaapi.core.CoreDsl.tryMax;
 import static io.gatling.javaapi.http.HttpDsl.header;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
@@ -13,11 +16,10 @@ import io.gatling.javaapi.core.ChainBuilder;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * Utility class containing reusable request chains for Gatling simulations. Each chain executes
- * exactly once per invocation.
- */
+/** Utility class containing reusable request chains for Gatling simulations. */
 public class ScenarioBuilders {
+
+    private static final int INVENTORY_POLL_ATTEMPTS = 8;
 
     private static Duration randomPause() {
         if (MIN_PAUSE_MS <= 0 && MAX_PAUSE_MS <= 0) {
@@ -54,6 +56,33 @@ public class ScenarioBuilders {
                         .get("/catalog-service/api/catalog/product-code/#{productCode}")
                         .check(status().is(200)))
                 .pause(session -> randomPause());
+    }
+
+    /** Waits for Kafka to create inventory, retrying only while the product is missing. */
+    public static ChainBuilder waitForInventoryChain() {
+        ChainBuilder pollInventory =
+                pause(Duration.ofSeconds(ASYNC_POLL_PAUSE_SECONDS))
+                        .exec(session -> session.remove("inventoryStatus"))
+                        .exec(
+                                http("Get product inventory")
+                                        .get("/inventory-service/api/inventory/#{productCode}")
+                                        .check(status().in(200, 404).saveAs("inventoryStatus"))
+                                        // A 404 on the last attempt is a workflow failure.
+                                        .checkIf(session ->
+                                                session.getInt("inventoryRetryCounter")
+                                                        == INVENTORY_POLL_ATTEMPTS - 1)
+                                        .then(status().is(200))
+                                        .checkIf(session ->
+                                                session.contains("inventoryStatus")
+                                                        && session.getInt("inventoryStatus") == 200)
+                                        .then(
+                                                jsonPath("$.id").exists(),
+                                                jsonPath("$.availableQuantity").exists()))
+                        .exitHereIfFailed()
+                        .doIf(session -> session.getInt("inventoryStatus") == 404)
+                        .then(exec(session -> session.markAsFailed()));
+
+        return tryMax(INVENTORY_POLL_ATTEMPTS, "inventoryRetryCounter").on(pollInventory);
     }
 
     /** Chain to update inventory for a product. */

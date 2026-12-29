@@ -1,6 +1,5 @@
 package simulation;
 
-import static config.Configuration.ASYNC_POLL_PAUSE_SECONDS;
 import static config.Configuration.CONSTANT_USERS;
 import static config.Configuration.MAX_PAUSE_MS;
 import static config.Configuration.MIN_PAUSE_MS;
@@ -14,11 +13,9 @@ import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.exec;
 import static io.gatling.javaapi.core.CoreDsl.jsonPath;
-import static io.gatling.javaapi.core.CoreDsl.pause;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
 import static io.gatling.javaapi.core.CoreDsl.slo;
-import static io.gatling.javaapi.core.CoreDsl.tryMax;
 import static io.gatling.javaapi.http.HttpDsl.header;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
@@ -30,6 +27,7 @@ import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import scenarios.ScenarioBuilders;
 
 /**
  * Performance test simulation for the product creation flow across multiple microservices. This
@@ -39,8 +37,6 @@ import org.slf4j.LoggerFactory;
 public class CreateProductSimulation extends BaseLoadSimulation {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(CreateProductSimulation.class);
-
-    private static final int INVENTORY_POLL_ATTEMPTS = 8;
 
     private static Duration randomPause() {
         if (MIN_PAUSE_MS <= 0 && MAX_PAUSE_MS <= 0) {
@@ -85,33 +81,8 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                                     jsonPath("$.productCode")
                                             .is(session -> session.getString("productCode"))));
 
-    private final ChainBuilder pollInventory =
-            pause(Duration.ofSeconds(ASYNC_POLL_PAUSE_SECONDS))
-                    .exec(session -> session.remove("inventoryStatus"))
-                    .exec(
-                            http("Get product inventory")
-                                    .get("/inventory-service/api/inventory/#{productCode}")
-                                    .check(status().in(200, 404).saveAs("inventoryStatus"))
-                                    // A 404 on the last attempt is a workflow failure.
-                                    .checkIf(session ->
-                                            session.getInt("inventoryRetryCounter")
-                                                    == INVENTORY_POLL_ATTEMPTS - 1)
-                                    .then(status().is(200))
-                                    .checkIf(session ->
-                                            session.contains("inventoryStatus")
-                                                    && session.getInt("inventoryStatus") == 200)
-                                    .then(
-                                            jsonPath("$.id").exists(),
-                                            jsonPath("$.availableQuantity").exists()))
-                    .exitHereIfFailed()
-                    .doIf(session -> session.getInt("inventoryStatus") == 404)
-                    .then(exec(session -> session.markAsFailed()));
-
-    // Retry while Kafka catches up. Gateway errors exit the user immediately so an
-    // inventory outage does not multiply traffic.
     private final ChainBuilder getInventory =
-            tryMax(INVENTORY_POLL_ATTEMPTS, "inventoryRetryCounter")
-                    .on(pollInventory)
+            ScenarioBuilders.waitForInventoryChain()
                     .exec(session ->
                             session.set(
                                     "newAvailableQuantity",
