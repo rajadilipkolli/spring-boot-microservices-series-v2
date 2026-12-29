@@ -358,9 +358,30 @@ jobs:
             echo "Running full test tier for push"
             ./run-tests.sh
       - save-maven-cache
+      - run:
+          name: Zip Gatling reports
+          when: always
+          command: |
+            if [ -d gatling-tests/target/gatling ]; then
+              zip -r gatling-reports.zip gatling-tests/target/gatling
+            fi
       - store_artifacts:
-          path: gatling-tests/target/gatling
-          destination: gatling-reports
+          path: gatling-reports.zip
+          destination: gatling-reports.zip
+      - run:
+          name: Collect and zip Docker diagnostics on failure
+          when: on_fail
+          command: |
+            mkdir -p docker-diagnostics
+            docker ps -a > docker-diagnostics/ps.txt 2>&1 || true
+            (cd deployment && docker compose ps -a) > docker-diagnostics/compose-ps.txt 2>&1 || true
+            for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service; do
+              (cd deployment && docker compose logs --no-color --tail=500 "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
+            done
+            zip -r docker-diagnostics.zip docker-diagnostics
+      - store_artifacts:
+          path: docker-diagnostics.zip
+          destination: docker-diagnostics.zip
       - run:
           name: Compare against performance baseline
           working_directory: gatling-tests

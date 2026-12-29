@@ -7,7 +7,7 @@ cd /d "%~dp0"
 :: Run Maven and propagate failure to caller
 :: Using consistent parameter names matching the updated simulation logic
 call mvn clean gatling:test ^
-  -Dgatling.simulationClass=simulation.CreateProductSimulation ^
+  -Dgatling.simulationClass=simulation.StressTestSimulation ^
   -DrampUsers=50 ^
   -DconstantUsers=100 ^
   -DrampDuration=60 ^
