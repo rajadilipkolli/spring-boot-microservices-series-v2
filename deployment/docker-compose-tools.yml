@@ -444,6 +444,7 @@ services:
     extra_hosts: ['host.docker.internal:host-gateway']
     environment:
     - SPRING_PROFILES_ACTIVE=docker
+    - SPRING_DATA_REDIS_HOST=redis
     - RETAILSTORE_API_GATEWAY_URL=http://api-gateway:8765
     - OAUTH2_SERVER_URL=http://localhost:9191
     - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -460,6 +461,8 @@ services:
     networks:
     - microservice-network
     depends_on:
+      redis:
+        condition: service_healthy
       keycloak:
         condition: service_healthy
       terraform:
