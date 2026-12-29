@@ -36,4 +36,4 @@ workflows:
     jobs:
       - continuation/continue:
           configuration_path: .circleci/continue_config.yml
-          parameters: '{"gatling-tests-changed": true}'
+          parameters: '{"common-changed": false, "catalog-service-changed": false, "inventory-service-changed": false, "order-service-changed": false, "payment-service-changed": false, "api-gateway-changed": false, "retail-store-webapp-changed": false, "gatling-tests-changed": true, "config-server-changed": false, "service-registry-changed": false, "terraform-changed": false}'
