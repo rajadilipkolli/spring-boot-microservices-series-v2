@@ -32,6 +32,9 @@ parameters:
   gatling-tests-changed:
     type: boolean
     default: false
+  run-gatling-tests:
+    type: boolean
+    default: false
   config-server-changed:
     type: boolean
     default: false
