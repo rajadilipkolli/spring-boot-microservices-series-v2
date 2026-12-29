@@ -104,7 +104,7 @@ current = json.loads(current_json)
 metrics_to_check = ["mean_ms", "p95_ms", "p99_ms"]
 regressions = []
 
-def compare_metrics(label, base_metrics, curr_metrics):
+def compare_metrics(label, base_metrics, curr_metrics, reg_prefix=""):
     for metric in metrics_to_check:
         b = base_metrics.get(metric)
         c = curr_metrics.get(metric)
@@ -116,7 +116,7 @@ def compare_metrics(label, base_metrics, curr_metrics):
         status = "OK" if pct_change <= threshold else "REGRESSION"
         print(f"  {label}{metric}: baseline={b}ms  current={c}ms  change={pct_change:+.1f}%  [{status}]")
         if pct_change > threshold:
-            regressions.append(f"{label}{metric}")
+            regressions.append(f"{reg_prefix}{metric}")
 
 print("Global metrics:")
 compare_metrics("", baseline, current)
@@ -131,7 +131,7 @@ if curr_ops:
             print(f"  [{op_name}] sample_count={c.get('sample_count', 0)} mean={c.get('mean_ms', 0)}ms p95={c.get('p95_ms', 0)}ms p99={c.get('p99_ms', 0)}ms  [NEW]")
             continue
         print(f"  [{op_name}]")
-        compare_metrics(f"    ", base_ops[op_name], curr_ops[op_name])
+        compare_metrics("    ", base_ops[op_name], curr_ops[op_name], f"{op_name}.")
 
 if regressions:
     print(f"\nREGRESSION DETECTED in: {', '.join(regressions)}")
