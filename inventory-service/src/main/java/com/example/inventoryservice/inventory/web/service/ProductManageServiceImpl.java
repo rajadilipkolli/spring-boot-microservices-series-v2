@@ -13,13 +13,11 @@ import com.example.inventoryservice.inventory.ProductManageService;
 import com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent;
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.util.Assert;
 
 @Service
 @Loggable
@@ -31,7 +29,7 @@ class ProductManageServiceImpl implements ProductManageService {
     private final InventoryJOOQRepository inventoryJOOQRepository;
     private final InventoryMapper inventoryMapper;
     private final InventoryRetryHandler retryHandler;
-    private final @Nullable ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
     /** Creates the product handler with repositories for reads (jOOQ) and writes (JPA). */
     public ProductManageServiceImpl(
@@ -39,7 +37,7 @@ class ProductManageServiceImpl implements ProductManageService {
             InventoryJOOQRepository inventoryJOOQRepository,
             InventoryMapper inventoryMapper,
             InventoryRetryHandler retryHandler,
-            @Nullable ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher) {
         this.inventoryRepository = inventoryRepository;
         this.inventoryJOOQRepository = inventoryJOOQRepository;
         this.inventoryMapper = inventoryMapper;
@@ -108,14 +106,10 @@ class ProductManageServiceImpl implements ProductManageService {
     private void saveAndPublish(Inventory inventory) {
         inventory.advanceAvailabilityRevision();
         Inventory saved = inventoryRepository.save(inventory);
-        Assert.notNull(eventPublisher, () -> "EventPublisher cant be call");
         publishEvent(saved, eventPublisher);
     }
 
     static void publishEvent(Inventory saved, ApplicationEventPublisher eventPublisher) {
-        if (eventPublisher == null || saved == null) {
-            return;
-        }
         String tenantId =
                 saved.getTenantId() != null && !saved.getTenantId().isBlank()
                         ? saved.getTenantId()

@@ -14,8 +14,6 @@ import com.example.inventoryservice.inventory.exception.ProductAlreadyExistsExce
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -39,23 +37,14 @@ class InventoryService {
     private final InventoryMapper inventoryMapper;
     private final InventoryJOOQRepository inventoryJOOQRepository;
     private final InventoryRetryHandler retryHandler;
-    private final @Nullable ApplicationEventPublisher eventPublisher;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public InventoryService(
-            InventoryRepository inventoryRepository,
-            InventoryMapper inventoryMapper,
-            InventoryJOOQRepository inventoryJOOQRepository,
-            InventoryRetryHandler retryHandler) {
-        this(inventoryRepository, inventoryMapper, inventoryJOOQRepository, retryHandler, null);
-    }
-
-    @Autowired
     public InventoryService(
             InventoryRepository inventoryRepository,
             InventoryMapper inventoryMapper,
             InventoryJOOQRepository inventoryJOOQRepository,
             InventoryRetryHandler retryHandler,
-            @Nullable ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher) {
         this.inventoryRepository = inventoryRepository;
         this.inventoryMapper = inventoryMapper;
         this.inventoryJOOQRepository = inventoryJOOQRepository;

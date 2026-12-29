@@ -72,7 +72,7 @@ class InventoryCreateConcurrencyIT {
         InventoryRepository writes = repository;
         InventoryMapper mapper = Mappers.getMapper(InventoryMapper.class);
         InventoryRetryHandler retries = new InventoryRetryHandler(transactionManager);
-        service = new InventoryService(writes, mapper, reads, retries);
+        service = new InventoryService(writes, mapper, reads, retries, eventPublisher);
         products = new ProductManageServiceImpl(writes, reads, mapper, retries, eventPublisher);
         barrier = new CyclicBarrier(2);
         readCount = new AtomicInteger();
@@ -132,7 +132,7 @@ class InventoryCreateConcurrencyIT {
                     .save(any(Inventory.class));
             InventoryMapper mapper = Mappers.getMapper(InventoryMapper.class);
             InventoryRetryHandler retries = new InventoryRetryHandler(transactionManager);
-            service = new InventoryService(writes, mapper, reads, retries);
+            service = new InventoryService(writes, mapper, reads, retries, eventPublisher);
             products = new ProductManageServiceImpl(writes, reads, mapper, retries, eventPublisher);
         }
     }
