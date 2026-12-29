@@ -6,8 +6,8 @@
 
 package com.example.inventoryservice.contracts;
 
-import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import io.restassured.RestAssured;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,7 +21,7 @@ import org.springframework.test.context.jdbc.SqlConfig;
 /** Base test class for Spring Cloud Contract verification in {@code inventory-service}. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Import({SQLContainersConfig.class, CommonKafkaContainersConfig.class})
+@Import({CommonPostgresqlContainersConfig.class, CommonKafkaContainersConfig.class})
 // The list, update, and delete contracts share the seeded P001 row.
 @Sql(
         statements = {

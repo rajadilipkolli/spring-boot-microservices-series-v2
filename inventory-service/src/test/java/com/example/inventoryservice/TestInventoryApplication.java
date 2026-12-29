@@ -6,16 +6,16 @@
 
 package com.example.inventoryservice;
 
-import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
 import com.example.inventoryservice.inventory.utils.AppConstants;
 import io.github.rajadilipkolli.common.test.CommonKafkaContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import org.springframework.boot.SpringApplication;
 
 public class TestInventoryApplication {
 
     static void main(String[] args) {
         SpringApplication.from(InventoryServiceApplication::main)
-                .with(CommonKafkaContainersConfig.class, SQLContainersConfig.class)
+                .with(CommonKafkaContainersConfig.class, CommonPostgresqlContainersConfig.class)
                 .withAdditionalProfiles(AppConstants.PROFILE_TEST)
                 .run(args);
     }

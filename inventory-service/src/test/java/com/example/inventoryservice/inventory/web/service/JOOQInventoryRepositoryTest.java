@@ -10,7 +10,7 @@ import static com.example.inventoryservice.inventory.jooq.tables.Inventory.INVEN
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.example.inventoryservice.inventory.jooq.tables.records.InventoryRecord;
-import com.example.inventoryservice.inventory.shared.SQLContainersConfig;
+import io.github.rajadilipkolli.common.test.CommonPostgresqlContainersConfig;
 import io.hypersistence.tsid.TSID;
 import java.util.List;
 import org.jooq.DSLContext;
@@ -22,7 +22,7 @@ import org.springframework.boot.jooq.test.autoconfigure.JooqTest;
 import org.springframework.context.annotation.Import;
 
 @JooqTest(properties = {"spring.cloud.config.enabled=false"})
-@Import({SQLContainersConfig.class})
+@Import({CommonPostgresqlContainersConfig.class})
 @AutoConfigureTestDatabase
 class JOOQInventoryRepositoryTest {
 
