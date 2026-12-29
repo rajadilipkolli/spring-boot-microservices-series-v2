@@ -14,6 +14,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
+/**
+ * Guards against duplicate order creation by persisting a SHA-256 digest of the caller-supplied
+ * idempotency key per tenant. The first request for a key creates the order; subsequent requests
+ * with the same key return the original response without re-creating the order.
+ */
 @Component
 class OrderCreationIdempotency {
 
@@ -27,8 +32,17 @@ class OrderCreationIdempotency {
         this.tenantResolver = new TenantCurrentIdentifierResolver(tenants);
     }
 
-    // Runs in the same transaction as the order and its outbox publication. A concurrent
-    // insert waits for that transaction, then either claims the key or reads the committed result.
+    /**
+     * Creates an order exactly once per tenant and key, returning the stored response on retries.
+     *
+     * <p>Must run inside the same transaction as the order and its outbox publication. A concurrent
+     * insert blocks on that transaction; the loser then either claims the key (if the winner rolled
+     * back) or reads the committed result.
+     *
+     * @param key caller-supplied idempotency key; hashed with SHA-256 before storage
+     * @param createOrder supplier that creates and returns the order; called at most once per key
+     * @return the original order response for this tenant and key
+     */
     OrderResponse createOrReplay(String key, Supplier<OrderResponse> createOrder) {
         String tenant = tenantResolver.resolveCurrentTenantIdentifier();
         int claimed =

@@ -31,6 +31,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
+/**
+ * Default implementation of {@link InventoryOrderManageService}. Coordinates stock reservation and
+ * confirmation using a two-phase validate-then-mutate approach. Duplicate events are detected via
+ * {@link ProcessedOrderEventRepository} and either skipped or replayed from the stored outcome.
+ * Stock mutations use Spring Data JPA while reads use jOOQ for CQRS separation. Availability
+ * changes are broadcast as {@link
+ * com.example.inventoryservice.inventory.events.InventoryAvailabilityEvent}s after each save.
+ */
 @Service
 @Loggable
 class InventoryOrderManageServiceImpl implements InventoryOrderManageService {

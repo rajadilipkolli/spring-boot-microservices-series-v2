@@ -51,6 +51,13 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
 
+/**
+ * Core product lifecycle service for the catalog. Handles CRUD operations, cursor-based listing
+ * and search, inventory availability enrichment, and outbox event publication. Responses are
+ * served from a two-level cache: an in-process Caffeine cache for the first page and a Redis cache
+ * for all pages and individual lookups. Cache keys are versioned using a generation counter so that
+ * mutations can invalidate all stale entries without enumerating them.
+ */
 @Service
 @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 @Loggable
@@ -178,6 +185,14 @@ public class ProductService {
         });
     }
 
+    /**
+     * Looks up an active product by its numeric ID, enriches it with live inventory availability,
+     * and returns the result. The response is served from the Redis cache when available.
+     *
+     * @param id product identifier
+     * @return the product response, or an error signal wrapping {@link ProductNotFoundException}
+     *     when no active product exists with this ID
+     */
     @Observed(name = "product.findProductById", contextualName = "findProductById")
     public Mono<ProductResponse> findProductById(Long id) {
         return cached(
@@ -190,6 +205,15 @@ public class ProductService {
                                 .flatMap(this::fetchInventoryAndUpdateProductResponse));
     }
 
+    /**
+     * Looks up an active product by its product code, optionally enriching the response with live
+     * inventory availability. The base response is served from the Redis cache when available.
+     *
+     * @param productCode product code to search for (case-insensitive)
+     * @param fetchInStock when {@code true}, the response is enriched with inventory availability
+     * @return the product response, or an error signal wrapping {@link ProductNotFoundException}
+     *     when no active product exists with this code
+     */
     @Observed(name = "product.findByCode", contextualName = "findByProductCode")
     public Mono<ProductResponse> findProductByProductCode(
             String productCode, boolean fetchInStock) {
@@ -216,6 +240,21 @@ public class ProductService {
         return productAvailabilityEnricher.enrichWithAvailability(productResponse);
     }
 
+    /**
+     * Creates or reactivates a product. If an active product with the same code already exists its
+     * details are returned unchanged. If a soft-deleted product exists its fields are updated and it
+     * is reactivated. Otherwise a new product is created. An outbox event is published and the cache
+     * is evicted after a successful save.
+     *
+     * <p>Concurrent inserts with the same product code are handled: a {@link
+     * org.springframework.dao.DuplicateKeyException} from a race is caught and the existing product
+     * is returned.
+     *
+     * @param productRequest data for the product to create or reactivate
+     * @return the saved or existing product response
+     * @throws ProductAlreadyExistsException if a concurrent insert wins and the product then
+     *     disappears before it can be re-fetched
+     */
     @Transactional
     @Observed(name = "product.save", contextualName = "saving-product")
     public Mono<ProductResponse> saveProduct(ProductRequest productRequest) {
@@ -241,6 +280,14 @@ public class ProductService {
                 .delayUntil(p -> evictProductCache(p.id(), p.productCode()));
     }
 
+    /**
+     * Reactivates a soft-deleted product or creates a new one, then publishes a {@code
+     * PRODUCT_CREATED} outbox event. Called within an active transaction; callers are responsible
+     * for cache eviction.
+     *
+     * @param productRequest data for the product to create or reactivate
+     * @return the saved product response
+     */
     @Transactional
     public Mono<ProductResponse> createAndSaveProduct(ProductRequest productRequest) {
         return productRepository
@@ -270,6 +317,15 @@ public class ProductService {
                 .map(productMapper::toProductResponse);
     }
 
+    /**
+     * Soft-deletes an active product by setting its {@code deleted} flag, publishes a {@code
+     * PRODUCT_DELETED} outbox event, and evicts the product from the cache.
+     *
+     * @param id product identifier
+     * @return an empty publisher that completes once the product is deleted and the cache is
+     *     evicted, or an error signal wrapping {@link ProductNotFoundException} when no active
+     *     product exists with this ID
+     */
     @Transactional
     @Observed(name = "product.deleteById", contextualName = "deleteProductById")
     public Mono<Void> deleteProductById(Long id) {
@@ -293,6 +349,13 @@ public class ProductService {
                 });
     }
 
+    /**
+     * Checks whether all supplied product codes correspond to active (non-deleted) products.
+     *
+     * @param productCodes product codes to check (case-insensitive)
+     * @return {@code true} when every supplied code maps to an active product; {@code false}
+     *     otherwise
+     */
     public Mono<Boolean> productExistsByProductCodes(List<String> productCodes) {
         log.info("checking if products Exists :{}", productCodes);
         return productRepository
@@ -300,11 +363,27 @@ public class ProductService {
                 .map(count -> count == productCodes.size());
     }
 
+    /**
+     * Looks up an active product by its numeric ID and maps the result to a {@link ProductResponse}.
+     * No inventory enrichment is performed.
+     *
+     * @param id product identifier
+     * @return the product response, or an empty publisher when no active product exists
+     */
     @Observed(name = "product.findById", contextualName = "findById")
     public Mono<ProductResponse> findByIdWithMapping(Long id) {
         return findById(id).map(productMapper::toProductResponse);
     }
 
+    /**
+     * Updates an active product identified by {@code id} with the supplied request data, publishes
+     * a {@code PRODUCT_UPDATED} outbox event, and evicts the affected cache entries.
+     *
+     * @param id product identifier
+     * @param productRequest updated product data
+     * @return the updated product response, or an error signal wrapping {@link
+     *     ProductNotFoundException} when no active product exists with this ID
+     */
     @Transactional
     public Mono<ProductResponse> updateProduct(Long id, ProductRequest productRequest) {
         return productRepository
@@ -313,6 +392,15 @@ public class ProductService {
                 .flatMap(product -> updateProduct(productRequest, product));
     }
 
+    /**
+     * Applies {@code productRequest} to the supplied {@link Product} entity, saves it, publishes a
+     * {@code PRODUCT_UPDATED} outbox event, and evicts old and new product code cache entries. Use
+     * this overload when the caller has already loaded the entity.
+     *
+     * @param productRequest updated product data
+     * @param product the entity to update in place
+     * @return the updated product response
+     */
     @Transactional
     public Mono<ProductResponse> updateProduct(ProductRequest productRequest, Product product) {
         String previousProductCode = product.getProductCode();
@@ -332,10 +420,28 @@ public class ProductService {
                 .delayUntil(p -> evictProductCache(p.id(), previousProductCode, p.productCode()));
     }
 
+    /**
+     * Looks up an active product entity by its numeric ID without mapping or inventory enrichment.
+     *
+     * @param id product identifier
+     * @return the raw entity, or an empty publisher when no active product exists
+     */
     public Mono<Product> findById(Long id) {
         return this.productRepository.findByIdAndDeletedFalse(id);
     }
 
+    /**
+     * Searches active products whose name or description matches {@code term} using cursor-based
+     * pagination.
+     *
+     * @param term search term applied against product name and description
+     * @param limit maximum number of results per page; must be between 1 and {@value
+     *     AppConstants#MAX_CURSOR_LIMIT}
+     * @param cursor opaque continuation token from a previous response, or {@code null} for the
+     *     first page
+     * @return the page of matching products, an optional next-page cursor, and a {@code hasNext}
+     *     flag; or an error signal when the limit or cursor is invalid
+     */
     public Mono<ProductCursorResponse> searchProductsByTerm(
             String term, int limit, @Nullable String cursor) {
         return executeCursorSearch(
@@ -348,6 +454,19 @@ public class ProductService {
                                         term, lastId, fetchLimit));
     }
 
+    /**
+     * Searches active products whose price falls within the inclusive range [{@code minPrice},
+     * {@code maxPrice}] using cursor-based pagination.
+     *
+     * @param minPrice lower bound of the price range (inclusive)
+     * @param maxPrice upper bound of the price range (inclusive)
+     * @param limit maximum number of results per page; must be between 1 and {@value
+     *     AppConstants#MAX_CURSOR_LIMIT}
+     * @param cursor opaque continuation token from a previous response, or {@code null} for the
+     *     first page
+     * @return the page of matching products, an optional next-page cursor, and a {@code hasNext}
+     *     flag; or an error signal when the limit or cursor is invalid
+     */
     public Mono<ProductCursorResponse> searchProductsByPriceRange(
             BigDecimal minPrice, BigDecimal maxPrice, int limit, @Nullable String cursor) {
         return executeCursorSearch(
@@ -361,6 +480,20 @@ public class ProductService {
                                         minPrice, maxPrice, lastId, fetchLimit));
     }
 
+    /**
+     * Searches active products matching both the text term and the inclusive price range
+     * [{@code minPrice}, {@code maxPrice}] using cursor-based pagination.
+     *
+     * @param term search term applied against product name and description
+     * @param minPrice lower bound of the price range (inclusive)
+     * @param maxPrice upper bound of the price range (inclusive)
+     * @param limit maximum number of results per page; must be between 1 and {@value
+     *     AppConstants#MAX_CURSOR_LIMIT}
+     * @param cursor opaque continuation token from a previous response, or {@code null} for the
+     *     first page
+     * @return the page of matching products, an optional next-page cursor, and a {@code hasNext}
+     *     flag; or an error signal when the limit or cursor is invalid
+     */
     public Mono<ProductCursorResponse> searchProductsByTermAndPriceRange(
             String term,
             BigDecimal minPrice,

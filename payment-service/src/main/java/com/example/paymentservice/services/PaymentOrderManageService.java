@@ -12,6 +12,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+/**
+ * Entry point for payment operations triggered by order lifecycle events. Delegates to {@link
+ * PaymentOperationEngine} for reserve and settle logic and records per-outcome Micrometer counters.
+ */
 @Service
 @Loggable
 public class PaymentOrderManageService {

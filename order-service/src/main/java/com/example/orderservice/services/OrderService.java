@@ -48,6 +48,13 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+/**
+ * Core order management service. Handles paginated listing, creation (single and batch), retrieval,
+ * update, soft-delete, and full-text search of orders. Product existence is validated against the
+ * catalog service before each save. Persisted orders are published as outbox events for downstream
+ * processing. Idempotent creation is supported via {@link OrderCreationIdempotency}. Optimistic
+ * locking conflicts during update and delete are automatically retried once.
+ */
 @Service
 @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 @Loggable
@@ -299,6 +306,15 @@ public class OrderService {
         executeOrderAction(delete, delete);
     }
 
+    /**
+     * Applies the update to the supplied order entity and persists it. On an optimistic locking
+     * conflict the entity is re-fetched from the repository and the update is retried once.
+     *
+     * @param orderRequest updated order data
+     * @param orderObj the loaded entity to update
+     * @return the updated order response
+     * @throws OrderNotFoundException if the order is absent when re-fetched after a conflict
+     */
     public OrderResponse updateOrder(OrderRequest orderRequest, Order orderObj) {
         return executeOrderAction(
                 _ -> applyOrderUpdate(orderRequest, orderObj),
@@ -332,14 +348,34 @@ public class OrderService {
         return this.orderMapper.toResponse(persistedOrder);
     }
 
+    /**
+     * Looks up an order by its primary key without restriction on deleted status.
+     *
+     * @param id order identifier
+     * @return the order entity, or an empty optional when absent
+     */
     public Optional<Order> findById(Long id) {
         return orderRepository.findById(id);
     }
 
+    /**
+     * Looks up an order by its primary key and maps it to a response without restriction on deleted
+     * status.
+     *
+     * @param id order identifier
+     * @return the mapped order response, or an empty optional when absent
+     */
     public Optional<OrderResponse> findOrderByIdAsResponse(Long id) {
         return orderRepository.findOrderById(id).map(this.orderMapper::toResponse);
     }
 
+    /**
+     * Returns a page of orders belonging to the specified customer.
+     *
+     * @param customerId customer whose orders to return
+     * @param pageable pagination and sorting options
+     * @return matching order responses and pagination metadata with a one-based page number
+     */
     public PagedResult<OrderResponse> getOrdersByCustomerId(Long customerId, Pageable pageable) {
         // Error:: JpaSystem firstResult/maxResults specified with collection fetch. In memory
         // pagination was about to be applied. Failing because 'Fail on pagination over collection
