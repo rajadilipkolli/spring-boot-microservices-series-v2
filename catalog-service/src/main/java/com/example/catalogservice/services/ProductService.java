@@ -52,10 +52,10 @@ import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
 
 /**
- * Core product lifecycle service for the catalog. Handles CRUD operations, cursor-based listing
- * and search, inventory availability enrichment, and outbox event publication. Responses are
- * served from a two-level cache: an in-process Caffeine cache for the first page and a Redis cache
- * for all pages and individual lookups. Cache keys are versioned using a generation counter so that
+ * Core product lifecycle service for the catalog. Handles CRUD operations, cursor-based listing and
+ * search, inventory availability enrichment, and outbox event publication. Responses are served
+ * from a two-level cache: an in-process Caffeine cache for the first page and a Redis cache for all
+ * pages and individual lookups. Cache keys are versioned using a generation counter so that
  * mutations can invalidate all stale entries without enumerating them.
  */
 @Service
@@ -242,9 +242,9 @@ public class ProductService {
 
     /**
      * Creates or reactivates a product. If an active product with the same code already exists its
-     * details are returned unchanged. If a soft-deleted product exists its fields are updated and it
-     * is reactivated. Otherwise a new product is created. An outbox event is published and the cache
-     * is evicted after a successful save.
+     * details are returned unchanged. If a soft-deleted product exists its fields are updated and
+     * it is reactivated. Otherwise a new product is created. An outbox event is published and the
+     * cache is evicted after a successful save.
      *
      * <p>Concurrent inserts with the same product code are handled: a {@link
      * org.springframework.dao.DuplicateKeyException} from a race is caught and the existing product
@@ -364,8 +364,8 @@ public class ProductService {
     }
 
     /**
-     * Looks up an active product by its numeric ID and maps the result to a {@link ProductResponse}.
-     * No inventory enrichment is performed.
+     * Looks up an active product by its numeric ID and maps the result to a {@link
+     * ProductResponse}. No inventory enrichment is performed.
      *
      * @param id product identifier
      * @return the product response, or an empty publisher when no active product exists
@@ -481,8 +481,8 @@ public class ProductService {
     }
 
     /**
-     * Searches active products matching both the text term and the inclusive price range
-     * [{@code minPrice}, {@code maxPrice}] using cursor-based pagination.
+     * Searches active products matching both the text term and the inclusive price range [{@code
+     * minPrice}, {@code maxPrice}] using cursor-based pagination.
      *
      * @param term search term applied against product name and description
      * @param minPrice lower bound of the price range (inclusive)

@@ -27,9 +27,9 @@ import reactor.core.publisher.Mono;
 
 /**
  * Scheduled publisher that claims pending outbox events and delivers them to Kafka. Runs at a
- * configurable fixed delay, guarded by ShedLock for distributed environments. Failed deliveries
- * are retried up to the configured limit before the event is marked as permanently failed. A
- * reentrance guard prevents overlapping runs within the same JVM.
+ * configurable fixed delay, guarded by ShedLock for distributed environments. Failed deliveries are
+ * retried up to the configured limit before the event is marked as permanently failed. A reentrance
+ * guard prevents overlapping runs within the same JVM.
  */
 @Service
 public class OutboxPublisherService {
