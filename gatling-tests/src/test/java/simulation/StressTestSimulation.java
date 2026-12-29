@@ -85,7 +85,8 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                         15.0,
                                         ScenarioBuilders.createProductChain()
                                                 .exitHereIfFailed()
-                                                .pause(Duration.ofSeconds(2))
+                                                .exec(ScenarioBuilders.waitForInventoryChain())
+                                                .exitHereIfFailed()
                                                 .exec(ScenarioBuilders.updateInventoryChain())
                                                 .exitHereIfFailed()
                                                 .exec(ScenarioBuilders.createOrderChain())));
