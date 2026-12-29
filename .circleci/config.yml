@@ -9,9 +9,12 @@ parameters:
 
 orbs:
   path-filtering: circleci/path-filtering@3.0.0
+  continuation: circleci/continuation@2.0.1
 
 workflows:
   setup-workflow:
+    when:
+      not: << pipeline.parameters.gatling-tests-changed >>
     jobs:
       - path-filtering/filter:
           base-revision: main
@@ -28,4 +31,9 @@ workflows:
             config-server/.* config-server-changed true
             service-registry/.* service-registry-changed true
             deployment/terraform/.* terraform-changed true
-          parameters: '{"gatling-tests-changed": << pipeline.parameters.gatling-tests-changed >>}'
+  trigger-gatling-tests:
+    when: << pipeline.parameters.gatling-tests-changed >>
+    jobs:
+      - continuation/continue:
+          configuration_path: .circleci/continue_config.yml
+          parameters: '{"gatling-tests-changed": true}'
