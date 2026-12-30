@@ -33,10 +33,10 @@
       "ko_count": 0,
       "error_rate_pct": 0.0,
       "rps": 5.35,
-      "mean_ms": 59.0,
+      "mean_ms": 66.0,
       "p50_ms": 14.0,
       "p95_ms": 232.0,
-      "p99_ms": 995.0
+      "p99_ms": 1509.0
     },
     "Get product detail": {
       "sample_count": 2048,
@@ -86,7 +86,7 @@
       "mean_ms": 63.0,
       "p50_ms": 15.0,
       "p95_ms": 270.0,
-      "p99_ms": 979.0
+      "p99_ms": 1212.0
     }
   }
 }
