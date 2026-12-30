@@ -246,6 +246,9 @@ test.describe('RetailStore E2E Flows', () => {
 
     // Re-login as the reassigned user and verify products load in the new tenant.
     await page.getByRole('button', { name: /Logout/i }).click();
+    // Clear cookies to end the Keycloak SSO session so the login page is shown
+    // rather than silently re-authenticating as the previous (admin) user.
+    await page.context().clearCookies();
     await loginWithKeycloak(page, tenantUser, 'Password@123');
     const tenantProductsResp = await page.goto('/products');
     expect(tenantProductsResp?.status()).toBe(200);
