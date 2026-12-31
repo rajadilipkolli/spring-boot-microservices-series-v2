@@ -49,6 +49,7 @@ metadata:
   namespace: retailstore
 spec:
   pollingInterval: 5
+  cooldownPeriod: 30
   scaleTargetRef:
     name: inventory-service
   minReplicaCount: 1

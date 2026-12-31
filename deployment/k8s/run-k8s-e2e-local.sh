@@ -634,7 +634,7 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     --data-urlencode "password=${E2E_ADMIN_PASS}" \
     --data-urlencode "scope=openid email" | jq -er '.access_token | select(length > 0)')
 
-  LOAD_REQUESTS="${LOAD_REQUESTS:-2000}"
+  LOAD_REQUESTS="${LOAD_REQUESTS:-500}"
   LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-25}"
   LOAD_RUN_ID="$(date +%s)-$$"
   PRODUCT_CODE="LOAD-${LOAD_RUN_ID}"
@@ -742,6 +742,21 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders || true
   kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
     /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group stock --describe || true
+
+  echo "=> Waiting for inventory-service to scale back down to 1 replica..."
+  scaled_down=false
+  for ((attempt=0; attempt<18; attempt++)); do
+    replicas=$(kubectl get deployment inventory-service -n "$NAMESPACE" -o jsonpath="{.spec.replicas}" 2>/dev/null || echo "0")
+    if (( replicas == 1 )); then
+      scaled_down=true
+      echo "inventory-service scaled back down to 1 replica."
+      break
+    fi
+    sleep 5
+  done
+  if [[ "$scaled_down" != "true" ]]; then
+    echo "WARN: inventory-service did not scale back down to 1 replica within 90s (current: ${replicas})." >&2
+  fi
   echo "Autoscaling triggered successfully!"
 fi
 

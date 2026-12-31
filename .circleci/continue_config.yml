@@ -80,10 +80,12 @@ commands:
       - restore_cache:
           keys:
             - m2-v2-{{ checksum "/tmp/pom-checksums" }}
+            - m2-v2-
 
   save-maven-cache:
     steps:
       - save_cache:
+          when: always
           key: m2-v2-{{ checksum "/tmp/pom-checksums" }}
           paths:
             - ~/.m2
@@ -587,6 +589,10 @@ jobs:
 # See: https://circleci.com/docs/guides/orchestrate/workflows/ & https://circleci.com/docs/reference/configuration-reference/#workflows
 workflows:
   all-modules-test: # This is the name of the workflow, feel free to change it to better match your workflow.
+    when:
+      and:
+        - not: << pipeline.parameters.gatling-tests-changed >>
+        - not: << pipeline.parameters.run-k8s-tests >>
     # Inside the workflow, you define the jobs you want to run.
     jobs:
       - k8s-e2e:

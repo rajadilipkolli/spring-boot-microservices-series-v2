@@ -21,6 +21,8 @@ services:
     command:
     - "postgres"
     - "-c"
+    - "max_connections=250"
+    - "-c"
     - "shared_preload_libraries=pg_stat_statements"
     - "-c"
     - "shared_buffers=256MB"
@@ -273,7 +275,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 1400m
+          memory: 1536m
     ports:
     - "8765:8765"
     networks:
