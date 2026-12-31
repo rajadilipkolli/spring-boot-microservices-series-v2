@@ -23,18 +23,21 @@ resource "keycloak_openid_client" "retailstore_webapp" {
 
   valid_redirect_uris = [
     "http://localhost:8080/login/oauth2/code/retailstore-webapp",
+    "http://retailstore.local/login/oauth2/code/retailstore-webapp",
     "https://api.retailstore.local/login/oauth2/code/retailstore-webapp",
     "https://retailstore.local/login/oauth2/code/retailstore-webapp"
   ]
 
   valid_post_logout_redirect_uris = [
     "http://localhost:8080/",
+    "http://retailstore.local/",
     "https://api.retailstore.local/",
     "https://retailstore.local/"
   ]
 
   web_origins = [
     "http://localhost:8080",
+    "http://retailstore.local",
     "https://api.retailstore.local",
     "https://retailstore.local"
   ]
