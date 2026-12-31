@@ -27,7 +27,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
@@ -44,7 +43,6 @@ class ProductCacheFailureTest {
     private final OutboxService outbox = mock(OutboxService.class);
     private final ReactiveRedisOperations<String, Object> redis = mock();
     private final ReactiveValueOperations<String, Object> values = mock();
-    private final AtomicReference<String> generation = new AtomicReference<>("0");
     private final Map<String, Object> cache = new HashMap<>();
     private final Product product =
             new Product().setId(1L).setProductCode("P001").setProductName("Fresh");
@@ -54,15 +52,14 @@ class ProductCacheFailureTest {
     void setUp() {
         service = newService();
         when(redis.opsForValue()).thenReturn(values);
-        when(values.increment(anyString()))
-                .thenAnswer(ignored -> {
-                    long next =
-                            Long.parseLong(
-                                            generation.getAndUpdate(
-                                                    g -> String.valueOf(Long.parseLong(g) + 1)))
-                                    + 1;
-                    return Mono.just(next);
-                });
+        when(values.increment("catalog:product:cache:generation"))
+                .thenAnswer(invocation ->
+                        Mono.fromSupplier(() -> {
+                            String key = invocation.getArgument(0);
+                            long next = (long) cache.getOrDefault(key, 0L) + 1;
+                            cache.put(key, next);
+                            return next;
+                        }));
         when(values.get(anyString()))
                 .thenAnswer(invocation -> Mono.justOrEmpty(cache.get(invocation.getArgument(0))));
         when(values.set(anyString(), any(), any(Duration.class)))
@@ -131,7 +128,7 @@ class ProductCacheFailureTest {
     @Test
     void failedEvictionCannotExposeOldEntriesToAnotherNodeAfterRedisRecovers() {
         service.findProductByProductCode("P001", false).block();
-        assertThat(cache).containsKey("v3:default:productCode:p001:initial");
+        assertThat(cache).containsKey("v3:default:productCode:p001:0");
         product.setProductName("Updated");
         when(redis.delete(any(String[].class)))
                 .thenReturn(Mono.error(new IllegalStateException("Redis unavailable")));
@@ -143,7 +140,7 @@ class ProductCacheFailureTest {
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
                 .verifyComplete();
 
-        assertThat(cache).containsKey("v3:default:productCode:p001:initial");
+        assertThat(cache).containsKey("v3:default:productCode:p001:0");
         StepVerifier.create(newService().findProductByProductCode("p001", false))
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
                 .verifyComplete();
@@ -172,7 +169,7 @@ class ProductCacheFailureTest {
     @Test
     void cachesAreScopedByTenantAndIgnoreLegacyUntaggedEntries() {
         cache.put(
-                "productCode:p001:initial",
+                "productCode:p001:0",
                 new ProductResponse(
                         999L,
                         "P001",
@@ -188,8 +185,8 @@ class ProductCacheFailureTest {
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Fresh"))
                 .verifyComplete();
 
-        assertThat(cache).containsKey("v3:tenant-a:productCode:p001:initial");
-        assertThat(cache).doesNotContainKey("v3:tenant-b:productCode:p001:initial");
+        assertThat(cache).containsKey("v3:tenant-a:productCode:p001:0");
+        assertThat(cache).doesNotContainKey("v3:tenant-b:productCode:p001:0");
 
         StepVerifier.create(
                         service.findProductByProductCode("P001", false)
@@ -197,7 +194,7 @@ class ProductCacheFailureTest {
                 .assertNext(response -> assertThat(response.productName()).isEqualTo("Fresh"))
                 .verifyComplete();
 
-        assertThat(cache).containsKey("v3:tenant-b:productCode:p001:initial");
+        assertThat(cache).containsKey("v3:tenant-b:productCode:p001:0");
     }
 
     @Test

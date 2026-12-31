@@ -29,6 +29,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
+import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
@@ -44,6 +45,8 @@ class ProductServiceTest {
     @Mock private OutboxService outboxService;
 
     @Mock private ReactiveRedisOperations<String, Object> redisOps;
+
+    @Mock private ReactiveValueOperations<String, Object> redisValues;
 
     @Mock private ProductAvailabilityEnricher enricher;
 
@@ -67,7 +70,6 @@ class ProductServiceTest {
         ReflectionTestUtils.setField(spy, "self", spy);
         productService = spy;
 
-        lenient().when(redisOps.delete(any(String[].class))).thenReturn(Mono.just(0L));
         lenient()
                 .when(
                         productRepository.findByProductCodeAllIgnoreCaseAndDeletedTrue(
@@ -97,12 +99,22 @@ class ProductServiceTest {
                     .willReturn(Mono.empty());
             given(productMapper.toProductResponse(any(Product.class))).willReturn(response);
 
+            given(redisOps.opsForValue()).willReturn(redisValues);
+            given(redisValues.get("catalog:product:cache:generation")).willReturn(Mono.empty());
+            given(redisValues.increment("catalog:product:cache:generation"))
+                    .willReturn(Mono.just(1L));
+            given(redisOps.delete(any(String[].class))).willReturn(Mono.just(0L));
+
             StepVerifier.create(productService.saveProduct(request))
                     .expectNext(response)
                     .verifyComplete();
 
             // Verify the proxy routed to the self method
             then(productService).should().createAndSaveProduct(request);
+            then(redisValues).should().increment("catalog:product:cache:generation");
+            then(redisOps)
+                    .should()
+                    .delete("v3:default:productCode:p001:0", "v3:default:product:1:0");
 
             then(productRepository).should().save(productEntityCaptor.capture());
             Product capturedProduct = productEntityCaptor.getValue();
