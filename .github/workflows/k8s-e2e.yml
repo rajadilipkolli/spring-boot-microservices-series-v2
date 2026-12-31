@@ -67,11 +67,9 @@ jobs:
       - name: Run Playwright UI E2E Tests
         working-directory: playwright-tests
         env:
-          WEBAPP_URL: https://retailstore.local
-          E2E_KEYCLOAK_ISSUER: https://keycloak.local/realms/retailstore
-          E2E_GATEWAY_URL: https://api.retailstore.local
-          PLAYWRIGHT_IGNORE_HTTPS_ERRORS: "true"
-          NODE_TLS_REJECT_UNAUTHORIZED: "0"
+          WEBAPP_URL: http://retailstore.local
+          E2E_KEYCLOAK_ISSUER: http://keycloak.local/realms/retailstore
+          E2E_GATEWAY_URL: http://api.retailstore.local
           E2E_ADMIN_PASS: ${{ secrets.KEYCLOAK_RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
         run: npx playwright test
 

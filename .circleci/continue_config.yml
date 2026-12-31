@@ -222,8 +222,6 @@ jobs:
             export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npx playwright test
-      - store_test_results:
-          path: playwright-tests/test-results
       - run:
           name: Zip Playwright report
           when: always
@@ -365,8 +363,17 @@ jobs:
             export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npx playwright test
-      - store_test_results:
-          path: playwright-tests/test-results
+      - run:
+          name: Capture webapp and keycloak logs on Playwright failure
+          when: on_fail
+          command: |
+            mkdir -p playwright-k8s-logs
+            kubectl logs -n retailstore deployment/retail-store-webapp --all-containers > playwright-k8s-logs/retail-store-webapp.log 2>&1 || true
+            kubectl logs -n retailstore deployment/keycloak --all-containers > playwright-k8s-logs/keycloak.log 2>&1 || true
+            zip -r playwright-k8s-logs.zip playwright-k8s-logs
+      - store_artifacts:
+          path: playwright-k8s-logs.zip
+          destination: playwright-k8s-logs.zip
       - run:
           name: Zip Playwright report
           when: always
@@ -427,7 +434,8 @@ jobs:
               -d '{"name":"service_name"}' | tee /tmp/pyroscope-services.json || true
             echo ""
             END_MS=$(date +%s%3N)
-            START_MS=$((END_MS - 1200000))
+            # Last 5 minutes to focus on steady-state Gatling load instead of cold JVM startup JIT/GC.
+            START_MS=$((END_MS - 300000))
             echo "=== Pyroscope Profile Types ==="
             PROFILE_TYPE=$(curl -sS -X POST http://localhost:4040/querier.v1.QuerierService/ProfileTypes \
               -H 'Content-Type: application/json' \

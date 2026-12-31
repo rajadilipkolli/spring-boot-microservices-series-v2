@@ -9,6 +9,11 @@ spec:
     name: order-service
   minReplicaCount: 1
   maxReplicaCount: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 30
   triggers:
   - type: kafka
     metadata:
@@ -34,6 +39,11 @@ spec:
     name: payment-service
   minReplicaCount: 1
   maxReplicaCount: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 30
   triggers:
   - type: kafka
     metadata:
@@ -54,6 +64,11 @@ spec:
     name: inventory-service
   minReplicaCount: 1
   maxReplicaCount: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 30
   triggers:
   - type: kafka
     metadata:
