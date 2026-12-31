@@ -117,9 +117,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                         productRepository
                                 .deleteAll()
                                 .then(outboxEventRepository.deleteAll())
-                                .then(
-                                        redisOps.opsForValue()
-                                                .increment("catalog:product:cache:generation"))
+                                .then(seedCacheGeneration())
                                 .thenMany(productRepository.saveAll(productList))
                                 .collectList()
                                 .doOnNext(products -> savedProductList = products))
@@ -297,9 +295,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .expectBody(ProductCursorResponse.class);
 
         String generation =
-                redisOps.opsForValue()
+                generationRedis
+                        .opsForValue()
                         .get("catalog:product:cache:generation")
-                        .map(String::valueOf)
                         .defaultIfEmpty("0")
                         .block();
         Boolean hasKey =

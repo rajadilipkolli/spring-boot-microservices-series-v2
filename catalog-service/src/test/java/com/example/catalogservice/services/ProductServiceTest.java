@@ -29,6 +29,7 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,7 +47,9 @@ class ProductServiceTest {
 
     @Mock private ReactiveRedisOperations<String, Object> redisOps;
 
-    @Mock private ReactiveValueOperations<String, Object> redisValues;
+    @Mock private ReactiveStringRedisTemplate generationRedis;
+
+    @Mock private ReactiveValueOperations<String, String> redisValues;
 
     @Mock private ProductAvailabilityEnricher enricher;
 
@@ -64,6 +67,7 @@ class ProductServiceTest {
                                 productMapper,
                                 outboxService,
                                 redisOps,
+                                generationRedis,
                                 enricher,
                                 null,
                                 TSID.Factory.builder().withNode(1).build()));
@@ -99,7 +103,7 @@ class ProductServiceTest {
                     .willReturn(Mono.empty());
             given(productMapper.toProductResponse(any(Product.class))).willReturn(response);
 
-            given(redisOps.opsForValue()).willReturn(redisValues);
+            given(generationRedis.opsForValue()).willReturn(redisValues);
             given(redisValues.get("catalog:product:cache:generation")).willReturn(Mono.empty());
             given(redisValues.increment("catalog:product:cache:generation"))
                     .willReturn(Mono.just(1L));

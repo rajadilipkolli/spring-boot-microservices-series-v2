@@ -31,6 +31,7 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -42,10 +43,14 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.reactive.TransactionSynchronization;
+import org.springframework.transaction.reactive.TransactionSynchronizationManager;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
@@ -65,11 +70,14 @@ public class ProductService {
     private static final Logger log = LoggerFactory.getLogger(ProductService.class);
     private static final Duration CACHE_EXPIRY = Duration.ofMinutes(5);
     private static final String CACHE_KEY_VERSION = "v3";
+    private static final String CACHE_GENERATION_KEY = "catalog:product:cache:generation";
+    private static final String CACHE_MUTATIONS_KEY = CACHE_GENERATION_KEY + ":pending";
 
     private final ProductRepository productRepository;
     private final ProductMapper productMapper;
     private final OutboxService outboxService;
     private final ReactiveRedisOperations<String, Object> redisOps;
+    private final ReactiveStringRedisTemplate generationRedis;
     private final ProductAvailabilityEnricher productAvailabilityEnricher;
 
     private final ProductService self;
@@ -88,6 +96,7 @@ public class ProductService {
             ProductMapper productMapper,
             OutboxService outboxService,
             ReactiveRedisOperations<String, Object> redisOps,
+            ReactiveStringRedisTemplate generationRedis,
             ProductAvailabilityEnricher productAvailabilityEnricher,
             @Lazy ProductService self,
             TSID.Factory tsidFactory) {
@@ -96,6 +105,7 @@ public class ProductService {
                 productMapper,
                 outboxService,
                 redisOps,
+                generationRedis,
                 productAvailabilityEnricher,
                 self,
                 tsidFactory,
@@ -108,6 +118,7 @@ public class ProductService {
             ProductMapper productMapper,
             OutboxService outboxService,
             ReactiveRedisOperations<String, Object> redisOps,
+            ReactiveStringRedisTemplate generationRedis,
             ProductAvailabilityEnricher productAvailabilityEnricher,
             @Lazy ProductService self,
             TSID.Factory tsidFactory,
@@ -116,6 +127,7 @@ public class ProductService {
         this.productMapper = productMapper;
         this.outboxService = outboxService;
         this.redisOps = redisOps;
+        this.generationRedis = generationRedis;
         this.productAvailabilityEnricher = productAvailabilityEnricher;
         this.self = self != null ? self : this;
         this.tsidFactory = tsidFactory;
@@ -161,7 +173,8 @@ public class ProductService {
                 return cacheGeneration()
                         .flatMap(gen ->
                                 cachedByKey(
-                                        cursorCacheKey(tenant, limit, cursor) + ":" + gen, source));
+                                        cursorCacheKey(tenant, limit, cursor) + ":" + gen, source))
+                        .switchIfEmpty(Mono.defer(source));
             }
             return cacheGeneration()
                     .flatMap(gen -> {
@@ -175,7 +188,8 @@ public class ProductService {
                                                                 .contextWrite(ctx)
                                                                 .toFuture())
                                         .copy());
-                    });
+                    })
+                    .switchIfEmpty(Mono.defer(source));
         });
     }
 
@@ -638,16 +652,23 @@ public class ProductService {
                 + productCode.toLowerCase(Locale.ROOT);
     }
 
-    private static final String CACHE_GENERATION_KEY = "catalog:product:cache:generation";
+    private Mono<String> readGeneration() {
+        return Mono.defer(() -> generationRedis.opsForValue().get(CACHE_GENERATION_KEY))
+                .defaultIfEmpty("0");
+    }
 
     private Mono<String> cacheGeneration() {
-        return Mono.defer(() -> redisOps.opsForValue().get(CACHE_GENERATION_KEY))
-                .map(String::valueOf)
-                .defaultIfEmpty("0")
+        // Read the generation first: a new generation is safe only once its writers finish.
+        return readGeneration()
+                .filterWhen(ignored ->
+                        generationRedis
+                                .opsForSet()
+                                .size(CACHE_MUTATIONS_KEY)
+                                .map(size -> size == 0))
                 .onErrorResume(ex -> {
                     recordCacheMetric("generation", "error");
-                    log.warn("Product cache generation read failed; falling back to default", ex);
-                    return Mono.just("0");
+                    log.warn("Product cache generation unavailable; bypassing cache", ex);
+                    return Mono.empty();
                 });
     }
 
@@ -656,7 +677,9 @@ public class ProductService {
             String tenant = resolveTenant(ctx);
             String key = keyBuilder.apply(tenant);
             return cacheGeneration()
-                    .flatMap(generation -> cachedByKey(key + ":" + generation, source));
+                    .map(generation -> cachedByKey(key + ":" + generation, source))
+                    .switchIfEmpty(Mono.fromSupplier(source))
+                    .flatMap(Function.identity());
         });
     }
 
@@ -695,19 +718,50 @@ public class ProductService {
     }
 
     private Mono<Void> evictProductCache(Long id, String... productCodes) {
-        return Mono.defer(() ->
-                cacheGeneration()
-                        .flatMap(generation ->
-                                redisOps.opsForValue()
-                                        .increment(CACHE_GENERATION_KEY)
-                                        .onErrorResume(ex -> {
-                                            recordCacheMetric("generation", "error");
-                                            log.warn(
-                                                    "Product cache generation increment failed",
-                                                    ex);
-                                            return Mono.empty();
-                                        })
-                                        .then(deleteCacheEntries(id, productCodes, generation))));
+        return guardCacheUntilTransactionEnds()
+                .then(readGeneration())
+                .flatMap(generation ->
+                        generationRedis
+                                .opsForValue()
+                                .increment(CACHE_GENERATION_KEY)
+                                .then(deleteCacheEntries(id, productCodes, generation)))
+                .doOnError(ex -> {
+                    recordCacheMetric("generation", "error");
+                    log.warn("Product cache invalidation failed", ex);
+                });
+    }
+
+    private Mono<Void> guardCacheUntilTransactionEnds() {
+        return TransactionSynchronizationManager.forCurrentTransaction()
+                .onErrorResume(NoTransactionException.class, ex -> Mono.empty())
+                .flatMap(manager -> {
+                    String mutation = UUID.randomUUID().toString();
+                    manager.registerSynchronization(
+                            new TransactionSynchronization() {
+                                @Override
+                                public Mono<Void> afterCompletion(int status) {
+                                    if (status == STATUS_UNKNOWN) {
+                                        log.warn(
+                                                "Product transaction outcome unknown; retaining cache guard {}",
+                                                mutation);
+                                        return Mono.empty();
+                                    }
+                                    return generationRedis
+                                            .opsForSet()
+                                            .remove(CACHE_MUTATIONS_KEY, mutation)
+                                            .doOnError(ex -> {
+                                                recordCacheMetric("generation", "error");
+                                                log.warn(
+                                                        "Product cache guard {} cleanup failed; cache remains bypassed",
+                                                        mutation,
+                                                        ex);
+                                            })
+                                            .then();
+                                }
+                            });
+                    return generationRedis.opsForSet().add(CACHE_MUTATIONS_KEY, mutation);
+                })
+                .then();
     }
 
     private Mono<Void> deleteCacheEntries(Long id, String[] productCodes, String generation) {

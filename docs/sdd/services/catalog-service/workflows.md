@@ -9,7 +9,13 @@
 2. `TenantConnectionFactory` applies tenant context for PostgreSQL RLS.
 3. If a `POST` matches an active product by code (ignoring case), the controller returns the existing product with `201 Created`. This branch does not save a product row or create an outbox event.
 4. For a product mutation, the product row and `OutboxEvent` row are persisted in the same R2DBC transaction (`OutboxService`).
-5. Redis cache generation key (`catalog:product:cache:generation`) is atomically incremented to invalidate stale Redis cache entries.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:394538b12895367ae258517043c00279ddb42c5df5378ada37fa57ae4c794e59 -->
+
+5. The service guards cache reads while atomically incrementing the Redis generation key (`catalog:product:cache:generation`). An invalidation error rolls back the mutation. The guard is removed after transaction completion.
+
+<!-- /coderabbit-ai-generated:v1 -->
 6. Scheduled `OutboxPublisherService` (under ShedLock) claims cross-tenant rows via `SECURITY DEFINER` outbox functions (`09-allow-owner-outbox-rls.sql`) and publishes to Kafka via `CatalogKafkaProducerService`.
 7. `OutboxHousekeepingService` periodically reaps processed outbox rows.
 

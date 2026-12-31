@@ -30,6 +30,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
+import org.springframework.data.redis.core.ReactiveSetOperations;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -43,6 +45,10 @@ class ProductCacheFailureTest {
     private final OutboxService outbox = mock(OutboxService.class);
     private final ReactiveRedisOperations<String, Object> redis = mock();
     private final ReactiveValueOperations<String, Object> values = mock();
+    private final ReactiveStringRedisTemplate generationRedis = mock();
+    private final ReactiveValueOperations<String, String> generationValues = mock();
+    private final ReactiveSetOperations<String, String> pending = mock();
+    private long generation;
     private final Map<String, Object> cache = new HashMap<>();
     private final Product product =
             new Product().setId(1L).setProductCode("P001").setProductName("Fresh");
@@ -52,14 +58,13 @@ class ProductCacheFailureTest {
     void setUp() {
         service = newService();
         when(redis.opsForValue()).thenReturn(values);
-        when(values.increment("catalog:product:cache:generation"))
-                .thenAnswer(invocation ->
-                        Mono.fromSupplier(() -> {
-                            String key = invocation.getArgument(0);
-                            long next = (long) cache.getOrDefault(key, 0L) + 1;
-                            cache.put(key, next);
-                            return next;
-                        }));
+        when(generationRedis.opsForValue()).thenReturn(generationValues);
+        when(generationRedis.opsForSet()).thenReturn(pending);
+        when(pending.size(anyString())).thenReturn(Mono.just(0L));
+        when(generationValues.get("catalog:product:cache:generation"))
+                .thenReturn(Mono.fromSupplier(() -> Long.toString(generation)));
+        when(generationValues.increment("catalog:product:cache:generation"))
+                .thenReturn(Mono.fromSupplier(() -> ++generation));
         when(values.get(anyString()))
                 .thenAnswer(invocation -> Mono.justOrEmpty(cache.get(invocation.getArgument(0))));
         when(values.set(anyString(), any(), any(Duration.class)))
@@ -122,6 +127,18 @@ class ProductCacheFailureTest {
                 .verifyComplete();
         StepVerifier.create(service.findAllProducts(10, null))
                 .assertNext(response -> assertThat(response.data()).hasSize(1))
+                .verifyComplete();
+    }
+
+    @Test
+    void generationReadFailureBypassesPreviouslyCachedResponse() {
+        service.findProductByProductCode("P001", false).block();
+        product.setProductName("Updated");
+        when(generationValues.get("catalog:product:cache:generation"))
+                .thenReturn(Mono.error(new IllegalStateException("Redis unavailable")));
+
+        StepVerifier.create(service.findProductByProductCode("P001", false))
+                .assertNext(response -> assertThat(response.productName()).isEqualTo("Updated"))
                 .verifyComplete();
     }
 
@@ -212,6 +229,7 @@ class ProductCacheFailureTest {
                 mapper,
                 outbox,
                 redis,
+                generationRedis,
                 enricher,
                 null,
                 TSID.Factory.builder().withNode(1).build());

@@ -4,5 +4,11 @@
 - **CAT-BR-002 (Outbox Owner RLS)**: `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` active while migration `09-allow-owner-outbox-rls.sql` sets `NO FORCE ROW LEVEL SECURITY` so the table owner (`appuser` in CNPG `prod`) can claim and reap cross-tenant rows inside its `SECURITY DEFINER` outbox functions without granting `BYPASSRLS` to any role.
 - **CAT-BR-003 (Idempotent Create & Soft-Delete Restore)**: `POST /catalog-service/api/catalog` is idempotent by default and restores soft-deleted products. The opt-in `failIfExists=true` mode returns `409` for an active code. Product codes are unique per tenant, ignoring case.
 - **CAT-BR-004 (Soft Deletion)**: `DELETE /catalog-service/api/catalog/{id}` marks the product deleted (`05-add-product-deleted-column.yaml`) and returns `200` with the pre-delete response (or empty `404` if not found).
-- **CAT-BR-005 (Cache Generation Consistency)**: Redis cache entries are scoped/invalidated via the atomic Redis key `catalog:product:cache:generation` (`INCR` on mutations, fallback `"0"` on Redis read error) to prevent stale reads without PostgreSQL row-lock contention. (Historical migration `04-product-cache-generation.yaml` is retained for Liquibase checksum compatibility.)
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:515b15a6140f376f8d33f5136e674b6a7d121323038d2b2a8658d395d1909241 -->
+
+- **CAT-BR-005 (Cache Generation Consistency)**: Mutations advance the Redis generation counter using atomic `INCR` before commit. If invalidation fails, the mutation rolls back. Readers bypass both caches while mutations are pending or Redis generation state cannot be read. The guard remains until transaction completion so readers cannot cache the previous committed state under the new generation. (Historical migration `04-product-cache-generation.yaml` is retained for Liquibase checksum compatibility.)
+
+<!-- /coderabbit-ai-generated:v1 -->
 - **CAT-BR-006 (Mock Generator Idempotency)**: `POST /catalog-service/api/catalog/generate` requires an `Idempotency-Key` header and accepts `batchSize` in `1..10000`.
