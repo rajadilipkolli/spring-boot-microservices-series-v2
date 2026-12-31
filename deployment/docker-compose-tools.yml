@@ -580,7 +580,7 @@ services:
     - microservice-network
 
   kafka-exporter:
-    image: danielqsj/kafka-exporter:v1.9.0
+    image: danielqsj/kafka-exporter:v1.12.0
     container_name: kafka-exporter
     command: ["--kafka.server=broker:29092"]
     ports:
