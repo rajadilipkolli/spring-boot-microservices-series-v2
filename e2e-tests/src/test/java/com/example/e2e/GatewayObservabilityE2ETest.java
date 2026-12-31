@@ -8,11 +8,13 @@ package com.example.e2e;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.notNullValue;
 
 import com.example.e2e.config.E2EConfig;
 import io.restassured.response.Response;
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -41,15 +43,20 @@ class GatewayObservabilityE2ETest {
                 "/payment-service/api/customers"
             })
     void shouldInjectTraceIdOnSuccessfulDownstreamRouting(String path) {
+        // A downstream route can briefly return 503 while its circuit breaker recovers.
         Response response =
-                given().spec(E2EConfig.authenticatedRequestSpec())
-                        .when()
-                        .get(path)
-                        .then()
-                        .statusCode(200)
-                        .header(TRACE_ID_HEADER, notNullValue())
-                        .extract()
-                        .response();
+                await("Gateway route " + path + " should stop returning 503")
+                        .atMost(Duration.ofSeconds(60))
+                        .pollDelay(Duration.ZERO)
+                        .pollInterval(Duration.ofSeconds(2))
+                        .until(
+                                () ->
+                                        given().spec(E2EConfig.authenticatedRequestSpec())
+                                                .when()
+                                                .get(path),
+                                result -> result.statusCode() != 503);
+
+        response.then().statusCode(200).header(TRACE_ID_HEADER, notNullValue());
 
         String traceId = response.header(TRACE_ID_HEADER);
         assertThat(traceId).isNotBlank().hasSizeGreaterThanOrEqualTo(16);
