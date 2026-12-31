@@ -1,0 +1,132 @@
+groups:
+  - name: slo-recording-rules
+    interval: 30s
+    rules:
+      - record: sli:http_error:ratio_rate5m
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+          /
+          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[5m])), 1e-9)
+
+      - record: sli:http_error:ratio_rate30m
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[30m]))
+          /
+          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[30m])), 1e-9)
+
+      - record: sli:http_error:ratio_rate1h
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[1h]))
+          /
+          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[1h])), 1e-9)
+
+      - record: sli:http_error:ratio_rate6h
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[6h]))
+          /
+          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[6h])), 1e-9)
+
+      - record: sli:http_error:ratio_rate3d
+        expr: |
+          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[3d]))
+          /
+          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[3d])), 1e-9)
+
+      - record: sli:http_latency_p95:seconds_5m
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le, job) (rate(http_server_requests_seconds_bucket[5m]))
+          )
+
+  - name: slo-alert-rules
+    rules:
+      # 99.9% SLO error budget = 0.001
+      # 14.4x burn rate = 0.0144 (2% budget in 1h)
+      - alert: ErrorBudgetBurnCritical
+        expr: |
+          (sli:http_error:ratio_rate5m > (14.4 * 0.001))
+          and
+          (sli:http_error:ratio_rate1h > (14.4 * 0.001))
+        for: 2m
+        labels:
+          severity: critical
+          slo: availability-99.9
+        annotations:
+          summary: "Critical SLO error budget burn on {{ $labels.job }}"
+          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >14.4x over both 5m and 1h windows."
+          runbook_url: "docs/sre/error-budget-policy.md"
+
+      # 6x burn rate = 0.006 (5% budget in 6h)
+      - alert: ErrorBudgetBurnHigh
+        expr: |
+          (sli:http_error:ratio_rate30m > (6 * 0.001))
+          and
+          (sli:http_error:ratio_rate6h > (6 * 0.001))
+        for: 5m
+        labels:
+          severity: critical
+          slo: availability-99.9
+        annotations:
+          summary: "High SLO error budget burn on {{ $labels.job }}"
+          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >6x over both 30m and 6h windows."
+          runbook_url: "docs/sre/error-budget-policy.md"
+
+      # 3x burn rate = 0.003 (10% budget in 3d)
+      - alert: ErrorBudgetBurnWarning
+        expr: |
+          (sli:http_error:ratio_rate6h > (3 * 0.001))
+          and
+          (sli:http_error:ratio_rate3d > (3 * 0.001))
+        for: 30m
+        labels:
+          severity: warning
+          slo: availability-99.9
+        annotations:
+          summary: "Sustained SLO error budget burn on {{ $labels.job }}"
+          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >3x over both 6h and 3d windows."
+          runbook_url: "docs/sre/error-budget-policy.md"
+
+      - alert: OrderApiP95LatencySloBreach
+        expr: sli:http_latency_p95:seconds_5m{job=~".*order-service"} > 0.35
+        for: 10m
+        labels:
+          severity: warning
+          slo: latency-p95-350ms
+        annotations:
+          summary: "Order API P95 latency SLO breach"
+          description: "order-service P95 latency has exceeded 350ms for 10 minutes."
+          runbook_url: "docs/runbooks/high-latency.md"
+
+      - alert: CatalogApiP95LatencySloBreach
+        expr: sli:http_latency_p95:seconds_5m{job=~".*catalog-service"} > 0.25
+        for: 10m
+        labels:
+          severity: warning
+          slo: latency-p95-250ms
+        annotations:
+          summary: "Catalog API P95 latency SLO breach"
+          description: "catalog-service P95 latency has exceeded 250ms for 10 minutes."
+          runbook_url: "docs/runbooks/high-latency.md"
+
+      - alert: InventoryApiP95LatencySloBreach
+        expr: sli:http_latency_p95:seconds_5m{job=~".*inventory-service"} > 0.30
+        for: 10m
+        labels:
+          severity: warning
+          slo: latency-p95-300ms
+        annotations:
+          summary: "Inventory API P95 latency SLO breach"
+          description: "inventory-service P95 latency has exceeded 300ms for 10 minutes."
+          runbook_url: "docs/runbooks/high-latency.md"
+
+      - alert: PaymentApiP95LatencySloBreach
+        expr: sli:http_latency_p95:seconds_5m{job=~".*payment-service"} > 0.50
+        for: 10m
+        labels:
+          severity: warning
+          slo: latency-p95-500ms
+        annotations:
+          summary: "Payment API P95 latency SLO breach"
+          description: "payment-service P95 latency has exceeded 500ms for 10 minutes."
+          runbook_url: "docs/runbooks/high-latency.md"

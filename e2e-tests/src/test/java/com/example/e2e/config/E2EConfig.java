@@ -120,6 +120,18 @@ public final class E2EConfig {
         return null;
     }
 
+    public static String getPyroscopeUrl() {
+        String sysProp = System.getProperty("pyroscope.url");
+        if (sysProp != null && !sysProp.isBlank()) {
+            return sysProp.trim();
+        }
+        String env = System.getenv("PYROSCOPE_URL");
+        if (env != null && !env.isBlank()) {
+            return env.trim();
+        }
+        return null;
+    }
+
     public static String getJobrunrUsername() {
         String sysProp = System.getProperty("jobrunr.username");
         if (sysProp != null && !sysProp.isBlank()) {

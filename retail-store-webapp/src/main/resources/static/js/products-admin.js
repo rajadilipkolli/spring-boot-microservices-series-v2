@@ -27,6 +27,18 @@ document.addEventListener('DOMContentLoaded', function () {
         submitBtn.disabled = true;
         alertBox.className = 'alert d-none';
         try {
+            const existsResp = await window.retailUI.apiFetch(
+                `/api/products/exists?productCode=${encodeURIComponent(payload.productCode)}`
+            );
+            if (existsResp.ok) {
+                const existsBody = await existsResp.json().catch(() => ({}));
+                if (existsBody.exists) {
+                    alertBox.className = 'alert alert-danger';
+                    alertBox.textContent = `Product with code '${payload.productCode}' already exists.`;
+                    return;
+                }
+            }
+
             const response = await window.retailUI.apiFetch('/api/products', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

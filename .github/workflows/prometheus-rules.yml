@@ -1,0 +1,28 @@
+name: Prometheus Rules Validation
+
+on:
+  pull_request:
+    paths:
+      - 'deployment/config/prometheus/**'
+  push:
+    branches: [main]
+    paths:
+      - 'deployment/config/prometheus/**'
+
+jobs:
+  promtool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Prometheus config and SLO rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "${{ github.workspace }}/deployment/config/prometheus/config:/etc/prometheus:ro" \
+            prom/prometheus:v3.17.0 \
+            check config /etc/prometheus/prometheus.yml
+      - name: Run Prometheus SLO rule unit tests
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "${{ github.workspace }}/deployment/config/prometheus/config:/etc/prometheus:ro" \
+            prom/prometheus:v3.17.0 \
+            test rules /etc/prometheus/slo-rules_test.yml

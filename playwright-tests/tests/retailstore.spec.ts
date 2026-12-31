@@ -6,8 +6,8 @@ const ADMIN_PASS = process.env.E2E_ADMIN_PASS || 'demo-throwaway-retail-pass';
 async function ensureAdminCustomer() {
   const issuer = process.env.E2E_KEYCLOAK_ISSUER || 'http://localhost:9191/realms/retailstore';
   const customers = new URL(
-    '/payment-service/api/customers',
-    process.env.E2E_GATEWAY_URL || 'http://localhost:8765',
+      '/payment-service/api/customers',
+      process.env.E2E_GATEWAY_URL || 'http://localhost:8765',
   ).href;
   // Keep the fixture's client secret and API token out of Playwright traces.
   const tokenResponse = await fetch(`${issuer}/protocol/openid-connect/token`, {
@@ -111,7 +111,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#country').fill('USA');
 
     const registerRespPromise = page.waitForResponse(
-      (resp) => resp.url().includes('/api/register') && resp.request().method() === 'POST',
+        (resp) => resp.url().includes('/api/register') && resp.request().method() === 'POST',
     );
     await page.getByRole('button', { name: /Register/i }).click();
     const registerResp = await registerRespPromise;
@@ -169,7 +169,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#country').fill('USA');
 
     const onboardPromise = page.waitForResponse(
-      (resp) => resp.url().endsWith('/api/admin/tenants') && resp.request().method() === 'POST',
+        (resp) => resp.url().endsWith('/api/admin/tenants') && resp.request().method() === 'POST',
     );
     await page.locator('#onboardTenantBtn').click();
     const onboardResp = await onboardPromise;
@@ -189,7 +189,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#zipCode').fill('78701');
     await page.locator('#country').fill('USA');
     const dupPromise = page.waitForResponse(
-      (resp) => resp.url().endsWith('/api/admin/tenants') && resp.request().method() === 'POST',
+        (resp) => resp.url().endsWith('/api/admin/tenants') && resp.request().method() === 'POST',
     );
     await page.locator('#onboardTenantBtn').click();
     const dupResp = await dupPromise;
@@ -203,23 +203,45 @@ test.describe('RetailStore E2E Flows', () => {
     await page.locator('#description').fill('Created by Playwright E2E');
 
     const createProductPromise = page.waitForResponse(
-      (resp) => resp.url().endsWith('/api/products') && resp.request().method() === 'POST',
+        (resp) => resp.url().endsWith('/api/products') && resp.request().method() === 'POST',
     );
     await page.locator('#createProductBtn').click();
     const createProductResp = await createProductPromise;
     expect(createProductResp.status()).toBe(200);
+
+    // Duplicate Product Code -> blocked by UI pre-check before POST /api/products
+    await page.locator('#productCode').fill(productCode);
+    await page.locator('#productName').fill(`PW Product Duplicate ${suffix}`);
+    await page.locator('#price').fill('49.99');
+    await page.locator('#description').fill('Duplicate productCode validation check');
+    const existsPromise = page.waitForResponse(
+        (resp) => {
+          const url = new URL(resp.url());
+          return url.pathname === '/api/products/exists'
+            && url.searchParams.get('productCode') === productCode
+            && resp.request().method() === 'GET';
+        },
+    );
+    await page.locator('#createProductBtn').click();
+    const existsResp = await existsPromise;
+    expect(existsResp.status()).toBe(200);
+    const existsBody = await existsResp.json();
+    expect(existsBody.exists).toBe(true);
+    await expect(page.locator('#createProductAlert')).toContainText(
+        `Product with code '${productCode}' already exists.`,
+    );
 
     // Reassign Tenant (Search + Select All + Bulk Update)
     await page.goto('/admin/tenants/reassign');
     await page.locator('#userSearchQuery').fill(tenantUser);
 
     const searchPromise = page.waitForResponse(
-      (resp) => {
-        const url = new URL(resp.url());
-        return url.pathname === '/api/admin/tenants/users'
-          && url.searchParams.get('query') === tenantUser
-          && resp.request().method() === 'QUERY';
-      },
+        (resp) => {
+          const url = new URL(resp.url());
+          return url.pathname === '/api/admin/tenants/users'
+              && url.searchParams.get('query') === tenantUser
+              && resp.request().method() === 'QUERY';
+        },
     );
     await page.locator('#searchUsersBtn').click();
     const searchResp = await searchPromise;
@@ -233,7 +255,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.getByRole('radio', { name: reassignmentTenant, exact: true }).check();
 
     const bulkPromise = page.waitForResponse(
-      (resp) => resp.url().endsWith('/api/admin/tenants/users') && resp.request().method() === 'PUT',
+        (resp) => resp.url().endsWith('/api/admin/tenants/users') && resp.request().method() === 'PUT',
     );
     await page.locator('#reassignUsersBtn').click();
     const bulkResp = await bulkPromise;
@@ -246,7 +268,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.getByRole('button', { name: /Add to Cart/i }).first().click();
     await page.goto('/cart');
     const createOrderPromise = page.waitForResponse(
-      (resp) => resp.url().endsWith('/api/orders') && resp.request().method() === 'POST',
+        (resp) => resp.url().endsWith('/api/orders') && resp.request().method() === 'POST',
     );
     await page.getByRole('button', { name: /Place Order/i }).click();
     const createOrderResp = await createOrderPromise;
@@ -257,7 +279,7 @@ test.describe('RetailStore E2E Flows', () => {
     await page.waitForURL(/\/orders\/.+/);
 
     const ordersListPromise = page.waitForResponse(
-      (resp) => new URL(resp.url()).pathname === '/api/orders' && resp.request().method() === 'GET',
+        (resp) => new URL(resp.url()).pathname === '/api/orders' && resp.request().method() === 'GET',
     );
     await page.goto('/orders');
     const ordersListResp = await ordersListPromise;

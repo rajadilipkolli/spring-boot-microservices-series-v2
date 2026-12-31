@@ -29,8 +29,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "High Latency for {{ .job }}"
-          description: "99th percentile latency is above 500ms for {{ .job }}."
+          summary: "High Latency for {{ $labels.job }}"
+          description: "99th percentile latency is above 500ms for {{ $labels.job }}."
           runbook_url: "docs/runbooks/high-latency.md"
 
       - alert: HighErrorRate
@@ -39,8 +39,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "High Error Rate for {{ .job }}"
-          description: "Error rate has exceeded 1% for {{ .job }} over the last 5 minutes."
+          summary: "High Error Rate for {{ $labels.job }}"
+          description: "Error rate has exceeded 1% for {{ $labels.job }} over the last 5 minutes."
           runbook_url: "docs/runbooks/service-down.md"
 
       - alert: OrderFailureRate
@@ -60,6 +60,6 @@ groups:
           severity: warning
         annotations:
           summary: "High Kafka Consumer Lag"
-          description: "Consumer group {{ .group }} on topic {{ .topic }} has lag greater than 1000."
+          description: "Consumer group {{ $labels.group }} on topic {{ $labels.topic }} has lag greater than 1000."
           runbook_url: "docs/runbooks/kafka-lag.md"
 

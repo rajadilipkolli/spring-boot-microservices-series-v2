@@ -1,0 +1,64 @@
+rule_files:
+  - slo-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: Critical burn rate fires only when both 5m and 1h exceed 14.4x
+    interval: 1m
+    input_series:
+      - series: 'sli:http_error:ratio_rate5m{job="order-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate1h{job="order-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate5m{job="catalog-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate1h{job="catalog-service"}'
+        values: '0.0001+0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ErrorBudgetBurnCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: availability-99.9
+              job: order-service
+            exp_annotations:
+              summary: "Critical SLO error budget burn on order-service"
+              description: "order-service is burning its 99.9% availability error budget at >14.4x over both 5m and 1h windows."
+              runbook_url: "docs/sre/error-budget-policy.md"
+
+  - name: Healthy traffic triggers no SLO alerts
+    interval: 1m
+    input_series:
+      - series: 'sli:http_error:ratio_rate5m{job="order-service"}'
+        values: '0.0002+0x15'
+      - series: 'sli:http_error:ratio_rate1h{job="order-service"}'
+        values: '0.0002+0x15'
+      - series: 'sli:http_latency_p95:seconds_5m{job="order-service"}'
+        values: '0.18+0x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ErrorBudgetBurnCritical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: OrderApiP95LatencySloBreach
+        exp_alerts: []
+
+  - name: Order API P95 latency SLO breach fires after 10m
+    interval: 1m
+    input_series:
+      - series: 'sli:http_latency_p95:seconds_5m{job="order-service"}'
+        values: '0.45+0x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: OrderApiP95LatencySloBreach
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: latency-p95-350ms
+              job: order-service
+            exp_annotations:
+              summary: "Order API P95 latency SLO breach"
+              description: "order-service P95 latency has exceeded 350ms for 10 minutes."
+              runbook_url: "docs/runbooks/high-latency.md"
