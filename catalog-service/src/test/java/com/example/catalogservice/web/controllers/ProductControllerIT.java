@@ -126,6 +126,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                 .doOnNext(products -> savedProductList = products))
                 .expectNextCount(1)
                 .verifyComplete();
+        queryCounter.reset();
     }
 
     @Test
@@ -337,6 +338,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .jsonPath("$.inStock")
                 .isEqualTo(false);
         checkHealthStatus("default", CircuitBreaker.State.CLOSED);
+        assertThat(queryCounter.insertCount()).isZero();
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     /**
@@ -857,15 +861,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
         fetchedProduct.setPrice(BigDecimal.valueOf(200.00));
         productRepository.save(fetchedProduct).block();
 
-        // The only way to trigger OptimisticLockingFailureException purely from the DB without
-        // mocking
-        // in an end-to-end IT test, when the controller does a fresh findById, is to cause a
-        // concurrent update.
-        // We will simulate a concurrent save that happens exactly between the controller's findById
-        // and save.
-
+        // Race a delayed direct save against the concurrent controller requests.
         Mono<Void> backgroundUpdate =
-                Mono.delay(java.time.Duration.ofMillis(150))
+                Mono.delay(Duration.ofMillis(150))
                         .flatMap(i ->
                                 productRepository
                                         .findById(product.getId())
@@ -873,17 +871,8 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                             p.setPrice(BigDecimal.valueOf(500.00));
                                             return productRepository.save(p);
                                         }))
+                        .onErrorResume(OptimisticLockingFailureException.class, ex -> Mono.empty())
                         .then();
-
-        // Subscribe to background update
-        backgroundUpdate.subscribe();
-
-        // And execute the controller method. It might fetch the old version, and then try to save,
-        // while the background thread has already incremented the version.
-        // To increase the chance, we can use a small delay in the controller, but we can't do that
-        // easily.
-        // Let's try sending multiple requests concurrently using a loop of flatMaps so it returns
-        // Mono<Void>.
 
         List<Mono<EntityExchangeResult<Void>>> requests = new ArrayList<>();
         for (int i = 0; i < 5; i++) {
@@ -900,7 +889,10 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                             .subscribeOn(Schedulers.boundedElastic()));
         }
 
-        List<EntityExchangeResult<Void>> results = Flux.merge(requests).collectList().block();
+        List<EntityExchangeResult<Void>> results =
+                Flux.mergeDelayError(1, Flux.merge(requests), backgroundUpdate.then(Mono.empty()))
+                        .collectList()
+                        .block();
 
         long conflictCount = results.stream().filter(r -> r.getStatus().value() == 409).count();
         long successCount = results.stream().filter(r -> r.getStatus().value() == 200).count();

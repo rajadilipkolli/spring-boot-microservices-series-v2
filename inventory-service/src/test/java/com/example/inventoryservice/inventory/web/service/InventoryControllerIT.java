@@ -18,14 +18,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.inventoryservice.inventory.domain.models.InventoryRequest;
+import io.github.rajadilipkolli.common.test.ForegroundSqlTestConfiguration;
 import java.util.List;
 import org.instancio.Instancio;
 import org.instancio.junit.InstancioExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.quickperf.sql.annotation.AllowDuplicateSelects;
+import org.quickperf.sql.annotation.AllowInlinedParameters;
+import org.quickperf.sql.annotation.ExpectInsert;
+import org.quickperf.sql.annotation.ExpectSelect;
+import org.quickperf.sql.annotation.ExpectUpdate;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 
+@Import(ForegroundSqlTestConfiguration.class)
 @ExtendWith(InstancioExtension.class)
 class InventoryControllerIT extends AbstractIntegrationTest {
 
@@ -47,6 +55,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
     void shouldFetchAllInventories() throws Exception {
         this.mockMvc
                 .perform(get("/api/inventory"))
@@ -63,6 +72,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(1)
     void shouldFindInventoryByProductCode() throws Exception {
         Inventory inventory = inventoryList.getFirst();
         String productCode = inventory.getProductCode();
@@ -76,6 +86,8 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @AllowInlinedParameters(comment = "jOOQ inlines deleted = false; product codes are bound")
     void shouldFindInventoriesByProductCodes() throws Exception {
         String[] productCodeList =
                 inventoryList.stream().map(Inventory::getProductCode).toArray(String[]::new);
@@ -109,6 +121,8 @@ class InventoryControllerIT extends AbstractIntegrationTest {
 
     /** Verifies that inventory creation returns a string ID and the initial stock quantities. */
     @Test
+    @ExpectSelect(1)
+    @ExpectInsert(2)
     void shouldCreateNewInventory() throws Exception {
         InventoryRequest inventoryRequest = new InventoryRequest("New Inventory", 10);
         this.mockMvc
@@ -124,6 +138,9 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(10)
+    @ExpectUpdate(4)
+    @AllowDuplicateSelects(comment = "Repeats counts and lookups to verify restore and conflict")
     void shouldRestoreDeletedInventoryOnCreate() throws Exception {
         Inventory inventory = inventoryList.getFirst();
         Integer reservedItems = inventory.getReservedItems();
@@ -156,6 +173,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(0)
     void shouldReturn400WhenCreateNewInventoryWithoutProductCode() throws Exception {
         InventoryRequest inventoryRequest = new InventoryRequest(null, 0);
 
@@ -184,6 +202,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(1)
     void shouldReturn409WhenCreateNewInventoryWithExistingProductCode() throws Exception {
         Inventory inventory = inventoryList.getFirst();
         InventoryRequest inventoryRequest = new InventoryRequest(inventory.getProductCode(), 10);
@@ -214,6 +233,8 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectUpdate(2)
     void shouldUpdateInventory() throws Exception {
         Inventory inventory = inventoryList.getFirst();
         Integer availableQuantity = inventory.getAvailableQuantity();
@@ -232,6 +253,10 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(8)
+    @ExpectUpdate(2)
+    @AllowDuplicateSelects(
+            comment = "Repeats DELETE to verify the soft-deleted inventory returns 410")
     void shouldDeleteInventory() throws Exception {
         Inventory inventory = inventoryList.getFirst();
 
@@ -261,6 +286,8 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(2)
+    @ExpectUpdate(2)
     void shouldUpdateInventoryByProductCode() throws Exception {
         Inventory inventory = inventoryList.getFirst();
         Integer availableQuantity = inventory.getAvailableQuantity();
@@ -279,6 +306,7 @@ class InventoryControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    @ExpectSelect(1)
     void shouldReturn404WhenUpdatingInventoryByNonExistingProductCode() throws Exception {
         InventoryRequest inventoryRequest = new InventoryRequest("non-existing", 100);
 

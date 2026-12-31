@@ -8,6 +8,8 @@ package com.example.catalogservice.common;
 import static com.example.catalogservice.utils.AppConstants.PROFILE_TEST;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.RANDOM_PORT;
 
+import com.example.catalogservice.config.QueryCounter;
+import com.example.catalogservice.config.R2dbcQueryCountConfiguration;
 import com.example.catalogservice.config.TestKafkaListenerConfig;
 import com.example.catalogservice.config.TestWebClientConfig;
 import com.example.catalogservice.repositories.OutboxEventRepository;
@@ -34,7 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
             SQLContainerConfig.class,
             TestKafkaListenerConfig.class,
             ContainersConfig.class,
-            TestWebClientConfig.class
+            TestWebClientConfig.class,
+            R2dbcQueryCountConfiguration.class
         })
 @AutoConfigureWebTestClient
 @AutoConfigureMetrics
@@ -61,4 +64,6 @@ public abstract class AbstractIntegrationTest {
     @Autowired protected ReactiveRedisOperations<String, Object> redisOps;
 
     @Autowired protected ReactiveRedisConnectionFactory redisConnectionFactory;
+
+    @Autowired protected QueryCounter queryCounter;
 }

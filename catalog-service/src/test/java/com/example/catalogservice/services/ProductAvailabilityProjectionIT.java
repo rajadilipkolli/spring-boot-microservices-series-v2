@@ -13,8 +13,12 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.test.StepVerifier;
 
+// Fixed-delay outbox jobs can run at startup and write to the shared SQL counter.
+@MockitoBean(types = TaskScheduler.class)
 class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
 
     @Autowired private ProductAvailabilityProjection projection;
@@ -27,6 +31,7 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
                         "catalog:availability:v2:tenant-a",
                         "catalog:availability:v2:tenant-b")
                 .block();
+        queryCounter.reset();
     }
 
     @Test
@@ -44,6 +49,11 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
         StepVerifier.create(projection.getAvailabilityBatch("tenant-b", List.of("P100", "P200")))
                 .assertNext(result -> assertThat(result).isEqualTo(Map.of("P100", 25)))
                 .verifyComplete();
+
+        assertThat(queryCounter.selectCount()).isZero();
+        assertThat(queryCounter.insertCount()).isZero();
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     @Test
@@ -71,5 +81,10 @@ class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
         StepVerifier.create(projection.getAvailabilityBatch("tenant-b", List.of("P100"), true))
                 .assertNext(result -> assertThat(result).isEmpty())
                 .verifyComplete();
+
+        assertThat(queryCounter.selectCount()).isZero();
+        assertThat(queryCounter.insertCount()).isZero();
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 }

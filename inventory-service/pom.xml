@@ -265,6 +265,19 @@
             <version>6.2.2</version>
             <scope>test</scope>
         </dependency>
+        <!-- QuickPerf dependencies -->
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-sql-annotations</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- The QuickPerf extension of JUnit 6, which Spring Boot 4 uses -->
+        <dependency>
+            <groupId>org.quickperf</groupId>
+            <artifactId>quick-perf-junit6</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- End of QuickPerf dependencies -->
         <dependency>
             <groupId>sh.stubborn</groupId>
             <artifactId>stubborn-contract-starter-verifier</artifactId>
@@ -294,6 +307,19 @@
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
                 <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Keep Liquibase's Commons IO version when QuickPerf is on the test classpath. -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>2.22.0</version>
+            </dependency>
+            <dependency>
+                <groupId>org.quickperf</groupId>
+                <artifactId>quick-perf-bom</artifactId>
+                <version>1.2.0</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
