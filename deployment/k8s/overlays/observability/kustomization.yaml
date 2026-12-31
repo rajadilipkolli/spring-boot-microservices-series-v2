@@ -14,3 +14,16 @@ patches:
         value:
           name: OTEL_EXPORTER_OTLP_ENDPOINT
           value: "http://otel-collector:4318"
+  # Option 1 (default for Kind / CircleCI free tier): attach the baked-in OTel Java agent via
+  # JAVA_TOOL_OPTIONS without extra operator pods.
+  # Note: For production clusters, Option 2 (OpenTelemetry Operator) is the standard approach —
+  # see otel-operator-instrumentation.yaml and README.md in this directory.
+  - target:
+      kind: Deployment
+      name: "^(inventory-service|order-service|payment-service)$"
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: JAVA_TOOL_OPTIONS
+          value: "-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar"

@@ -51,6 +51,38 @@ jobs:
           RUN_AUTOSCALING_TEST: "false"
         run: bash ./deployment/k8s/run-k8s-e2e-local.sh ci
 
+      - name: Set up Node.js for Playwright
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+          cache-dependency-path: playwright-tests/package-lock.json
+
+      - name: Install Playwright and Chromium
+        working-directory: playwright-tests
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright UI E2E Tests
+        working-directory: playwright-tests
+        env:
+          WEBAPP_URL: https://retailstore.local
+          E2E_KEYCLOAK_ISSUER: https://keycloak.local/realms/retailstore
+          E2E_GATEWAY_URL: https://api.retailstore.local
+          PLAYWRIGHT_IGNORE_HTTPS_ERRORS: "true"
+          NODE_TLS_REJECT_UNAUTHORIZED: "0"
+          E2E_ADMIN_PASS: ${{ secrets.KEYCLOAK_RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
+        run: npx playwright test
+
+      - name: Upload Playwright Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-tests/playwright-report/
+          if-no-files-found: ignore
+
       - name: Publish E2E Test Reports
         if: always()
         uses: actions/upload-artifact@v7

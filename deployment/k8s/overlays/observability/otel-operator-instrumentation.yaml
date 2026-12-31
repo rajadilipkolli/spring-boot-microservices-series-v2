@@ -1,0 +1,21 @@
+# Option 2 (Standard / Production): OpenTelemetry Operator Instrumentation CR
+# Not applied by kustomization.yaml by default so Kind/CircleCI stays lightweight.
+# See README.md for installation and usage steps.
+apiVersion: opentelemetry.io/v1alpha1
+kind: Instrumentation
+metadata:
+  name: retailstore-java-instrumentation
+  namespace: retailstore
+spec:
+  exporter:
+    endpoint: http://otel-collector:4318
+  propagators:
+    - tracecontext
+    - baggage
+  sampler:
+    type: parentbased_traceidratio
+    argument: "0.1"
+  java:
+    env:
+      - name: OTEL_INSTRUMENTATION_MICROMETER_ENABLED
+        value: "true"

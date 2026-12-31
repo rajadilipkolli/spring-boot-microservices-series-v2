@@ -224,6 +224,16 @@ jobs:
             npx playwright test
       - store_test_results:
           path: playwright-tests/test-results
+      - run:
+          name: Zip Playwright report
+          when: always
+          command: |
+            if [ -d playwright-tests/playwright-report ]; then
+              zip -r playwright-report.zip playwright-tests/playwright-report
+            fi
+      - store_artifacts:
+          path: playwright-report.zip
+          destination: playwright-report.zip
       - store_artifacts:
           path: playwright-tests/playwright-report
           destination: playwright-report
@@ -350,11 +360,23 @@ jobs:
             export WEBAPP_URL="https://retailstore.local"
             export E2E_KEYCLOAK_ISSUER="https://keycloak.local/realms/retailstore"
             export E2E_GATEWAY_URL="https://api.retailstore.local"
+            export PLAYWRIGHT_IGNORE_HTTPS_ERRORS="true"
+            export NODE_TLS_REJECT_UNAUTHORIZED="0"
             export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npx playwright test
       - store_test_results:
           path: playwright-tests/test-results
+      - run:
+          name: Zip Playwright report
+          when: always
+          command: |
+            if [ -d playwright-tests/playwright-report ]; then
+              zip -r playwright-report.zip playwright-tests/playwright-report
+            fi
+      - store_artifacts:
+          path: playwright-report.zip
+          destination: playwright-report.zip
       - store_artifacts:
           path: playwright-tests/playwright-report
           destination: playwright-report
@@ -383,6 +405,7 @@ jobs:
             cd deployment
             TRACING_PROBABILITY=0.01 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.01 \
               PYROSCOPE_PROFILER_ALLOC="" PYROSCOPE_PROFILER_LOCK="" \
+              LOGGING_LEVEL_ROOT=WARN \
               docker compose -f docker-compose-tools.yml --profile terraform up -d
             docker ps -a
       - run:
@@ -442,7 +465,7 @@ jobs:
                     else:
                         vals = lvl
                     for i in range(0, len(vals), 4):
-                        self_val, name_idx = vals[i + 1], vals[i + 3]
+                        self_val, name_idx = int(vals[i + 1]), int(vals[i + 3])
                         if self_val > 0 and 0 <= name_idx < len(names):
                             totals[names[name_idx]] = totals.get(names[name_idx], 0) + self_val
                 if not totals:
@@ -475,7 +498,7 @@ jobs:
             for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service pyroscope otel-collector prometheus tempo loki; do
               (cd deployment && docker compose -f docker-compose-tools.yml logs --no-color "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
             done
-            (docker exec postgresql psql -U appuser -d appdb -c "SELECT state, count(*) FROM pg_stat_activity GROUP BY state; SELECT left(query, 120) AS query, calls, round(mean_exec_time::numeric, 2) AS mean_ms, round(total_exec_time::numeric, 2) AS total_ms FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15;") > docker-diagnostics/pg-stats.txt 2>&1 || true
+            (docker exec postgresql psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT state, count(*) FROM pg_stat_activity GROUP BY state; SELECT left(query, 120) AS query, calls, round(mean_exec_time::numeric, 2) AS mean_ms, round(total_exec_time::numeric, 2) AS total_ms FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15;") > docker-diagnostics/pg-stats.txt 2>&1 || true
             (find gatling-tests/target/gatling -name simulation.log -exec grep -h "KO" {} + | sort | uniq -c | sort -rn | head -30) > docker-diagnostics/gatling-ko-summary.txt 2>&1 || true
             cp /tmp/pyroscope-*.json docker-diagnostics/ 2>/dev/null || true
             zip -r docker-diagnostics.zip docker-diagnostics
