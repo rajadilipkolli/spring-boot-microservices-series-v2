@@ -13,7 +13,7 @@ jobs:
   promtool:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate Prometheus config and SLO rules
         run: |
           docker run --rm --entrypoint promtool \
