@@ -54,6 +54,9 @@ async function ensureAdminCustomer() {
 async function loginWithKeycloak(page: import('@playwright/test').Page, username: string, password: string) {
   await page.goto('/login');
   await page.getByRole('link', { name: /Login with Keycloak/i }).click();
+  await expect(page.locator('#username')).toBeVisible();
+  await expect(page.locator('#password')).toBeVisible();
+  await expect(page.locator('#kc-login')).toBeVisible();
   await page.locator('#username').fill(username);
   await page.locator('#password').fill(password);
   await page.locator('#kc-login').click();
@@ -65,6 +68,24 @@ test.describe('RetailStore E2E Flows', () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByText('Login to RetailStore')).toBeVisible();
+  });
+
+  test('protected routes redirect unauthenticated users to login', async ({ page }) => {
+    for (const path of ['/orders', '/cart', '/inventory', '/admin/tenants', '/admin/tenants/reassign']) {
+      await page.goto(path);
+      await expect(page, `${path} should redirect to /login`).toHaveURL(/\/login$/);
+    }
+  });
+
+  test('invalid Keycloak credentials show an error and deny access', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByRole('link', { name: /Login with Keycloak/i }).click();
+    await expect(page.locator('#username')).toBeVisible();
+    await page.locator('#username').fill(ADMIN_USER);
+    await page.locator('#password').fill('definitely-wrong-password');
+    await page.locator('#kc-login').click();
+    await expect(page.locator('#input-error, .alert-error, .pf-m-error').first()).toBeVisible();
+    await expect(page).not.toHaveURL(/\/products/);
   });
 
   test('self-registration, login, and products view', async ({ page }) => {
@@ -244,13 +265,20 @@ test.describe('RetailStore E2E Flows', () => {
     const ordersBody = await ordersListResp.json();
     expect(ordersBody.totalElements).toBeGreaterThan(0);
 
-    // Re-login as the reassigned user and verify products load in the new tenant.
-    await page.getByRole('button', { name: /Logout/i }).click();
-    // Clear cookies to end the Keycloak SSO session so the login page is shown
-    // rather than silently re-authenticating as the previous (admin) user.
-    await page.context().clearCookies();
-    await loginWithKeycloak(page, tenantUser, 'Password@123');
-    const tenantProductsResp = await page.goto('/products');
-    expect(tenantProductsResp?.status()).toBe(200);
+    // Re-login as the reassigned user and verify the admin SSO session was ended.
+    await test.step('logout and re-login as reassigned user', async () => {
+      // Wait for the OIDC logout redirect chain (webapp -> Keycloak end_session -> / -> /login)
+      // to finish before navigating again; otherwise loginWithKeycloak's page.goto('/login')
+      // aborts the logout request before Keycloak clears the SSO session cookie.
+      await page.getByRole('button', { name: /Logout/i }).click();
+      await page.waitForURL(/\/login$/);
+      await loginWithKeycloak(page, tenantUser, 'Password@123');
+      const tenantProductsResp = await page.goto('/products');
+      expect(tenantProductsResp?.status()).toBe(200);
+      await expect(page.getByRole('link', { name: 'Tenants', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Reassign Tenant', exact: true })).toHaveCount(0);
+      const adminTenantsResp = await page.goto('/admin/tenants');
+      expect(adminTenantsResp?.status()).toBe(403);
+    });
   });
 });
