@@ -370,7 +370,15 @@ docker-compose -f deployment/docker-compose.yml up -d --remove-orphans
 ```
 
 #### Option 2: Full Stack with Monitoring
-Includes Prometheus, Grafana, and other observability tools:
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:095c5ed9c8b22ad0bb5af1cd37d8e606b4227fe7f10b1eb0c4c437d2dadaf243 -->
+
+Includes Prometheus, Grafana, and other observability tools.
+
+Before starting the full stack, [download the Pyroscope Java agent](deployment/config/pyroscope/README.md#download-the-agent) from the repository root.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ```bash
 docker-compose -f deployment/docker-compose-tools.yml up -d --remove-orphans

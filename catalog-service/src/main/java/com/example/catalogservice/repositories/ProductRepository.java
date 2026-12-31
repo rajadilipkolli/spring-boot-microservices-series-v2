@@ -19,6 +19,12 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
      * Counts distinct active product codes matching the supplied codes case-insensitively. Database
      * errors propagate through the returned Mono.
      */
+    @Query(
+            """
+            SELECT COUNT(DISTINCT UPPER(product_code)) FROM products
+            WHERE UPPER(product_code) IN (:productCodeList)
+              AND deleted = false
+            """)
     Mono<Long> countDistinctByProductCodeAllIgnoreCaseInAndDeletedFalse(
             List<String> productCodeList);
 

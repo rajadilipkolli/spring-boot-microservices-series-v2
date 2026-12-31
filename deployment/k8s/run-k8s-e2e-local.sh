@@ -667,8 +667,11 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     echo "ERROR: Inventory was not provisioned for ${PRODUCT_CODE}." >&2
     exit 1
   fi
-  "${load_curl[@]}" -o /dev/null -X PUT "${API_BASE}/inventory-service/api/inventory/product/${PRODUCT_CODE}" \
+  "${load_curl[@]}" --retry 5 --retry-delay 2 -o /dev/null -X PUT "${API_BASE}/inventory-service/api/inventory/product/${PRODUCT_CODE}" \
     -d "{\"productCode\":\"${PRODUCT_CODE}\",\"availableQuantity\":${LOAD_REQUESTS}}"
+
+  # Warm up catalog-service /exists before the concurrent burst so the circuit breaker does not trip on cold connect.
+  "${load_curl[@]}" --retry 10 --retry-delay 2 -o /dev/null "${API_BASE}/catalog-service/api/catalog/exists?productCode=${PRODUCT_CODE}"
 
   CUSTOMER_ID=$("${load_curl[@]}" -X POST "${API_BASE}/payment-service/api/customers" \
     -d "{\"name\":\"Load Test\",\"email\":\"load-${LOAD_RUN_ID}@example.com\",\"phone\":\"1234567890\",\"addressLine1\":\"1 Test St\",\"city\":\"Test City\",\"state\":\"CA\",\"zipCode\":\"94105\",\"country\":\"USA\",\"amountAvailable\":1000000}" \
