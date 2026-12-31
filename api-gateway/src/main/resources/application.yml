@@ -40,8 +40,8 @@ spring:
             local-response-cache:
               enabled: false
           httpclient:
-            connect-timeout: 1000
-            response-timeout: 5s
+            connect-timeout: 5000
+            response-timeout: 20s
             wiretap: false
           routes:
             - id: order-service
