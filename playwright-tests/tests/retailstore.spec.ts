@@ -275,7 +275,7 @@ test.describe('RetailStore E2E Flows', () => {
           const url = new URL(resp.url());
           return url.pathname === '/api/admin/tenants/users'
               && url.searchParams.get('query') === tenantUser
-              && resp.request().method() === 'QUERY';
+              && resp.request().method() === 'GET';
         },
     );
     await page.locator('#searchUsersBtn').click();

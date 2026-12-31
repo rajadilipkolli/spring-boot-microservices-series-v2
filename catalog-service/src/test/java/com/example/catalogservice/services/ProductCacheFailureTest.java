@@ -232,6 +232,7 @@ class ProductCacheFailureTest {
                 generationRedis,
                 enricher,
                 null,
-                TSID.Factory.builder().withNode(1).build());
+                TSID.Factory.builder().withNode(1).build(),
+                null);
     }
 }

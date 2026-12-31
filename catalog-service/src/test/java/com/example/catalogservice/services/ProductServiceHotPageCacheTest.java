@@ -55,7 +55,8 @@ class ProductServiceHotPageCacheTest {
                         generationRedis,
                         enricher,
                         null,
-                        tsidFactory);
+                        tsidFactory,
+                        null);
 
         Product product =
                 new Product()

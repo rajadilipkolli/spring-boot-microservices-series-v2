@@ -31,7 +31,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -70,8 +69,8 @@ class ProductServiceTest {
                                 generationRedis,
                                 enricher,
                                 null,
-                                TSID.Factory.builder().withNode(1).build()));
-        ReflectionTestUtils.setField(spy, "self", spy);
+                                TSID.Factory.builder().withNode(1).build(),
+                                null));
         productService = spy;
 
         lenient()

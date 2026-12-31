@@ -38,8 +38,6 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
@@ -51,6 +49,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.reactive.TransactionSynchronization;
 import org.springframework.transaction.reactive.TransactionSynchronizationManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.context.ContextView;
@@ -80,7 +79,7 @@ public class ProductService {
     private final ReactiveStringRedisTemplate generationRedis;
     private final ProductAvailabilityEnricher productAvailabilityEnricher;
 
-    private final ProductService self;
+    private final @Nullable TransactionalOperator transactionalOperator;
     private final TSID.Factory tsidFactory;
     private final @Nullable MeterRegistry meterRegistry;
 
@@ -98,29 +97,7 @@ public class ProductService {
             ReactiveRedisOperations<String, Object> redisOps,
             ReactiveStringRedisTemplate generationRedis,
             ProductAvailabilityEnricher productAvailabilityEnricher,
-            @Lazy ProductService self,
-            TSID.Factory tsidFactory) {
-        this(
-                productRepository,
-                productMapper,
-                outboxService,
-                redisOps,
-                generationRedis,
-                productAvailabilityEnricher,
-                self,
-                tsidFactory,
-                null);
-    }
-
-    @Autowired
-    public ProductService(
-            ProductRepository productRepository,
-            ProductMapper productMapper,
-            OutboxService outboxService,
-            ReactiveRedisOperations<String, Object> redisOps,
-            ReactiveStringRedisTemplate generationRedis,
-            ProductAvailabilityEnricher productAvailabilityEnricher,
-            @Lazy ProductService self,
+            @Nullable TransactionalOperator transactionalOperator,
             TSID.Factory tsidFactory,
             @Nullable MeterRegistry meterRegistry) {
         this.productRepository = productRepository;
@@ -129,7 +106,7 @@ public class ProductService {
         this.redisOps = redisOps;
         this.generationRedis = generationRedis;
         this.productAvailabilityEnricher = productAvailabilityEnricher;
-        this.self = self != null ? self : this;
+        this.transactionalOperator = transactionalOperator;
         this.tsidFactory = tsidFactory;
         this.meterRegistry = meterRegistry;
         if (meterRegistry != null) {
@@ -267,7 +244,7 @@ public class ProductService {
         return productRepository
                 .findByProductCodeAllIgnoreCaseAndDeletedFalse(productRequest.productCode())
                 .map(productMapper::toProductResponse)
-                .switchIfEmpty(Mono.defer(() -> self.createAndSaveProduct(productRequest)))
+                .switchIfEmpty(Mono.defer(() -> createAndSaveProductInTx(productRequest)))
                 .onErrorResume(
                         error ->
                                 error instanceof DuplicateKeyException
@@ -288,6 +265,11 @@ public class ProductService {
                 .delayUntil(p -> evictProductCache(p.id(), p.productCode()));
     }
 
+    private Mono<ProductResponse> createAndSaveProductInTx(ProductRequest productRequest) {
+        Mono<ProductResponse> mono = createAndSaveProduct(productRequest);
+        return transactionalOperator != null ? mono.as(transactionalOperator::transactional) : mono;
+    }
+
     /** Creates or restores a product, returning a conflict if the code is already active. */
     @Transactional
     public Mono<ProductResponse> createProductStrict(ProductRequest productRequest) {
@@ -296,7 +278,7 @@ public class ProductService {
                 .findByProductCodeAllIgnoreCaseAndDeletedFalse(code)
                 .flatMap(product ->
                         Mono.<ProductResponse>error(new ProductAlreadyExistsException(code)))
-                .switchIfEmpty(Mono.defer(() -> self.createAndSaveProduct(productRequest)))
+                .switchIfEmpty(Mono.defer(() -> createAndSaveProductInTx(productRequest)))
                 .onErrorMap(
                         DuplicateKeyException.class, e -> new ProductAlreadyExistsException(code))
                 .onErrorMap(
