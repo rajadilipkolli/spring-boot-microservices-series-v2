@@ -8,11 +8,14 @@ package com.example.e2e;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.example.e2e.config.E2EConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
+import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -30,11 +33,18 @@ class PyroscopeObservabilityE2ETest {
                 pyroscopeUrl != null && !pyroscopeUrl.isBlank(),
                 "Skipping Pyroscope E2E check: set -Dpyroscope.url or PYROSCOPE_URL to enable");
 
-        Response response =
-                given().baseUri(pyroscopeUrl).when().get("/ready").then().extract().response();
-
-        assertThat(response.statusCode()).isEqualTo(200);
-        assertThat(response.asString().toLowerCase()).contains("ready");
+        // Pyroscope's ingester can return 503 during its 15-second readiness grace period.
+        await("Pyroscope /ready")
+                .atMost(Duration.ofSeconds(30))
+                .pollInterval(Duration.ofSeconds(1))
+                .untilAsserted(() -> {
+                    Response response = given().baseUri(pyroscopeUrl).when().get("/ready");
+                    String body = response.asString();
+                    assertThat(response.statusCode())
+                            .as("Pyroscope /ready status (body: %s)", body)
+                            .isEqualTo(200);
+                    assertThat(body.toLowerCase(Locale.ROOT)).contains("ready");
+                });
     }
 
     @Test
