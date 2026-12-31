@@ -2,7 +2,7 @@
 
 ## 📖 Overview
 
-This document explains the mechanics behind Spring Security OAuth2 auto-configuration in the RetailStore WebApp built on **Java 25** and **Spring Boot 4.1.2**, revealing how properties automatically configure endpoints, filters, token exchange, and role mappings with **Keycloak 26.x**.
+This document explains the mechanics behind Spring Security OAuth2 auto-configuration in the RetailStore WebApp built on **Java 25** and **Spring Boot 4.2.1**, revealing how properties automatically configure endpoints, filters, token exchange, and role mappings with **Keycloak 26.x**.
 
 ---
 
@@ -617,11 +617,11 @@ public class OAuth2InspectionController {
 3. **Authorization code requests** are handled by **`OAuth2AuthorizationRequestRedirectFilter`**.
 4. **Token exchange** is handled by **`OAuth2AuthorizationCodeAuthenticationProvider`**.
 5. **Role Mapping**: Keycloak client roles (`ADMIN`, `OPERATOR`) in the token's `resource_access` claim are mapped to `ROLE_ADMIN` and `ROLE_OPERATOR` via `GrantedAuthoritiesMapper`.
-6. **Token Propagation**: Spring Boot 4.1.2 declarative HTTP interfaces use `OAuth2RestClientHttpServiceGroupConfigurer` to seamlessly propagate the Bearer token to API Gateway and downstream microservices.
+6. **Token Propagation**: Spring Boot 4.2.1 declarative HTTP interfaces use `OAuth2RestClientHttpServiceGroupConfigurer` to seamlessly propagate the Bearer token to API Gateway and downstream microservices.
 
 ### **The Magic Formula:**
 ```
 Properties → Auto-Configuration → Beans → Filters → Endpoints → OAuth2 Flow & Downstream Propagation
 ```
 
-This auto-configuration is what makes Spring Security OAuth2 in Spring Boot 4.1.2 so powerful - you get an enterprise-grade OAuth2 client implementation with role mapping and token propagation with minimal boilerplate!
+This auto-configuration is what makes Spring Security OAuth2 in Spring Boot 4.2.1 so powerful - you get an enterprise-grade OAuth2 client implementation with role mapping and token propagation with minimal boilerplate!

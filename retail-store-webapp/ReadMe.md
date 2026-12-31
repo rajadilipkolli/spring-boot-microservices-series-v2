@@ -7,7 +7,7 @@ Refer :: [YouTube Tutorial](https://www.youtube.com/watch?v=_2e7nfgH-u8)
 ## 🛠️ Tech Stack & Overview
 
 - **Java Version**: Java 25
-- **Spring Boot Version**: Spring Boot 4.1.2
+- **Spring Boot Version**: Spring Boot 4.2.1
 - **Security**: Spring Security with OAuth2 Client & OpenID Connect (OIDC)
 - **Identity Provider**: Keycloak 26.x (Port `9191`)
 - **Web Application**: RetailStore WebApp (Port `8080`)

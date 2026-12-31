@@ -1,6 +1,6 @@
 # RetailStore WebApp - Detailed Sequence Diagram
 
-Built with **Java 25**, **Spring Boot 4.1.2**, and **Keycloak 26.x**.
+Built with **Java 25**, **Spring Boot 4.2.1**, and **Keycloak 26.x**.
 
 ## Complete User Journey Flow
 
@@ -164,7 +164,7 @@ sequenceDiagram
 
 ## Key Architecture Components
 
-### 🔐 Security & Authentication (Spring Boot 4.1.2 & Java 25)
+### 🔐 Security & Authentication (Spring Boot 4.2.1 & Java 25)
 - **OAuth2 / OIDC**: Keycloak integration via Authorization Code Flow.
 - **JWT Tokens**: Verified via Keycloak JWKS endpoint (`http://localhost:9191/realms/retailstore/protocol/openid-connect/certs`).
 - **Required Roles**:

@@ -2,7 +2,7 @@
 
 ## 📖 Overview
 
-This document provides an in-depth analysis of the authentication and registration flows in the RetailStore WebApp built on **Java 25** and **Spring Boot 4.1.2**, mapping each sequence step to specific code components, configurations, and Keycloak integration points.
+This document provides an in-depth analysis of the authentication and registration flows in the RetailStore WebApp built on **Java 25** and **Spring Boot 4.2.1**, mapping each sequence step to specific code components, configurations, and Keycloak integration points.
 
 ## 🏗️ Architecture Components
 
@@ -414,7 +414,7 @@ sequenceDiagram
 
 ### 🔍 Token Management Code
 
-#### 1. **API Client Configuration (Spring Boot 4.1.2 RestClient & Interceptor)**
+#### 1. **API Client Configuration (Spring Boot 4.2.1 RestClient & Interceptor)**
 ```java
 // Location: src/main/java/com/example/retailstore/webapp/clients/ClientsConfig.java
 

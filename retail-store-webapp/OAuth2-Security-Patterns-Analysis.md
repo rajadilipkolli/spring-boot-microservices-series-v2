@@ -2,7 +2,7 @@
 
 ## 📖 Overview
 
-This document analyzes the OAuth2 security patterns used (and not used) in the RetailStore microservices project built on **Java 25** and **Spring Boot 4.1.2**, explaining the architectural decisions and their implications.
+This document analyzes the OAuth2 security patterns used (and not used) in the RetailStore microservices project built on **Java 25** and **Spring Boot 4.2.1**, explaining the architectural decisions and their implications.
 
 ---
 
@@ -124,7 +124,7 @@ sequenceDiagram
 
 ### 🔍 **Current Architecture Pattern**
 
-#### **JWT Token Forwarding (Spring Boot 4.1.2 RestClient & Interceptor)**
+#### **JWT Token Forwarding (Spring Boot 4.2.1 RestClient & Interceptor)**
 ```java
 // Location: src/main/java/com/example/retailstore/webapp/clients/ClientsConfig.java
 import org.springframework.security.oauth2.client.web.client.support.OAuth2RestClientHttpServiceGroupConfigurer;

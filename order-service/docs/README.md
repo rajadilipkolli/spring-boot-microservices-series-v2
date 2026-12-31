@@ -1,7 +1,7 @@
 # 📚 Order Service Deep Dive Documentation
 
 ## Overview
-This documentation provides an in-depth analysis of the Order Service microservice built with **Java 25**, **Spring Boot 4.1.2**, and **Spring Cloud 2025.1.4**, covering all major architectural patterns, implementation details, and code mappings to sequence diagrams.
+This documentation provides an in-depth analysis of the Order Service microservice built with **Java 25**, **Spring Boot 4.2.1**, and **Spring Cloud 2026.0.1**, covering all major architectural patterns, implementation details, and code mappings to sequence diagrams.
 
 ## 📋 Documentation Structure
 

@@ -109,7 +109,7 @@ Based on comprehensive analysis of the Order Service microservices architecture 
 ## 🔧 **Technical Leadership & Architecture**
 
 ### **Technology Stack Mastery**
-- **Led adoption** of **Java 25 (Virtual Threads)**, **Spring Boot 4.1.2**, **Spring Cloud 2025.1.4**, **Spring Modulith 2.1.2**, **Kafka Streams**, **PostgreSQL 18**, and **JobRunr 9.0.2** for modern microservices architecture
+- **Led adoption** of **Java 25 (Virtual Threads)**, **Spring Boot 4.2.1**, **Spring Cloud 2026.0.1**, **Spring Modulith 2.2.1**, **Kafka Streams**, **PostgreSQL 18**, and **JobRunr 9.0.2** for modern microservices architecture
 - **Architected data serialization** using **JSON with trusted packages**, **RocksDB storage**, and **changelog topics** for **durability** and **performance**
 - **Implemented comprehensive testing** strategy with **TopologyTestDriver**, **TestContainers**, and **integration tests**, achieving **>90% code coverage**
 

@@ -183,7 +183,7 @@ sequenceDiagram
 ## Key Architecture Components
 
 ### 🏗️ **Core Service Architecture**
-- **Runtime & Framework**: Java 25, Spring Boot 4.1.2, Spring Cloud 2025.1.4, Spring Modulith 2.1.2
+- **Runtime & Framework**: Java 25, Spring Boot 4.2.1, Spring Cloud 2026.0.1, Spring Modulith 2.2.1
 - **REST API**: Spring MVC with comprehensive CRUD and search operations
 - **Database**: PostgreSQL 18 with Liquibase migrations (XML format) and Hypersistence TSID generation
 - **Resilience**: Resilience4j 2.4.0 (Circuit Breaker, Rate Limiter, Bulkhead patterns)

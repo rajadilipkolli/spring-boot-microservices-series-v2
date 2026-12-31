@@ -220,6 +220,8 @@ jobs:
             export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npx playwright test
+      - store_test_results:
+          path: playwright-tests/test-results
       - store_artifacts:
           path: playwright-tests/playwright-report
           destination: playwright-report
@@ -343,9 +345,14 @@ jobs:
           name: Run Playwright UI E2E Tests
           no_output_timeout: 15m
           command: |
+            export WEBAPP_URL="https://retailstore.local"
+            export E2E_KEYCLOAK_ISSUER="https://keycloak.local/realms/retailstore"
+            export E2E_GATEWAY_URL="https://api.retailstore.local"
             export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
             cd playwright-tests
             npx playwright test
+      - store_test_results:
+          path: playwright-tests/test-results
       - store_artifacts:
           path: playwright-tests/playwright-report
           destination: playwright-report
@@ -423,16 +430,21 @@ jobs:
             raw = sys.stdin.read()
             try:
                 data = json.loads(raw)
-                names = data.get('flamebearer', {}).get('names', [])
-                levels = data.get('flamebearer', {}).get('levels', [])
+                fg = data.get('flamegraph') or data.get('flamebearer') or {}
+                names = fg.get('names', [])
+                levels = fg.get('levels', [])
                 totals = {}
                 for lvl in levels:
-                    for i in range(0, len(lvl), 4):
-                        self_val, name_idx = lvl[i + 1], lvl[i + 3]
+                    if isinstance(lvl, dict):
+                        vals = lvl.get('values', [])
+                    else:
+                        vals = lvl
+                    for i in range(0, len(vals), 4):
+                        self_val, name_idx = vals[i + 1], vals[i + 3]
                         if self_val > 0 and 0 <= name_idx < len(names):
                             totals[names[name_idx]] = totals.get(names[name_idx], 0) + self_val
                 if not totals:
-                    print(f'  (no frames; keys={list(data.keys())})')
+                    print(f'  (no frames; keys={list(data.keys())}, fg_keys={list(fg.keys())})')
                 for name, val in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:15]:
                     print(f'{val:>12}  {name}')
             except Exception as e:
@@ -451,24 +463,28 @@ jobs:
           path: gatling-reports.zip
           destination: gatling-reports.zip
       - run:
-          name: Tear down services
-          when: always
-          command: |
-            docker compose -f deployment/docker-compose-tools.yml down -v || true
-      - run:
           name: Collect and zip Docker diagnostics on failure
           when: on_fail
           command: |
             mkdir -p docker-diagnostics
             docker ps -a > docker-diagnostics/ps.txt 2>&1 || true
-            (cd deployment && docker compose ps -a) > docker-diagnostics/compose-ps.txt 2>&1 || true
-            for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service; do
-              (cd deployment && docker compose logs --no-color "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
+            docker stats --no-stream > docker-diagnostics/stats.txt 2>&1 || true
+            (cd deployment && docker compose -f docker-compose-tools.yml ps -a) > docker-diagnostics/compose-ps.txt 2>&1 || true
+            for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service pyroscope otel-collector prometheus tempo loki; do
+              (cd deployment && docker compose -f docker-compose-tools.yml logs --no-color "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
             done
+            (docker exec postgresql psql -U appuser -d appdb -c "SELECT state, count(*) FROM pg_stat_activity GROUP BY state; SELECT left(query, 120) AS query, calls, round(mean_exec_time::numeric, 2) AS mean_ms, round(total_exec_time::numeric, 2) AS total_ms FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15;") > docker-diagnostics/pg-stats.txt 2>&1 || true
+            (find gatling-tests/target/gatling -name simulation.log -exec grep -h "KO" {} + | sort | uniq -c | sort -rn | head -30) > docker-diagnostics/gatling-ko-summary.txt 2>&1 || true
+            cp /tmp/pyroscope-*.json docker-diagnostics/ 2>/dev/null || true
             zip -r docker-diagnostics.zip docker-diagnostics
       - store_artifacts:
           path: docker-diagnostics.zip
           destination: docker-diagnostics.zip
+      - run:
+          name: Tear down services
+          when: always
+          command: |
+            docker compose -f deployment/docker-compose-tools.yml down -v || true
       - run:
           name: Compare against performance baseline
           working_directory: gatling-tests

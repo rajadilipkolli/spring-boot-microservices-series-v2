@@ -422,7 +422,7 @@ Kubernetes Pod Definition:
 ### JVM Process Components
 
 ```java
-// Each pod runs a complete Spring Boot 4.1.2 application (Java 25) containing:
+// Each pod runs a complete Spring Boot 4.2.1 application (Java 25) containing:
 
 @SpringBootApplication
 public class OrderServiceApplication {

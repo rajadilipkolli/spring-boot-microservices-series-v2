@@ -52,6 +52,7 @@ collect_diagnostics() {
   kubectl get all,events,secretstores,externalsecrets,certificates,gateways,httproutes -n "$NAMESPACE" -o wide > "$DIAG_DIR/resources.txt" 2>&1 || true
   kubectl describe pods -n "$NAMESPACE" > "$DIAG_DIR/describe-pods.txt" 2>&1 || true
   kubectl get pods -A -o wide > "$DIAG_DIR/all-pods.txt" 2>&1 || true
+  kubectl get events -A --field-selector type=Warning --sort-by=.lastTimestamp > "$DIAG_DIR/warnings.txt" 2>&1 || true
   for pod in $(kubectl get pods -n "$NAMESPACE" -o jsonpath='{.items[*].metadata.name}' 2>/dev/null); do
     kubectl logs -n "$NAMESPACE" "$pod" --all-containers --tail=-1 > "$DIAG_DIR/logs/${pod}.log" 2>&1 || true
     kubectl logs -n "$NAMESPACE" "$pod" --all-containers --previous --tail=-1 > "$DIAG_DIR/logs/${pod}.previous.log" 2>&1 || true
@@ -736,6 +737,11 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
     exit 1
   fi
+  echo "=> Verifying orders topic partitions and stock consumer group lag..."
+  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders || true
+  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
+    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group stock --describe || true
   echo "Autoscaling triggered successfully!"
 fi
 

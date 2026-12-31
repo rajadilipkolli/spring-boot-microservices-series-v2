@@ -2,7 +2,7 @@
 
 ## 📖 Overview
 
-JWKS (JSON Web Key Set) are cryptographic keys used to verify JWT token signatures. This document explains how they operate within the RetailStore architecture built on **Java 25** and **Spring Boot 4.1.2**, using **Keycloak 26.x** as the OAuth2 / OpenID Connect Identity Provider.
+JWKS (JSON Web Key Set) are cryptographic keys used to verify JWT token signatures. This document explains how they operate within the RetailStore architecture built on **Java 25** and **Spring Boot 4.2.1**, using **Keycloak 26.x** as the OAuth2 / OpenID Connect Identity Provider.
 
 ---
 
@@ -60,7 +60,7 @@ sequenceDiagram
     participant Service as 🔧 Resource Server
     participant JWKS as 🔑 JWKS Endpoint (/certs)
 
-    Note over KC, Service: JWT Signature Verification Flow (Java 25 / Spring Boot 4.1.2)
+    Note over KC, Service: JWT Signature Verification Flow (Java 25 / Spring Boot 4.2.1)
 
     KC->>KC: Sign Token with Private Key (RS256)
     KC-->>WebApp: Returns Access Token + ID Token
@@ -104,7 +104,7 @@ sequenceDiagram
 }
 ```
 
-### 2. **Spring Security Auto-Configuration (Spring Boot 4.1.2 & Java 25)**
+### 2. **Spring Security Auto-Configuration (Spring Boot 4.2.1 & Java 25)**
 
 **In `retailstore-webapp` (OAuth2 Client)**:
 ```properties

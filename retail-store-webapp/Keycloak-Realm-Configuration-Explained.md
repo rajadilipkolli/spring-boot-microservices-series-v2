@@ -2,7 +2,7 @@
 
 ## 📖 Overview
 
-This document explains the realm configuration, client registration process, and token sharing across the microservices ecosystem built on **Java 25**, **Spring Boot 4.1.2**, and **Keycloak 26.x**.
+This document explains the realm configuration, client registration process, and token sharing across the microservices ecosystem built on **Java 25**, **Spring Boot 4.2.1**, and **Keycloak 26.x**.
 
 ---
 
@@ -196,7 +196,7 @@ Backend services use JWT validation via `issuer-uri` without registering separat
 spring.security.oauth2.resourceserver.jwt.issuer-uri=http://localhost:9191/realms/retailstore
 ```
 
-In `retailstore-webapp`, outgoing calls use Spring Boot 4.1.2 RestClient HTTP service clients (`@ImportHttpServices`) configured with `OAuth2ClientHttpRequestInterceptor` to attach the logged-in user's Bearer token.
+In `retailstore-webapp`, outgoing calls use Spring Boot 4.2.1 RestClient HTTP service clients (`@ImportHttpServices`) configured with `OAuth2ClientHttpRequestInterceptor` to attach the logged-in user's Bearer token.
 
 ---
 

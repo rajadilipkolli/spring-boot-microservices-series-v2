@@ -257,7 +257,7 @@ sequenceDiagram
 ## Key Architecture Components
 
 ### 🏗️ **Core Service Architecture**
-- **Runtime & Framework**: Java 25, Spring Boot 4.1.2, Spring Cloud 2025.1.4
+- **Runtime & Framework**: Java 25, Spring Boot 4.2.1, Spring Cloud 2026.0.1
 - **Port & Context**: Runs on port `18085` with context path `/payment-service`
 - **Main Class**: `com.example.paymentservice.PaymentApplication`
 - **REST API**: Spring MVC with comprehensive customer CRUD operations and order proxy client
