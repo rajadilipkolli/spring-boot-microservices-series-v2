@@ -316,6 +316,12 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!-- Keep Liquibase's Commons IO version when QuickPerf is on the test classpath. -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>2.22.0</version>
+            </dependency>
             <dependency>
                 <groupId>org.quickperf</groupId>
                 <artifactId>quick-perf-bom</artifactId>
