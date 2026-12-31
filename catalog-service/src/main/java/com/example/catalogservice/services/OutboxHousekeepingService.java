@@ -12,6 +12,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicLong;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 public class OutboxHousekeepingService {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxHousekeepingService.class);
+    private static final Duration HOUSEKEEPING_TIMEOUT = Duration.ofSeconds(30);
 
     private final OutboxEventRepository outboxEventRepository;
     private final ApplicationProperties properties;
@@ -89,7 +91,7 @@ public class OutboxHousekeepingService {
                 .doOnNext(failedCount::set)
                 .doOnError(ex -> log.warn("Failed to refresh outbox metrics", ex))
                 .onErrorComplete()
-                .block();
+                .block(HOUSEKEEPING_TIMEOUT);
     }
 
     /**
@@ -108,7 +110,7 @@ public class OutboxHousekeepingService {
                 .doOnSuccess(v -> log.info("Successfully cleaned up {} old published events", v))
                 .doOnError(e -> log.error("Error during outbox cleanup", e))
                 .onErrorComplete()
-                .block();
+                .block(HOUSEKEEPING_TIMEOUT);
     }
 
     /**
@@ -128,7 +130,7 @@ public class OutboxHousekeepingService {
                 .doOnSuccess(v -> log.info("Successfully cleaned up {} old failed events", v))
                 .doOnError(e -> log.error("Error during failed outbox cleanup", e))
                 .onErrorComplete()
-                .block();
+                .block(HOUSEKEEPING_TIMEOUT);
     }
 
     /**
@@ -151,6 +153,6 @@ public class OutboxHousekeepingService {
                 })
                 .doOnError(ex -> log.error("Error occurred while reaping outbox events", ex))
                 .onErrorComplete()
-                .block();
+                .block(HOUSEKEEPING_TIMEOUT);
     }
 }
