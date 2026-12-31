@@ -90,9 +90,9 @@ spring:
   http:
     clients:
       imperative:
-        factory: jdk
-      connect-timeout: PT3S
-      read-timeout: PT5S
+        factory: http_components
+      connect-timeout: PT10S
+      read-timeout: PT15S
   testcontainers:
     beans:
       startup: parallel
