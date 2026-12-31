@@ -3,6 +3,7 @@ kind: Kustomization
 resources:
   - ../../base
   - otel-lgtm.yaml
+  - pyroscope.yaml
 patches:
   - target:
       kind: Deployment

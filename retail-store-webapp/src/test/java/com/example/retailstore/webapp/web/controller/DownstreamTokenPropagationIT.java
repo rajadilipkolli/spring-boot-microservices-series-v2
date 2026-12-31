@@ -167,7 +167,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
         ProductResponse productResponse = new ProductResponse(
                 50L, "PROD-NEW", "Product Name", "Product Description", null, BigDecimal.valueOf(29.99), true);
 
-        gatewayServiceMock.stubFor(post(urlEqualTo("/catalog-service/api/catalog"))
+        gatewayServiceMock.stubFor(post(urlEqualTo("/catalog-service/api/catalog?failIfExists=true"))
                 .willReturn(aResponse()
                         .withStatus(HttpStatus.OK.value())
                         .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
@@ -195,7 +195,7 @@ class DownstreamTokenPropagationIT extends AbstractIntegrationTest {
 
         gatewayServiceMock.verify(
                 1,
-                postRequestedFor(urlEqualTo("/catalog-service/api/catalog"))
+                postRequestedFor(urlEqualTo("/catalog-service/api/catalog?failIfExists=true"))
                         .withHeader(HttpHeaders.AUTHORIZATION, equalTo("Bearer " + tokenValue))
                         .withHeader("X-Tenant-Id", equalTo("default")));
     }

@@ -1,0 +1,139 @@
+{
+  "title": "Kafka Backpressure & Consumer Lag",
+  "uid": "kafka-backpressure-lag",
+  "tags": ["kafka", "sre", "lag", "backpressure"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "consumer_group",
+        "type": "query",
+        "label": "Consumer Group",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus-micro-service"
+        },
+        "query": "label_values(kafka_consumer_group_lag, group)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2
+      },
+      {
+        "name": "topic",
+        "type": "query",
+        "label": "Topic",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus-micro-service"
+        },
+        "query": "label_values(kafka_consumer_group_lag, topic)",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Consumer Group Lag (Total)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-micro-service" },
+      "targets": [
+        {
+          "expr": "sum by (group, topic) (kafka_consumer_group_lag{group=~\"$consumer_group\", topic=~\"$topic\"})",
+          "legendFormat": "{{group}} / {{topic}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 500 },
+              { "color": "red", "value": 1000 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Lag Growth Rate (Backpressure)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-micro-service" },
+      "targets": [
+        {
+          "expr": "deriv(sum by (group, topic) (kafka_consumer_group_lag{group=~\"$consumer_group\", topic=~\"$topic\"})[5m:])",
+          "legendFormat": "{{group}} / {{topic}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Partition Skew (Max vs Median Lag)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-micro-service" },
+      "targets": [
+        {
+          "expr": "max by (group, topic) (kafka_consumer_group_lag{group=~\"$consumer_group\", topic=~\"$topic\"})",
+          "legendFormat": "max {{group}} / {{topic}}",
+          "refId": "A"
+        },
+        {
+          "expr": "quantile by (group, topic) (0.5, kafka_consumer_group_lag{group=~\"$consumer_group\", topic=~\"$topic\"})",
+          "legendFormat": "p50 {{group}} / {{topic}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Consumer Rebalance Rate",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-micro-service" },
+      "targets": [
+        {
+          "expr": "sum by (client_id) (rate(kafka_consumer_coordinator_rebalance_total[5m]))",
+          "legendFormat": "{{client_id}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        }
+      }
+    }
+  ],
+  "links": [
+    {
+      "title": "Kafka Lag Runbook",
+      "type": "link",
+      "url": "docs/runbooks/kafka-lag.md",
+      "targetBlank": true
+    }
+  ]
+}

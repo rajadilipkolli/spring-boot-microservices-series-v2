@@ -1,0 +1,147 @@
+rule_files:
+  - slo-rules.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: Critical burn rate fires only when both 5m and 1h exceed 14.4x
+    interval: 1m
+    input_series:
+      - series: 'sli:http_error:ratio_rate5m{job="order-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate1h{job="order-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate5m{job="catalog-service"}'
+        values: '0.02+0x10'
+      - series: 'sli:http_error:ratio_rate1h{job="catalog-service"}'
+        values: '0.0001+0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ErrorBudgetBurnCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: availability
+              job: order-service
+            exp_annotations:
+              summary: "Critical SLO error budget burn on order-service"
+              description: "order-service is burning its availability error budget at >14.4x over both 5m and 1h windows."
+              runbook_url: "docs/sre/error-budget-policy.md"
+
+  - name: Healthy traffic triggers no SLO alerts
+    interval: 1m
+    input_series:
+      - series: 'sli:http_error:ratio_rate5m{job="order-service"}'
+        values: '0.0002+0x15'
+      - series: 'sli:http_error:ratio_rate1h{job="order-service"}'
+        values: '0.0002+0x15'
+      - series: 'sli:http_latency_p95:seconds_5m{job="order-service"}'
+        values: '0.18+0x15'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ErrorBudgetBurnCritical
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: OrderApiP95LatencySloBreach
+        exp_alerts: []
+
+  - name: Order API P95 latency SLO breach fires after 10m
+    interval: 1m
+    input_series:
+      - series: 'sli:http_latency_p95:seconds_5m{job="order-service"}'
+        values: '0.45+0x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: OrderApiP95LatencySloBreach
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: latency-p95-350ms
+              job: order-service
+            exp_annotations:
+              summary: "Order API P95 latency SLO breach"
+              description: "order-service P95 latency has exceeded 350ms for 10 minutes."
+              runbook_url: "docs/runbooks/high-latency.md"
+
+
+  - name: Payment burns faster than order at the same error rate
+    interval: 1m
+    input_series:
+      - series: 'sli:http_error:ratio_rate5m{job="payment-service"}'
+        values: '0.008+0x40'
+      - series: 'sli:http_error:ratio_rate5m{job="order-service"}'
+        values: '0.008+0x40'
+      - series: 'sli:http_error:ratio_rate30m{job="payment-service"}'
+        values: '0.004+0x40'
+      - series: 'sli:http_error:ratio_rate30m{job="order-service"}'
+        values: '0.004+0x40'
+      - series: 'sli:http_error:ratio_rate1h{job="payment-service"}'
+        values: '0.008+0x40'
+      - series: 'sli:http_error:ratio_rate1h{job="order-service"}'
+        values: '0.008+0x40'
+      - series: 'sli:http_error:ratio_rate6h{job="payment-service"}'
+        values: '0.004+0x40'
+      - series: 'sli:http_error:ratio_rate6h{job="order-service"}'
+        values: '0.004+0x40'
+      - series: 'sli:http_error:ratio_rate3d{job="payment-service"}'
+        values: '0.002+0x40'
+      - series: 'sli:http_error:ratio_rate3d{job="order-service"}'
+        values: '0.002+0x40'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ErrorBudgetBurnCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: availability
+              job: payment-service
+            exp_annotations:
+              summary: "Critical SLO error budget burn on payment-service"
+              description: "payment-service is burning its availability error budget at >14.4x over both 5m and 1h windows."
+              runbook_url: "docs/sre/error-budget-policy.md"
+      - eval_time: 35m
+        alertname: ErrorBudgetBurnHigh
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              slo: availability
+              job: payment-service
+            exp_annotations:
+              summary: "High SLO error budget burn on payment-service"
+              description: "payment-service is burning its availability error budget at >6x over both 30m and 6h windows."
+              runbook_url: "docs/sre/error-budget-policy.md"
+      - eval_time: 35m
+        alertname: ErrorBudgetBurnWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              slo: availability
+              job: payment-service
+            exp_annotations:
+              summary: "Sustained SLO error budget burn on payment-service"
+              description: "payment-service is burning its availability error budget at >3x over both 6h and 3d windows."
+              runbook_url: "docs/sre/error-budget-policy.md"
+
+  - name: Availability excludes health and administration traffic and counts unexpected 4xx as failures
+    interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/orders",status="200"}'
+        values: '0+5x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/orders",status="422"}'
+        values: '0+1x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/orders",status="429"}'
+        values: '0+2x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/orders",status="408"}'
+        values: '0+1x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/orders",status="503"}'
+        values: '0+3x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/order-service/actuator/health",status="200"}'
+        values: '0+100x6'
+      - series: 'http_server_requests_seconds_count{job="order-service",uri="/api/admin/replay",status="503"}'
+        values: '0+100x6'
+    promql_expr_test:
+      - expr: sli:http_error:ratio_rate5m
+        eval_time: 5m
+        exp_samples:
+          - labels: 'sli:http_error:ratio_rate5m{job="order-service"}'
+            value: 0.5

@@ -19,9 +19,16 @@ scrape_configs:
       - targets: [ 'keycloak:9000' ]
         labels:
           application: 'keycloak'
+  - job_name: 'kafka-exporter'
+    scrape_interval: 5s
+    static_configs:
+      - targets: [ 'kafka-exporter:9308' ]
+        labels:
+          application: 'kafka'
 
 rule_files:
   - 'alert-rules.yml'
+  - 'slo-rules.yml'
 
 alerting:
   alertmanagers:

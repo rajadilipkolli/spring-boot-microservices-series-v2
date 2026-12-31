@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.example.retailstore.webapp.clients.catalog.CatalogServiceClient;
 import com.example.retailstore.webapp.clients.catalog.ProductCursorResponse;
+import com.example.retailstore.webapp.clients.catalog.ProductExistsResponse;
 import com.example.retailstore.webapp.clients.catalog.ProductRequest;
 import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.config.SecurityConfig;
@@ -165,6 +166,21 @@ class ProductControllerTest {
                 .andExpect(jsonPath("$.price", is(40.99)));
     }
 
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void createProduct_shouldReturnConflictWhenProductCodeAlreadyExists() throws Exception {
+        ProductRequest productRequest = new ProductRequest(
+                "PROD-1,PROD-2", "Duplicate Product", "Desc", "image.jpg", BigDecimal.valueOf(10.00));
+        when(catalogServiceClient.createProduct(productRequest))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.CONFLICT, "Conflict", null, null, null));
+
+        mockMvc.perform(post("/api/products")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonMapper.writeValueAsString(productRequest)))
+                .andExpect(status().isConflict());
+    }
+
     /**
      * Verifies an authenticated product creation request without a CSRF token is forbidden.
      */
@@ -178,6 +194,18 @@ class ProductControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(jsonMapper.writeValueAsString(productRequest)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser
+    void productExists_shouldReturnExistsFlag() throws Exception {
+        when(catalogServiceClient.productExists("PROD-1,PROD-2")).thenReturn(new ProductExistsResponse(true));
+
+        mockMvc.perform(get("/api/products/exists")
+                        .param("productCode", "PROD-1,PROD-2")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exists", is(true)));
     }
 
     @Test

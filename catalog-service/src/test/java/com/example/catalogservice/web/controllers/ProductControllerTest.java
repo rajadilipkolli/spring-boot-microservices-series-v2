@@ -547,6 +547,29 @@ class ProductControllerTest {
         verify(productService).productExistsByProductCodes(codes);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCheckCommaContainingCodeAsOneValue(boolean exists) {
+        var codes = List.of("A,B");
+        given(productService.productExistsByProductCodes(codes)).willReturn(Mono.just(exists));
+
+        webTestClient
+                .get()
+                .uri(uriBuilder ->
+                        uriBuilder
+                                .path("/api/catalog/exists")
+                                .queryParam("productCode", "A,B")
+                                .build())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.exists")
+                .isEqualTo(exists);
+
+        verify(productService).productExistsByProductCodes(codes);
+    }
+
     @Test
     void shouldReturnFalseWhenProductsDoNotExist() {
         var codes = List.of("missing");

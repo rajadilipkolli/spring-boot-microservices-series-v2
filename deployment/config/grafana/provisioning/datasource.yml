@@ -4,6 +4,7 @@ deleteDatasources:
   - name: Prometheus
   - name: Tempo
   - name: Loki
+  - name: Pyroscope
 
 datasources:
   - name: Prometheus
@@ -53,6 +54,11 @@ datasources:
         datasourceUid: loki-micro-service
       serviceMap:
         datasourceUid: prometheus-micro-service
+      tracesToProfiles:
+        datasourceUid: pyroscope-micro-service
+        profileTypeId: 'process_cpu:cpu:nanoseconds:cpu:nanoseconds'
+        customQuery: false
+        tags: [ { key: 'service.name', value: 'service_name' } ]
       search:
         hide: false
       nodeGraph:
@@ -72,3 +78,12 @@ datasources:
           matcherRegex: \[.+,(.+?),
           name: traceId
           url: $${__value.raw}
+  - name: Pyroscope
+    type: grafana-pyroscope-datasource
+    uid: pyroscope-micro-service
+    access: proxy
+    url: http://pyroscope:4040
+    basicAuth: false
+    isDefault: false
+    version: 1
+    editable: true

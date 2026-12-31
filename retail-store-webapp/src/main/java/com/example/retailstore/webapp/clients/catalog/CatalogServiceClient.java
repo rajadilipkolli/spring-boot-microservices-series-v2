@@ -32,6 +32,16 @@ public interface CatalogServiceClient {
      * @return the created product returned by the catalog service
      */
     @ClientRegistrationId("retailstore-webapp")
-    @PostExchange("/api/catalog")
+    @PostExchange("/api/catalog?failIfExists=true")
     ProductResponse createProduct(@RequestBody ProductRequest productRequest);
+
+    /**
+     * Checks whether the supplied product code already exists in the current tenant's catalog.
+     *
+     * @param productCode product code to check
+     * @return response indicating whether the product code exists
+     */
+    @ClientRegistrationId("retailstore-webapp")
+    @GetExchange("/api/catalog/exists")
+    ProductExistsResponse productExists(@RequestParam String productCode);
 }

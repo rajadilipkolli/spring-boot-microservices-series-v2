@@ -113,11 +113,11 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000"]
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; echo -e 'GET /actuator/health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3; grep 'HTTP/1.1 200' <&3"]
       interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 20s
+      timeout: 15s
+      retries: 5
+      start_period: 45s
     networks:
     - microservice-network
 
@@ -330,8 +330,15 @@ services:
     - OTEL_SERVICE_NAME=catalog-service
     - OTEL_RESOURCE_ATTRIBUTES=service.name=catalog-service,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
     - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar
+    - PYROSCOPE_APPLICATION_NAME=catalog-service
+    - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
+    - PYROSCOPE_PROFILER_EVENT=itimer
+    - PYROSCOPE_PROFILER_ALLOC=512k
+    - PYROSCOPE_PROFILER_LOCK=10ms
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
+    volumes:
+    - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     restart: unless-stopped
 
   inventory-service:
@@ -364,8 +371,15 @@ services:
     - OTEL_SERVICE_NAME=inventory-service
     - OTEL_RESOURCE_ATTRIBUTES=service.name=inventory-service,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
     - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar
+    - PYROSCOPE_APPLICATION_NAME=inventory-service
+    - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
+    - PYROSCOPE_PROFILER_EVENT=itimer
+    - PYROSCOPE_PROFILER_ALLOC=512k
+    - PYROSCOPE_PROFILER_LOCK=10ms
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M -Xmx400m
+    volumes:
+    - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     restart: unless-stopped
 
   order-service:
@@ -399,8 +413,15 @@ services:
     - OTEL_SERVICE_NAME=order-service
     - OTEL_RESOURCE_ATTRIBUTES=service.name=order-service,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
     - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar
+    - PYROSCOPE_APPLICATION_NAME=order-service
+    - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
+    - PYROSCOPE_PROFILER_EVENT=itimer
+    - PYROSCOPE_PROFILER_ALLOC=512k
+    - PYROSCOPE_PROFILER_LOCK=10ms
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
+    volumes:
+    - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     restart: unless-stopped
 
   payment-service:
@@ -434,8 +455,15 @@ services:
     - OTEL_SERVICE_NAME=payment-service
     - OTEL_RESOURCE_ATTRIBUTES=service.name=payment-service,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
     - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar
+    - PYROSCOPE_APPLICATION_NAME=payment-service
+    - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
+    - PYROSCOPE_PROFILER_EVENT=itimer
+    - PYROSCOPE_PROFILER_ALLOC=512k
+    - PYROSCOPE_PROFILER_LOCK=10ms
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
+    volumes:
+    - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     restart: unless-stopped
 
   retailstore-webapp:
@@ -454,8 +482,15 @@ services:
     - KEYCLOAK_ADMIN_USERNAME=admin
     - KEYCLOAK_ADMIN_PASSWORD=admin1234
     - OAUTH2_CLIENT_SECRET=${OAUTH2_CLIENT_SECRET:-demo-throwaway-oauth-secret}
-    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar
+    - PYROSCOPE_APPLICATION_NAME=retail-store-webapp
+    - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
+    - PYROSCOPE_PROFILER_EVENT=itimer
+    - PYROSCOPE_PROFILER_ALLOC=512k
+    - PYROSCOPE_PROFILER_LOCK=10ms
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M -Xmx400m
+    volumes:
+    - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     ports:
     - "8080:8080"
     networks:
@@ -535,6 +570,27 @@ services:
     networks:
     - microservice-network
 
+  pyroscope:
+    image: grafana/pyroscope:1.10.0
+    container_name: pyroscope
+    command: ["server"]
+    ports:
+    - "4040:4040"
+    networks:
+    - microservice-network
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    container_name: kafka-exporter
+    command: ["--kafka.server=broker:29092"]
+    ports:
+    - "9308:9308"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks:
+    - microservice-network
+
   prometheus:
     image: prom/prometheus:v3.17.0
     container_name: prometheus
@@ -542,11 +598,15 @@ services:
     command:
     - --web.enable-remote-write-receiver
     - --config.file=/etc/prometheus/prometheus.yml
+    - --storage.tsdb.retention.time=35d
+    - --storage.tsdb.path=/prometheus
     ports:
     - "9090:9090"
     volumes:
+    - prometheus-data:/prometheus
     - ./config/prometheus/config/prometheus.yml:/etc/prometheus/prometheus.yml
     - ./config/prometheus/config/alert-rules.yml:/etc/prometheus/alert-rules.yml
+    - ./config/prometheus/config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
     networks:
     - microservice-network
     healthcheck:
@@ -614,6 +674,7 @@ networks:
   microservice-network:
 
 volumes:
+  prometheus-data:
   redis_data:
   postgres_data:
     driver: local

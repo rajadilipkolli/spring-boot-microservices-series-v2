@@ -1,10 +1,12 @@
 package com.example.retailstore.webapp.web.controller;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.matching;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -15,6 +17,8 @@ import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.common.AbstractIntegrationTest;
 import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -90,7 +94,7 @@ class ProductControllerIT extends AbstractIntegrationTest {
     @Test
     void testCreateProduct() {
         // Example stub for catalog service
-        gatewayServiceMock.stubFor(post(urlEqualTo("/catalog-service/api/catalog"))
+        gatewayServiceMock.stubFor(post(urlEqualTo("/catalog-service/api/catalog?failIfExists=true"))
                 .willReturn(aResponse()
                         .withHeader("Content-Type", "application/json")
                         .withBody("""
@@ -131,6 +135,28 @@ class ProductControllerIT extends AbstractIntegrationTest {
                     assertThat(response.price()).isEqualByComparingTo(BigDecimal.valueOf(19.99));
                     assertThat(response.inStock()).isTrue();
                 });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void checksLiteralProductCodeThroughCatalogClient(boolean exists) {
+        gatewayServiceMock.stubFor(get(urlPathEqualTo("/catalog-service/api/catalog/exists"))
+                .withQueryParam("productCode", equalTo("A,B"))
+                .willReturn(aResponse()
+                        .withHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                        .withBody("{\"exists\":" + exists + "}")));
+
+        mockMvcTester
+                .get()
+                .uri("/api/products/exists?productCode={code}", "A,B")
+                .with(oidcLogin()
+                        .clientRegistration(clientRegistration())
+                        .idToken(token -> token.claim("tenant_id", "default")))
+                .assertThat()
+                .hasStatus(HttpStatus.OK)
+                .bodyJson()
+                .extractingPath("$.exists")
+                .isEqualTo(exists);
     }
 
     @Test

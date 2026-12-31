@@ -14,3 +14,4 @@ jobs:
     uses: ./.github/workflows/end-to-end-tests.yml
     with:
       compose_file: 'deployment/docker-compose-tools.yml'
+      extra_maven_args: '-Dpyroscope.url=http://localhost:4040'
