@@ -355,7 +355,8 @@ jobs:
               https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
             cd deployment
             TRACING_PROBABILITY=0.1 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.1 \
-              docker compose -f docker-compose-tools.yml up -d
+              PYROSCOPE_PROFILER_ALLOC="" PYROSCOPE_PROFILER_LOCK="" \
+              docker compose -f docker-compose-tools.yml --profile terraform up -d
             docker ps -a
       - run:
           name: Run Gatling tests
@@ -365,7 +366,7 @@ jobs:
             echo "Running Gatling tests via run-tests.sh"
             chmod +x ./run-tests.sh || true
             echo "Running full test tier for push"
-            ./run-tests.sh
+            KEYCLOAK_URL=http://localhost:9191 ./run-tests.sh
       - run:
           name: Print Pyroscope hot-path report
           when: always
@@ -411,6 +412,11 @@ jobs:
       - store_artifacts:
           path: gatling-reports.zip
           destination: gatling-reports.zip
+      - run:
+          name: Tear down services
+          when: always
+          command: |
+            docker compose -f deployment/docker-compose-tools.yml down -v || true
       - run:
           name: Collect and zip Docker diagnostics on failure
           when: on_fail

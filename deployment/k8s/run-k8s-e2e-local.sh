@@ -681,6 +681,10 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     exit 1
   fi
 
+  # Ensure orders topic has multiple partitions so KEDA can scale inventory-service above 1 replica.
+  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
+    bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 3 || true
+
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   # Defer cancellation until the load process group is registered for cleanup.
   load_start_status=0

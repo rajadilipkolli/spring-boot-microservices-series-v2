@@ -333,8 +333,8 @@ services:
     - PYROSCOPE_APPLICATION_NAME=catalog-service
     - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
     - PYROSCOPE_PROFILER_EVENT=itimer
-    - PYROSCOPE_PROFILER_ALLOC=512k
-    - PYROSCOPE_PROFILER_LOCK=10ms
+    - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
+    - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
     volumes:
@@ -374,8 +374,8 @@ services:
     - PYROSCOPE_APPLICATION_NAME=inventory-service
     - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
     - PYROSCOPE_PROFILER_EVENT=itimer
-    - PYROSCOPE_PROFILER_ALLOC=512k
-    - PYROSCOPE_PROFILER_LOCK=10ms
+    - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
+    - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M -Xmx400m
     volumes:
@@ -416,8 +416,8 @@ services:
     - PYROSCOPE_APPLICATION_NAME=order-service
     - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
     - PYROSCOPE_PROFILER_EVENT=itimer
-    - PYROSCOPE_PROFILER_ALLOC=512k
-    - PYROSCOPE_PROFILER_LOCK=10ms
+    - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
+    - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
     volumes:
@@ -458,8 +458,8 @@ services:
     - PYROSCOPE_APPLICATION_NAME=payment-service
     - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
     - PYROSCOPE_PROFILER_EVENT=itimer
-    - PYROSCOPE_PROFILER_ALLOC=512k
-    - PYROSCOPE_PROFILER_LOCK=10ms
+    - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
+    - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M
     volumes:
@@ -485,8 +485,8 @@ services:
     - PYROSCOPE_APPLICATION_NAME=retail-store-webapp
     - PYROSCOPE_SERVER_ADDRESS=http://pyroscope:4040
     - PYROSCOPE_PROFILER_EVENT=itimer
-    - PYROSCOPE_PROFILER_ALLOC=512k
-    - PYROSCOPE_PROFILER_LOCK=10ms
+    - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
+    - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
       -XX:MaxDirectMemorySize=64M -Xmx400m
     volumes:
