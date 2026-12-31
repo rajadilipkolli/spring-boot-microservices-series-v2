@@ -2,11 +2,11 @@
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:7be7903544b5cae312df4e9231ae0c04b8750d2684eafc9cbb731ef7aeacebd8 -->
+<!-- coderabbit-ai-generated-section:v1:0962f7bce3aaac7e8c6cadbcbb368362a3c4b0acb5fc564e592698257071bd5e -->
 
 - **Service Name**: `catalog-service`
 - **Service Prefix**: `CAT`
-- **Specification Version**: `1.1.1`
+- **Specification Version**: `1.1.2`
 - **Specification Status**: `Approved`
 - **Owner / Team**: Commerce Platform Squad
 - **Repository Location**: `catalog-service/`
@@ -62,9 +62,12 @@ It enriches product reads with stock availability from `inventory-service` via `
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:add6f58ed190106252c76fc50388a13e839daa251a61fdc7f39824db44d836e8 -->
+<!-- coderabbit-ai-generated-section:v1:a247a1a0384cf511fa88cfd4322bab103481ce7dca5fc4da08a48fca9ef99653 -->
 
 ## 3. Change Log
+
+### [1.1.2] - 2026-12-31
+- Documented the response to an empty bulk existence check.
 
 ### [1.1.1] - 2026-12-26
 - **Fixed**: Clarified inventory breaker outcomes and repeated product creation requests.

@@ -376,9 +376,17 @@ public class ProductService {
      */
     public Mono<Boolean> productExistsByProductCodes(List<String> productCodes) {
         log.info("checking if products Exists :{}", productCodes);
+        List<String> normalizedCodes =
+                productCodes.stream()
+                        .map(code -> code.toUpperCase(Locale.ROOT))
+                        .distinct()
+                        .toList();
+        if (normalizedCodes.isEmpty()) {
+            return Mono.just(true);
+        }
         return productRepository
-                .countDistinctByProductCodeAllIgnoreCaseInAndDeletedFalse(productCodes)
-                .map(count -> count == productCodes.size());
+                .countDistinctByProductCodeAllIgnoreCaseInAndDeletedFalse(normalizedCodes)
+                .map(count -> count == normalizedCodes.size());
     }
 
     /**

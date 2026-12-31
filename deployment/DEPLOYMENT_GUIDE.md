@@ -44,7 +44,15 @@ deployment/
 docker-compose -f docker-compose.yml up -d
 ```
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:8da8e3ba394f85c2e22a729979a305aed4f09f6edeca32c61621d629d2fd6b43 -->
+
 ### Option 2: Full Stack with Observability (Recommended)
+
+From the repository root, [download the Pyroscope Java agent](config/pyroscope/README.md#download-the-agent). Then run the following command from the `deployment/` directory:
+
+<!-- /coderabbit-ai-generated:v1 -->
 ```bash
 docker-compose -f docker-compose-tools.yml up -d
 ```
