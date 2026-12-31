@@ -162,6 +162,17 @@ const getCartTotal = function() {
     return calculateTotal(localCachedCart);
 }
 
-document.getElementById('logoutForm')?.addEventListener('submit', () => {
-    deleteCart();
+const logoutForm = document.getElementById('logoutForm');
+let logoutPending = false;
+logoutForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (logoutPending) return;
+    logoutPending = true;
+
+    // Finish the cart requests while the session is still valid.
+    try {
+        await deleteCart();
+    } finally {
+        logoutForm.submit();
+    }
 });

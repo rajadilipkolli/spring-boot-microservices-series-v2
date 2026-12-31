@@ -327,8 +327,14 @@ test.describe('RetailStore E2E Flows', () => {
       // Wait for the OIDC logout redirect chain (webapp -> Keycloak end_session -> / -> /login)
       // to finish before navigating again; otherwise loginWithKeycloak's page.goto('/login')
       // aborts the logout request before Keycloak clears the SSO session cookie.
-      await page.getByRole('button', { name: /Logout/i }).click();
-      await page.waitForURL(/\/login$/);
+      const [logoutResponse] = await Promise.all([
+        page.waitForResponse((response) =>
+          new URL(response.url()).pathname === '/logout' && response.request().method() === 'POST',
+        ),
+        page.getByRole('button', { name: /Logout/i }).click(),
+      ]);
+      expect(logoutResponse.status(), 'webapp logout redirects to Keycloak').toBe(302);
+      await expect(page).toHaveURL(/\/login$/);
       await loginWithKeycloak(page, tenantUser, 'Password@123');
       const tenantProductsResp = await page.goto('/products');
       expect(tenantProductsResp?.status()).toBe(200);
