@@ -347,6 +347,9 @@ jobs:
           name: Start up services via Docker Compose
           no_output_timeout: 15m
           command: |
+            mkdir -p deployment/config/pyroscope
+            curl -fSL -o deployment/config/pyroscope/pyroscope.jar \
+              https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
             cd deployment
             TRACING_PROBABILITY=0.1 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.1 \
               docker compose -f docker-compose-tools.yml up -d
