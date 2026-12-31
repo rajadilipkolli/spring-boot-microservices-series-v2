@@ -41,6 +41,7 @@ class ProductServiceConcurrencyIT extends AbstractIntegrationTest {
                 .verifyComplete();
         StepVerifier.create(productRepository.deleteByProductCodeAllIgnoreCase(TEST_PRODUCT_CODE_3))
                 .verifyComplete();
+        queryCounter.reset();
     }
 
     @AfterEach
@@ -152,6 +153,10 @@ class ProductServiceConcurrencyIT extends AbstractIntegrationTest {
                     assertThat(response.productCode()).isEqualTo(TEST_PRODUCT_CODE);
                 })
                 .verifyComplete();
+
+        assertThat(queryCounter.insertCount()).isEqualTo(1);
+        assertThat(queryCounter.updateCount()).isEqualTo(1);
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     /** Verifies duplicate-product conflict details and idempotent saves for competing requests. */

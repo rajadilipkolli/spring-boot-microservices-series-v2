@@ -27,15 +27,20 @@ class ProductTenantIT extends AbstractIntegrationTest {
 
     @Test
     void repositoryReadsOnlyTheBoundTenant() {
+        queryCounter.reset();
         assertThat(visibleCodes().contextWrite(TenantContext.withReactorContext("shop-a")).block())
                 .containsExactly("tenant-probe-a");
         assertThat(visibleCodes().contextWrite(TenantContext.withReactorContext("shop-b")).block())
                 .containsExactly("tenant-probe-b");
         assertThat(visibleCodes().block()).isEmpty();
+        assertThat(queryCounter.insertCount()).isEqualTo(3);
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     @Test
     void outboxRlsFailsClosedForRuntimeRoleWhileClaimHelperWorks() {
+        queryCounter.reset();
         UUID eventId = UUID.randomUUID();
         List<String> directVisible =
                 TransactionalOperator.create(transactions)
@@ -80,6 +85,9 @@ class ProductTenantIT extends AbstractIntegrationTest {
                         .single()
                         .block();
         assertThat(claimedTenants).contains("shop-a");
+        assertThat(queryCounter.insertCount()).isEqualTo(2);
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     private Mono<List<String>> visibleCodes() {

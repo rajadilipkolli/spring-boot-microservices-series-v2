@@ -42,11 +42,14 @@ class OutboxEventRepositoryIT extends AbstractIntegrationTest {
                                 .collectList()
                                 .block())
                 .containsExactlyInAnyOrder("shop-a", "default");
+        assertThat(queryCounter.insertCount()).isEqualTo(2);
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     @BeforeEach
     void setUp() {
         outboxEventRepository.deleteAll().block();
+        queryCounter.reset();
     }
 
     @Test
@@ -72,6 +75,9 @@ class OutboxEventRepositoryIT extends AbstractIntegrationTest {
                                 OutboxEventStatus.FAILED, cutoff))
                 .expectNext(1)
                 .verifyComplete();
+        assertThat(queryCounter.insertCount()).isEqualTo(5);
+        assertThat(queryCounter.deleteCount()).isZero();
+        assertThat(queryCounter.updateCount()).isZero();
         assertThat(outboxEventRepository.findAll().map(OutboxEvent::getId).collectList().block())
                 .containsExactlyInAnyOrder(
                         recent.getId(),
@@ -250,5 +256,8 @@ class OutboxEventRepositoryIT extends AbstractIntegrationTest {
                 .verifyComplete();
 
         StepVerifier.create(outboxEventRepository.count()).expectNext(2L).verifyComplete();
+        assertThat(queryCounter.insertCount()).isEqualTo(4);
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 }

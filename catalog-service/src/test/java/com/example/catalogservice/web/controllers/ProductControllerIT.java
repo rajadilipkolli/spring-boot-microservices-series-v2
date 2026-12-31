@@ -126,6 +126,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                                 .doOnNext(products -> savedProductList = products))
                 .expectNextCount(1)
                 .verifyComplete();
+        queryCounter.reset();
     }
 
     @Test
@@ -337,6 +338,9 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .jsonPath("$.inStock")
                 .isEqualTo(false);
         checkHealthStatus("default", CircuitBreaker.State.CLOSED);
+        assertThat(queryCounter.insertCount()).isZero();
+        assertThat(queryCounter.updateCount()).isZero();
+        assertThat(queryCounter.deleteCount()).isZero();
     }
 
     /**
