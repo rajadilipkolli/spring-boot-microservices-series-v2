@@ -13,8 +13,12 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import reactor.test.StepVerifier;
 
+// Fixed-delay outbox jobs can run at startup and write to the shared SQL counter.
+@MockitoBean(types = TaskScheduler.class)
 class ProductAvailabilityProjectionIT extends AbstractIntegrationTest {
 
     @Autowired private ProductAvailabilityProjection projection;
