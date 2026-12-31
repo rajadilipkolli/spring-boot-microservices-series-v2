@@ -380,22 +380,22 @@ jobs:
                 -H 'Content-Type: application/json' \
                 -d "{\"profileTypeID\":\"process_cpu:cpu:nanoseconds:cpu:nanoseconds\",\"labelSelector\":\"{service_name=\\\"${svc}\\\"}\",\"start\":${START_MS},\"end\":${END_MS},\"maxNodes\":25}" \
                 | python3 -c "
-import json, sys
-try:
-    data = json.load(sys.stdin)
-    names = data.get('flamebearer', {}).get('names', [])
-    levels = data.get('flamebearer', {}).get('levels', [])
-    totals = {}
-    for lvl in levels:
-        for i in range(0, len(lvl), 4):
-            self_val, name_idx = lvl[i + 1], lvl[i + 3]
-            if self_val > 0 and 0 <= name_idx < len(names):
-                totals[names[name_idx]] = totals.get(names[name_idx], 0) + self_val
-    for name, val in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:15]:
-        print(f'{val:>12}  {name}')
-except Exception as e:
-    print(f'  (no profile data: {e})')
-" || true
+            import json, sys
+            try:
+                data = json.load(sys.stdin)
+                names = data.get('flamebearer', {}).get('names', [])
+                levels = data.get('flamebearer', {}).get('levels', [])
+                totals = {}
+                for lvl in levels:
+                    for i in range(0, len(lvl), 4):
+                        self_val, name_idx = lvl[i + 1], lvl[i + 3]
+                        if self_val > 0 and 0 <= name_idx < len(names):
+                            totals[names[name_idx]] = totals.get(names[name_idx], 0) + self_val
+                for name, val in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:15]:
+                    print(f'{val:>12}  {name}')
+            except Exception as e:
+                print(f'  (no profile data: {e})')
+            " || true
             done
       - save-maven-cache
       - run:
