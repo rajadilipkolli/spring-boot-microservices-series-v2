@@ -1,8 +1,7 @@
-/***
-<p>
-    Licensed under MIT License Copyright (c) 2020-2026 Raja Kolli.
-</p>
-***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2020-2026 Raja Kolli.
+ */
 
 package org.quickperf;
 

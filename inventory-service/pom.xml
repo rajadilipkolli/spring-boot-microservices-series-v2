@@ -288,6 +288,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- QuickPerf pulls in Commons IO 2.6, which lacks classes needed by Testcontainers' Commons Compress. -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>2.22.0</version>
+            </dependency>
             <!-- Align the contract verifier's REST Assured modules with Groovy 5. -->
             <dependency>
                 <groupId>io.rest-assured</groupId>
