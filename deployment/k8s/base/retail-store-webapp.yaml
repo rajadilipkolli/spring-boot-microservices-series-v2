@@ -49,6 +49,8 @@ spec:
               name: keycloak-admin-credentials
         - name: RETAILSTORE_API_GATEWAY_URL
           value: http://api-gateway:8765
+        - name: SPRING_DATA_REDIS_HOST
+          value: redis
         - name: OAUTH2_SERVER_URL
           value: http://keycloak.local
         - name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_RETAILSTORE_WEBAPP_ISSUER_URI

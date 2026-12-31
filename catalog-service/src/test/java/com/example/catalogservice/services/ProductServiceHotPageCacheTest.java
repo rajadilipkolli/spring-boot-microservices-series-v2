@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import com.example.catalogservice.entities.Product;
 import com.example.catalogservice.mapper.ProductMapper;
 import com.example.catalogservice.model.response.ProductResponse;
-import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import io.hypersistence.tsid.TSID;
 import java.math.BigDecimal;
@@ -37,8 +36,6 @@ class ProductServiceHotPageCacheTest {
         ReactiveRedisOperations<String, Object> redisOps = mock(ReactiveRedisOperations.class);
         ProductAvailabilityEnricher enricher = mock(ProductAvailabilityEnricher.class);
         TSID.Factory tsidFactory = TSID.Factory.builder().build();
-        ProductCacheGenerationRepository cacheGenRepo =
-                mock(ProductCacheGenerationRepository.class);
 
         ProductService service =
                 new ProductService(
@@ -48,8 +45,7 @@ class ProductServiceHotPageCacheTest {
                         redisOps,
                         enricher,
                         null,
-                        tsidFactory,
-                        cacheGenRepo);
+                        tsidFactory);
 
         Product product =
                 new Product()
@@ -60,7 +56,6 @@ class ProductServiceHotPageCacheTest {
         ProductResponse response =
                 new ProductResponse(1L, "P001", "Widget", null, null, BigDecimal.TEN, true);
 
-        when(cacheGenRepo.findCacheGeneration()).thenReturn(Mono.just("gen-1"));
         when(redisOps.opsForValue()).thenReturn(null);
         when(productRepository.findFirstActiveCursorPage(11)).thenReturn(Flux.just(product));
         when(productMapper.toProductResponse(product)).thenReturn(response);

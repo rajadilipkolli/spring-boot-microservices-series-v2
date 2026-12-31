@@ -138,25 +138,22 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
                 .block();
         assertThat(cacheKey("products:cursor:10:first")).isNotEqualTo(beforeUpdate);
 
-        String beforeDelete = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeDelete = currentCacheGeneration();
         productService.deleteProductById(product.getId()).block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeDelete);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeDelete);
 
-        String beforeSave = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeSave = currentCacheGeneration();
         productService
                 .saveProduct(
                         new ProductRequest(
                                 "P002", "Created", "Created", null, BigDecimal.valueOf(20)))
                 .block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeSave);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeSave);
         productRepository.deleteByProductCodeAllIgnoreCase("P002").block();
 
-        String beforeGenerate = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeGenerate = currentCacheGeneration();
         productGeneratorService.generateAndSaveProducts("cache-test", 1).block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeGenerate);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeGenerate);
         String generatedCode =
                 productGeneratorService
                         .generateProducts("cache-test", 1)
@@ -165,10 +162,15 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
         productRepository.deleteByProductCodeAllIgnoreCase(generatedCode).block();
     }
 
+    private String currentCacheGeneration() {
+        return redisOps.opsForValue()
+                .get("catalog:product:cache:generation")
+                .map(String::valueOf)
+                .defaultIfEmpty("0")
+                .block();
+    }
+
     private String cacheKey(String key) {
-        return "v3:default:"
-                + key
-                + ":"
-                + productCacheGenerationRepository.findCacheGeneration().block();
+        return "v3:default:" + key + ":" + currentCacheGeneration();
     }
 }

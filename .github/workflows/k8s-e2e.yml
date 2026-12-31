@@ -73,6 +73,21 @@ jobs:
           E2E_ADMIN_PASS: ${{ secrets.KEYCLOAK_RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
         run: npx playwright test
 
+      - name: Capture webapp and keycloak logs on Playwright failure
+        if: failure()
+        run: |
+          mkdir -p playwright-k8s-logs
+          kubectl logs -n retailstore deployment/retail-store-webapp --all-containers > playwright-k8s-logs/retail-store-webapp.log 2>&1 || true
+          kubectl logs -n retailstore deployment/keycloak --all-containers > playwright-k8s-logs/keycloak.log 2>&1 || true
+
+      - name: Upload Playwright K8s logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-k8s-logs
+          path: playwright-k8s-logs/
+          if-no-files-found: ignore
+
       - name: Upload Playwright Report
         if: always()
         uses: actions/upload-artifact@v7

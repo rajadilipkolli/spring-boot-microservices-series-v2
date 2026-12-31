@@ -19,7 +19,6 @@ import com.example.catalogservice.mapper.ProductMapper;
 import com.example.catalogservice.model.request.ProductRequest;
 import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.catalogservice.model.response.ProductResponse;
-import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import com.example.common.multitenancy.TenantContext;
 import io.hypersistence.tsid.TSID;
@@ -40,14 +39,12 @@ import reactor.test.StepVerifier;
 class ProductCacheFailureTest {
 
     private final ProductRepository repository = mock(ProductRepository.class);
-    private final ProductCacheGenerationRepository productCacheGeneration =
-            mock(ProductCacheGenerationRepository.class);
     private final ProductMapper mapper = mock(ProductMapper.class);
     private final ProductAvailabilityEnricher enricher = mock(ProductAvailabilityEnricher.class);
     private final OutboxService outbox = mock(OutboxService.class);
     private final ReactiveRedisOperations<String, Object> redis = mock();
     private final ReactiveValueOperations<String, Object> values = mock();
-    private final AtomicReference<String> generation = new AtomicReference<>("initial");
+    private final AtomicReference<String> generation = new AtomicReference<>("0");
     private final Map<String, Object> cache = new HashMap<>();
     private final Product product =
             new Product().setId(1L).setProductCode("P001").setProductName("Fresh");
@@ -56,16 +53,16 @@ class ProductCacheFailureTest {
     @BeforeEach
     void setUp() {
         service = newService();
-        when(productCacheGeneration.findCacheGeneration())
-                .thenAnswer(ignored -> Mono.just(generation.get()));
-        lenient()
-                .when(productCacheGeneration.updateCacheGeneration(anyString()))
-                .thenAnswer(invocation ->
-                        Mono.fromSupplier(() -> {
-                            generation.set(invocation.getArgument(0));
-                            return 1;
-                        }));
         when(redis.opsForValue()).thenReturn(values);
+        when(values.increment(anyString()))
+                .thenAnswer(ignored -> {
+                    long next =
+                            Long.parseLong(
+                                            generation.getAndUpdate(
+                                                    g -> String.valueOf(Long.parseLong(g) + 1)))
+                                    + 1;
+                    return Mono.just(next);
+                });
         when(values.get(anyString()))
                 .thenAnswer(invocation -> Mono.justOrEmpty(cache.get(invocation.getArgument(0))));
         when(values.set(anyString(), any(), any(Duration.class)))
@@ -220,7 +217,6 @@ class ProductCacheFailureTest {
                 redis,
                 enricher,
                 null,
-                TSID.Factory.builder().withNode(1).build(),
-                productCacheGeneration);
+                TSID.Factory.builder().withNode(1).build());
     }
 }

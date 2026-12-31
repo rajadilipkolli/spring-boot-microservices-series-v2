@@ -13,7 +13,6 @@ import com.example.catalogservice.mapper.ProductMapper;
 import com.example.catalogservice.model.request.ProductRequest;
 import com.example.catalogservice.model.response.ProductCursorResponse;
 import com.example.catalogservice.model.response.ProductResponse;
-import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import com.example.catalogservice.utils.AppConstants;
 import com.example.common.logging.Loggable;
@@ -32,7 +31,6 @@ import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -76,7 +74,6 @@ public class ProductService {
 
     private final ProductService self;
     private final TSID.Factory tsidFactory;
-    private final ProductCacheGenerationRepository productCacheGenerationRepository;
     private final @Nullable MeterRegistry meterRegistry;
 
     private final AsyncCache<String, ProductCursorResponse> hotPageCache =
@@ -93,8 +90,7 @@ public class ProductService {
             ReactiveRedisOperations<String, Object> redisOps,
             ProductAvailabilityEnricher productAvailabilityEnricher,
             @Lazy ProductService self,
-            TSID.Factory tsidFactory,
-            ProductCacheGenerationRepository productCacheGenerationRepository) {
+            TSID.Factory tsidFactory) {
         this(
                 productRepository,
                 productMapper,
@@ -103,7 +99,6 @@ public class ProductService {
                 productAvailabilityEnricher,
                 self,
                 tsidFactory,
-                productCacheGenerationRepository,
                 null);
     }
 
@@ -116,7 +111,6 @@ public class ProductService {
             ProductAvailabilityEnricher productAvailabilityEnricher,
             @Lazy ProductService self,
             TSID.Factory tsidFactory,
-            ProductCacheGenerationRepository productCacheGenerationRepository,
             @Nullable MeterRegistry meterRegistry) {
         this.productRepository = productRepository;
         this.productMapper = productMapper;
@@ -125,7 +119,6 @@ public class ProductService {
         this.productAvailabilityEnricher = productAvailabilityEnricher;
         this.self = self != null ? self : this;
         this.tsidFactory = tsidFactory;
-        this.productCacheGenerationRepository = productCacheGenerationRepository;
         this.meterRegistry = meterRegistry;
         if (meterRegistry != null) {
             CaffeineCacheMetrics.monitor(
@@ -645,12 +638,17 @@ public class ProductService {
                 + productCode.toLowerCase(Locale.ROOT);
     }
 
+    private static final String CACHE_GENERATION_KEY = "catalog:product:cache:generation";
+
     private Mono<String> cacheGeneration() {
-        return productCacheGenerationRepository
-                .findCacheGeneration()
-                .switchIfEmpty(
-                        Mono.error(new IllegalStateException("Missing product cache generation")))
-                .doOnError(ex -> recordCacheMetric("generation", "error"));
+        return Mono.defer(() -> redisOps.opsForValue().get(CACHE_GENERATION_KEY))
+                .map(String::valueOf)
+                .defaultIfEmpty("0")
+                .onErrorResume(ex -> {
+                    recordCacheMetric("generation", "error");
+                    log.warn("Product cache generation read failed; falling back to default", ex);
+                    return Mono.just("0");
+                });
     }
 
     private <T> Mono<T> cached(Function<String, String> keyBuilder, Supplier<Mono<T>> source) {
@@ -700,13 +698,15 @@ public class ProductService {
         return Mono.defer(() ->
                 cacheGeneration()
                         .flatMap(generation ->
-                                productCacheGenerationRepository
-                                        .updateCacheGeneration(UUID.randomUUID().toString())
-                                        .filter(updated -> updated == 1)
-                                        .switchIfEmpty(
-                                                Mono.error(
-                                                        new IllegalStateException(
-                                                                "Missing product cache generation")))
+                                redisOps.opsForValue()
+                                        .increment(CACHE_GENERATION_KEY)
+                                        .onErrorResume(ex -> {
+                                            recordCacheMetric("generation", "error");
+                                            log.warn(
+                                                    "Product cache generation increment failed",
+                                                    ex);
+                                            return Mono.empty();
+                                        })
                                         .then(deleteCacheEntries(id, productCodes, generation))));
     }
 
