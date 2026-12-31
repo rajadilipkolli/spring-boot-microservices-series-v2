@@ -317,8 +317,8 @@ jobs:
           command: |
             RUN_AUTOSCALING_TEST=true LOAD_CONCURRENCY=15 bash ./deployment/k8s/run-k8s-e2e-local.sh prod
       - run:
-          name: Zip Kubernetes diagnostics on failure
-          when: on_fail
+          name: Zip Kubernetes diagnostics
+          when: always
           command: |
             if [ -d k8s-diagnostics ]; then
               zip -r k8s-diagnostics.zip k8s-diagnostics
@@ -331,6 +331,24 @@ jobs:
       - store_artifacts:
           path: k8s-diagnostics.zip
           destination: k8s-diagnostics.zip
+      - restore-playwright-cache
+      - run:
+          name: Install Playwright and browsers
+          working_directory: playwright-tests
+          command: |
+            npm ci
+            npx playwright install --with-deps chromium
+      - save-playwright-cache
+      - run:
+          name: Run Playwright UI E2E Tests
+          no_output_timeout: 15m
+          command: |
+            export E2E_ADMIN_PASS="${KEYCLOAK_RETAIL_PASSWORD:-${RETAIL_PASSWORD:-demo-throwaway-retail-pass}}"
+            cd playwright-tests
+            npx playwright test
+      - store_artifacts:
+          path: playwright-tests/playwright-report
+          destination: playwright-report
       - run:
           name: Tear down Kind cluster
           when: always
@@ -354,7 +372,7 @@ jobs:
             curl -fSL -o deployment/config/pyroscope/pyroscope.jar \
               https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
             cd deployment
-            TRACING_PROBABILITY=0.1 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.1 \
+            TRACING_PROBABILITY=0.01 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.01 \
               PYROSCOPE_PROFILER_ALLOC="" PYROSCOPE_PROFILER_LOCK="" \
               docker compose -f docker-compose-tools.yml --profile terraform up -d
             docker ps -a
@@ -372,21 +390,39 @@ jobs:
           when: always
           command: |
             echo "=== Pyroscope Profiled Services ==="
-            curl -sf -X POST http://localhost:4040/querier.v1.QuerierService/LabelValues \
+            curl -sS -X POST http://localhost:4040/querier.v1.QuerierService/LabelValues \
               -H 'Content-Type: application/json' \
               -d '{"name":"service_name"}' | tee /tmp/pyroscope-services.json || true
             echo ""
             END_MS=$(date +%s%3N)
             START_MS=$((END_MS - 1200000))
-            for svc in catalog-service inventory-service order-service payment-service retail-store-webapp; do
-              echo "=== Top CPU hot paths for ${svc} ==="
-              curl -sf -X POST http://localhost:4040/querier.v1.QuerierService/SelectMergeStacktraces \
-                -H 'Content-Type: application/json' \
-                -d "{\"profileTypeID\":\"process_cpu:cpu:nanoseconds:cpu:nanoseconds\",\"labelSelector\":\"{service_name=\\\"${svc}\\\"}\",\"start\":${START_MS},\"end\":${END_MS},\"maxNodes\":25}" \
-                | python3 -c "
+            echo "=== Pyroscope Profile Types ==="
+            PROFILE_TYPE=$(curl -sS -X POST http://localhost:4040/querier.v1.QuerierService/ProfileTypes \
+              -H 'Content-Type: application/json' \
+              -d "{\"start\":${START_MS},\"end\":${END_MS}}" \
+              | tee /tmp/pyroscope-types.json \
+              | python3 -c "
             import json, sys
             try:
-                data = json.load(sys.stdin)
+                types = json.load(sys.stdin).get('profileTypes', [])
+                ids = [t.get('id', '') for t in types]
+                cpu = [i for i in ids if 'cpu' in i]
+                print(cpu[0] if cpu else 'process_cpu:cpu:nanoseconds:cpu:nanoseconds')
+            except Exception:
+                print('process_cpu:cpu:nanoseconds:cpu:nanoseconds')
+            ")
+            echo ""
+            echo "Using profileTypeID=${PROFILE_TYPE}"
+            for svc in catalog-service inventory-service order-service payment-service retail-store-webapp; do
+              echo "=== Top CPU hot paths for ${svc} ==="
+              curl -sS -X POST http://localhost:4040/querier.v1.QuerierService/SelectMergeStacktraces \
+                -H 'Content-Type: application/json' \
+                -d "{\"profileTypeID\":\"${PROFILE_TYPE}\",\"labelSelector\":\"{service_name=\\\"${svc}\\\"}\",\"start\":${START_MS},\"end\":${END_MS},\"maxNodes\":25}" \
+                | python3 -c "
+            import json, sys
+            raw = sys.stdin.read()
+            try:
+                data = json.loads(raw)
                 names = data.get('flamebearer', {}).get('names', [])
                 levels = data.get('flamebearer', {}).get('levels', [])
                 totals = {}
@@ -395,10 +431,12 @@ jobs:
                         self_val, name_idx = lvl[i + 1], lvl[i + 3]
                         if self_val > 0 and 0 <= name_idx < len(names):
                             totals[names[name_idx]] = totals.get(names[name_idx], 0) + self_val
+                if not totals:
+                    print(f'  (no frames; keys={list(data.keys())})')
                 for name, val in sorted(totals.items(), key=lambda x: x[1], reverse=True)[:15]:
                     print(f'{val:>12}  {name}')
             except Exception as e:
-                print(f'  (no profile data: {e})')
+                print(f'  (no profile data: {e}; raw={raw[:200]})')
             " || true
             done
       - save-maven-cache

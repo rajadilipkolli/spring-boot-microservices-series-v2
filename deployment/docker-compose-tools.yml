@@ -23,6 +23,10 @@ services:
     - "-c"
     - "shared_preload_libraries=pg_stat_statements"
     - "-c"
+    - "shared_buffers=256MB"
+    - "-c"
+    - "work_mem=8MB"
+    - "-c"
     - "idle_in_transaction_session_timeout=60000"
     - "-c"
     - "track_io_timing=on"
@@ -31,6 +35,7 @@ services:
 
   pgadmin4:
     container_name: pgadmin4
+    profiles: ["debug-ui"]
     image: dpage/pgadmin4
     extra_hosts: ['host.docker.internal:host-gateway']
     environment:
@@ -102,6 +107,7 @@ services:
 
   kafdrop:
     container_name: kafdrop
+    profiles: ["debug-ui"]
     image: obsidiandynamics/kafdrop
     extra_hosts: ['host.docker.internal:host-gateway']
     restart: "no"

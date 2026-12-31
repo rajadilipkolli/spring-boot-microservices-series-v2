@@ -47,9 +47,6 @@ LOAD_PID=
 
 collect_diagnostics() {
   local exit_code=$1
-  if (( exit_code == 0 )); then
-    return 0
-  fi
   echo "=> Collecting Kubernetes diagnostics into ${DIAG_DIR} (exit code ${exit_code})..."
   mkdir -p "$DIAG_DIR/logs" || return
   kubectl get all,events,secretstores,externalsecrets,certificates,gateways,httproutes -n "$NAMESPACE" -o wide > "$DIAG_DIR/resources.txt" 2>&1 || true
