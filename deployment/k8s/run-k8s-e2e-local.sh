@@ -636,7 +636,7 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     --data-urlencode "password=${E2E_ADMIN_PASS}" \
     --data-urlencode "scope=openid email" | jq -er '.access_token | select(length > 0)')
 
-  LOAD_REQUESTS="${LOAD_REQUESTS:-400}"
+  LOAD_REQUESTS="${LOAD_REQUESTS:-2000}"
   LOAD_CONCURRENCY="${LOAD_CONCURRENCY:-25}"
   LOAD_RUN_ID="$(date +%s)-$$"
   PRODUCT_CODE="LOAD-${LOAD_RUN_ID}"

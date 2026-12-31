@@ -6,6 +6,9 @@ parameters:
   run-gatling-tests:
     type: boolean
     default: false
+  run-k8s-tests:
+    type: boolean
+    default: false
 
 orbs:
   path-filtering: circleci/path-filtering@3.0.0
@@ -14,7 +17,9 @@ orbs:
 workflows:
   setup-workflow:
     when:
-      not: << pipeline.parameters.run-gatling-tests >>
+      and:
+        - not: << pipeline.parameters.run-gatling-tests >>
+        - not: << pipeline.parameters.run-k8s-tests >>
     jobs:
       - path-filtering/filter:
           base-revision: main
@@ -37,3 +42,9 @@ workflows:
       - continuation/continue:
           configuration_path: .circleci/continue_config.yml
           parameters: '{"gatling-tests-changed": true}'
+  trigger-k8s-tests:
+    when: << pipeline.parameters.run-k8s-tests >>
+    jobs:
+      - continuation/continue:
+          configuration_path: .circleci/continue_config.yml
+          parameters: '{"run-k8s-tests": true}'

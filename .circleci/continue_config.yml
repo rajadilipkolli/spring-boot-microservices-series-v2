@@ -35,6 +35,9 @@ parameters:
   run-gatling-tests:
     type: boolean
     default: false
+  run-k8s-tests:
+    type: boolean
+    default: false
   config-server-changed:
     type: boolean
     default: false
@@ -613,6 +616,11 @@ workflows:
           filters:
             branches:
               only: [main]
+
+  k8s-tests-only:
+    when: << pipeline.parameters.run-k8s-tests >>
+    jobs:
+      - k8s-e2e
 
   verify-config-server-only:
     when: << pipeline.parameters.config-server-changed >>
