@@ -33,9 +33,10 @@ class PyroscopeObservabilityE2ETest {
                 pyroscopeUrl != null && !pyroscopeUrl.isBlank(),
                 "Skipping Pyroscope E2E check: set -Dpyroscope.url or PYROSCOPE_URL to enable");
 
-        // Pyroscope's ingester can return 503 during its 15-second readiness grace period.
+        // Pyroscope 2.x can wait for the metastore (15s), ingester (15s), and segment
+        // writer (30s) in sequence, starting each grace period on its first check.
         await("Pyroscope /ready")
-                .atMost(Duration.ofSeconds(30))
+                .atMost(Duration.ofSeconds(90))
                 .pollInterval(Duration.ofSeconds(1))
                 .untilAsserted(() -> {
                     Response response = given().baseUri(pyroscopeUrl).when().get("/ready");
