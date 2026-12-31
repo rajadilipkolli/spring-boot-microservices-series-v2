@@ -571,7 +571,7 @@ services:
     - microservice-network
 
   pyroscope:
-    image: grafana/pyroscope:1.10.0
+    image: grafana/pyroscope:2.5.1
     container_name: pyroscope
     command: ["server"]
     ports:
