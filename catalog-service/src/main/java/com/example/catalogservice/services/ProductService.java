@@ -381,6 +381,9 @@ public class ProductService {
                         .map(code -> code.toUpperCase(Locale.ROOT))
                         .distinct()
                         .toList();
+        if (normalizedCodes.isEmpty()) {
+            return Mono.just(true);
+        }
         return productRepository
                 .countDistinctByProductCodeAllIgnoreCaseInAndDeletedFalse(normalizedCodes)
                 .map(count -> count == normalizedCodes.size());

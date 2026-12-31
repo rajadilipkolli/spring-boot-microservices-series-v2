@@ -1066,6 +1066,19 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
     }
 
     @Test
+    void shouldReturnTrueWhenProductCodesParamIsEmpty() {
+        webTestClient
+                .get()
+                .uri("/api/catalog/exists?productCodes=")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.exists")
+                .isEqualTo(true);
+    }
+
+    @Test
     void shouldRestoreDeletedProductOnCreate() {
         Product product = savedProductList.getFirst();
         long originalCount = productRepository.count().block();
