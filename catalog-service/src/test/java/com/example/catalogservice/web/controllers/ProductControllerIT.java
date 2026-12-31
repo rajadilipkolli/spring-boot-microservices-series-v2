@@ -653,6 +653,48 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .isEqualTo(Boolean.FALSE);
     }
 
+    @Test
+    void concurrentStrictCreateReturnsConflictAndKeepsDefaultIdempotent() {
+        var first = new ProductRequest("A,B", "first", "desc", null, BigDecimal.TEN);
+        var second = new ProductRequest("a,b", "second", "desc", null, BigDecimal.ONE);
+        var statuses =
+                Flux.just(first, second)
+                        .flatMap(request ->
+                                Mono.fromCallable(() ->
+                                                webTestClient
+                                                        .post()
+                                                        .uri("/api/catalog?failIfExists=true")
+                                                        .contentType(MediaType.APPLICATION_JSON)
+                                                        .bodyValue(request)
+                                                        .exchange()
+                                                        .expectBody()
+                                                        .returnResult()
+                                                        .getStatus())
+                                        .subscribeOn(Schedulers.boundedElastic()))
+                        .collectList()
+                        .block(Duration.ofSeconds(20));
+        assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
+
+        Product winner =
+                productRepository
+                        .findByProductCodeAllIgnoreCaseAndDeletedFalse(first.productCode())
+                        .block(Duration.ofSeconds(5));
+        assertThat(winner).isNotNull();
+        webTestClient
+                .post()
+                .uri("/api/catalog")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new ProductRequest("A,B", "retry", "desc", null, BigDecimal.valueOf(2)))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.id")
+                .isEqualTo(winner.getId().toString())
+                .jsonPath("$.productName")
+                .isEqualTo(winner.getProductName());
+    }
+
     /**
      * Verifies product creation persists the initial version and publishes its decimal price
      * through the outbox.

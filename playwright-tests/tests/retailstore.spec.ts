@@ -136,6 +136,41 @@ test.describe('RetailStore E2E Flows', () => {
     expect(inventoryResp?.status()).toBe(403);
   });
 
+  test('treats comma product codes literally and rejects concurrent duplicates', async ({ page }) => {
+    await loginWithKeycloak(page, ADMIN_USER, ADMIN_PASS);
+    await page.waitForLoadState('domcontentloaded');
+    const suffix = Date.now().toString(36);
+    const first = `PWA-${suffix}`;
+    const second = `PWB-${suffix}`;
+    const commaCode = `${first},${second}`;
+
+    const create = (code: string) => page.evaluate(async productCode => {
+      // Exercise the server endpoint directly, bypassing the form’s existence check.
+      const { retailUI } = window as unknown as { retailUI: { apiFetch: typeof fetch } };
+      const response = await retailUI.apiFetch('/api/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ productCode, productName: 'Comma fixture', description: 'E2E fixture', price: '10.00' }),
+      });
+      return response.status;
+    }, code);
+    const exists = async (code: string) => {
+      const response = await page.request.get('/api/products/exists', { params: { productCode: code } });
+      expect(response.status()).toBe(200);
+      return (await response.json()).exists;
+    };
+
+    expect(await create(first)).toBe(200);
+    expect(await create(second)).toBe(200);
+    expect(await exists(commaCode)).toBe(false);
+    expect(await create(commaCode)).toBe(200);
+
+    const isolatedCode = `PWC-${suffix},PWD-${suffix}`;
+    const statuses = await Promise.all([create(isolatedCode), create(isolatedCode.toLowerCase())]);
+    expect(statuses.sort()).toEqual([200, 409]);
+    expect(await exists(isolatedCode)).toBe(true);
+  });
+
   test('admin onboarding, product creation, cart/orders, and bulk tenant reassignment', async ({ page }) => {
     const suffix = Date.now().toString().slice(-6);
     const tenantUser = `pwadmin${suffix}`;

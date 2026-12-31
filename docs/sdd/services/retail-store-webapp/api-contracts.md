@@ -34,7 +34,7 @@
 | Method | Path | Auth | Downstream / Action | Status Codes |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/products?limit=10&cursor=` | Authenticated | `CatalogServiceClient.getProducts` (cursor pagination) | `200`, `400` |
-| `POST` | `/api/products` | `ROLE_ADMIN` | `CatalogServiceClient.createProduct` | `200`, `400`, `403` |
+| `POST` | `/api/products` | `ROLE_ADMIN` | `CatalogServiceClient.createProduct` with `failIfExists=true` | `200`, `400`, `403`, `409` |
 | `GET/POST/DELETE` | `/api/cart` | Authenticated | Session `CartService` | `200` (GET/POST), `204` (DELETE), `400` (invalid POST), `409` (stale POST/DELETE) |
 | `GET` | `/api/orders` | Authenticated | `CustomerServiceClient` + `OrderServiceClient` | `200`, `404` |
 | `POST` | `/api/orders` | Authenticated | `OrderService.createOrder` | `200`, `400` |

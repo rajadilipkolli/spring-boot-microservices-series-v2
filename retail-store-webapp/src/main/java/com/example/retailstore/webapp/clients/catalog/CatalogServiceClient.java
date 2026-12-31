@@ -1,6 +1,5 @@
 package com.example.retailstore.webapp.clients.catalog;
 
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.client.annotation.ClientRegistrationId;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,16 +32,16 @@ public interface CatalogServiceClient {
      * @return the created product returned by the catalog service
      */
     @ClientRegistrationId("retailstore-webapp")
-    @PostExchange("/api/catalog")
+    @PostExchange("/api/catalog?failIfExists=true")
     ProductResponse createProduct(@RequestBody ProductRequest productRequest);
 
     /**
-     * Checks whether all specified product codes already exist in the current tenant's catalog.
+     * Checks whether the supplied product code already exists in the current tenant's catalog.
      *
-     * @param productCodes list of product codes to check
-     * @return response indicating whether the product codes exist
+     * @param productCode product code to check
+     * @return response indicating whether the product code exists
      */
     @ClientRegistrationId("retailstore-webapp")
     @GetExchange("/api/catalog/exists")
-    ProductExistsResponse productExists(@RequestParam List<String> productCodes);
+    ProductExistsResponse productExists(@RequestParam String productCode);
 }

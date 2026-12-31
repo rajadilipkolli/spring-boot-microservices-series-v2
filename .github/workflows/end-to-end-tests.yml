@@ -76,13 +76,6 @@ jobs:
           # Compose default pull policy (missing) will use this local image.
           docker build -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT -f deployment/terraform/Dockerfile deployment/terraform/
 
-      - name: Download latest Pyroscope Java agent
-        if: env.COMPOSE_FILE == 'deployment/docker-compose-tools.yml'
-        run: |
-          mkdir -p deployment/config/pyroscope
-          curl -fSL -o deployment/config/pyroscope/pyroscope.jar \
-            https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
-
       - name: Start Services via Docker Compose
         run: |
           echo "Starting services using compose file: $COMPOSE_FILE"

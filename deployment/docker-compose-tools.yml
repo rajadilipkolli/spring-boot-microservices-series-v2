@@ -598,9 +598,12 @@ services:
     command:
     - --web.enable-remote-write-receiver
     - --config.file=/etc/prometheus/prometheus.yml
+    - --storage.tsdb.retention.time=35d
+    - --storage.tsdb.path=/prometheus
     ports:
     - "9090:9090"
     volumes:
+    - prometheus-data:/prometheus
     - ./config/prometheus/config/prometheus.yml:/etc/prometheus/prometheus.yml
     - ./config/prometheus/config/alert-rules.yml:/etc/prometheus/alert-rules.yml
     - ./config/prometheus/config/slo-rules.yml:/etc/prometheus/slo-rules.yml:ro
@@ -671,6 +674,7 @@ networks:
   microservice-network:
 
 volumes:
+  prometheus-data:
   redis_data:
   postgres_data:
     driver: local

@@ -166,7 +166,10 @@ public interface ProductApi {
                                         schema = @Schema(implementation = ProblemDetail.class)))
             })
     Mono<ResponseEntity<ProductResponse>> createProduct(
-            @RequestBody @Valid ProductRequest productRequest);
+            @RequestBody @Valid ProductRequest productRequest,
+            @Parameter(description = "Return 409 if the product code is already active")
+                    @RequestParam(defaultValue = "false")
+                    boolean failIfExists);
 
     @Operation(
             summary = "Update product",

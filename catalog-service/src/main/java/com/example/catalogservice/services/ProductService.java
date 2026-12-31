@@ -42,6 +42,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -246,9 +247,7 @@ public class ProductService {
      * it is reactivated. Otherwise a new product is created. An outbox event is published and the
      * cache is evicted after a successful save.
      *
-     * <p>Concurrent inserts with the same product code are handled: a {@link
-     * org.springframework.dao.DuplicateKeyException} from a race is caught and the existing product
-     * is returned.
+     * <p>Concurrent inserts and restores with the same code return the winning product.
      *
      * @param productRequest data for the product to create or reactivate
      * @return the saved or existing product response
@@ -263,7 +262,9 @@ public class ProductService {
                 .map(productMapper::toProductResponse)
                 .switchIfEmpty(Mono.defer(() -> self.createAndSaveProduct(productRequest)))
                 .onErrorResume(
-                        DuplicateKeyException.class,
+                        error ->
+                                error instanceof DuplicateKeyException
+                                        || error instanceof OptimisticLockingFailureException,
                         e -> {
                             log.info(
                                     "Concurrent save detected for product code: {}",
@@ -280,15 +281,32 @@ public class ProductService {
                 .delayUntil(p -> evictProductCache(p.id(), p.productCode()));
     }
 
+    /** Creates or restores a product, returning a conflict if the code is already active. */
+    @Transactional
+    public Mono<ProductResponse> createProductStrict(ProductRequest productRequest) {
+        String code = productRequest.productCode();
+        return productRepository
+                .findByProductCodeAllIgnoreCaseAndDeletedFalse(code)
+                .flatMap(product ->
+                        Mono.<ProductResponse>error(new ProductAlreadyExistsException(code)))
+                .switchIfEmpty(Mono.defer(() -> self.createAndSaveProduct(productRequest)))
+                .onErrorMap(
+                        DuplicateKeyException.class, e -> new ProductAlreadyExistsException(code))
+                .onErrorMap(
+                        OptimisticLockingFailureException.class,
+                        e -> new ProductAlreadyExistsException(code))
+                .delayUntil(p -> evictProductCache(p.id(), p.productCode()));
+    }
+
     /**
      * Reactivates a soft-deleted product or creates a new one, then publishes a {@code
-     * PRODUCT_CREATED} outbox event. Called within an active transaction; callers are responsible
-     * for cache eviction.
+     * PRODUCT_CREATED} outbox event. A savepoint lets the idempotent caller look up the winning row
+     * after a failed write. Callers are responsible for cache eviction.
      *
      * @param productRequest data for the product to create or reactivate
      * @return the saved product response
      */
-    @Transactional
+    @Transactional(propagation = Propagation.NESTED)
     public Mono<ProductResponse> createAndSaveProduct(ProductRequest productRequest) {
         return productRepository
                 .findByProductCodeAllIgnoreCaseAndDeletedTrue(productRequest.productCode())

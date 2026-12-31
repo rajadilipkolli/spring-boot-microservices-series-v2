@@ -84,14 +84,22 @@ public class ProductController implements ProductApi {
                 .map(exists -> ResponseEntity.ok(new ProductExistsResponse(exists)));
     }
 
+    @GetMapping(value = "/exists", params = "productCode")
+    public Mono<ResponseEntity<ProductExistsResponse>> productExistsByProductCode(
+            @RequestParam String productCode) {
+        return productExistsByProductCodes(List.of(productCode));
+    }
+
     @PostMapping(
             consumes = MediaType.APPLICATION_JSON_VALUE,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @Override
     public Mono<ResponseEntity<ProductResponse>> createProduct(
-            @RequestBody @Valid ProductRequest productRequest) {
-        return productService
-                .saveProduct(productRequest)
+            @RequestBody @Valid ProductRequest productRequest,
+            @RequestParam(defaultValue = "false") boolean failIfExists) {
+        return (failIfExists
+                        ? productService.createProductStrict(productRequest)
+                        : productService.saveProduct(productRequest))
                 .map(productResponse -> {
                     URI location = URI.create("/api/catalog/id/" + productResponse.id());
                     return ResponseEntity.created(location).body(productResponse);

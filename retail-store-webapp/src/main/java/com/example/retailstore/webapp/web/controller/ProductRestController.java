@@ -8,7 +8,6 @@ import com.example.retailstore.webapp.clients.catalog.ProductRequest;
 import com.example.retailstore.webapp.clients.catalog.ProductResponse;
 import com.example.retailstore.webapp.exception.InvalidRequestException;
 import jakarta.validation.Valid;
-import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,15 +37,7 @@ class ProductRestController {
     ProductResponse createProduct(@Valid @RequestBody ProductRequest productRequest) {
         log.info("Creating new product: {}", LogSanitizer.sanitizeForLog(String.valueOf(productRequest)));
         try {
-            ProductExistsResponse existsResponse =
-                    catalogServiceClient.productExists(List.of(productRequest.productCode()));
-            if (existsResponse != null && existsResponse.exists()) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "Product with code " + productRequest.productCode() + " already exists");
-            }
             return catalogServiceClient.createProduct(productRequest);
-        } catch (ResponseStatusException e) {
-            throw e;
         } catch (HttpClientErrorException.Conflict e) {
             log.warn("Product already exists: {}", LogSanitizer.sanitizeForLog(productRequest.productCode()));
             throw new ResponseStatusException(
@@ -61,7 +52,7 @@ class ProductRestController {
     ProductExistsResponse productExists(@RequestParam String productCode) {
         log.info("Checking if product exists: {}", LogSanitizer.sanitizeForLog(productCode));
         try {
-            return catalogServiceClient.productExists(List.of(productCode));
+            return catalogServiceClient.productExists(productCode);
         } catch (Exception e) {
             log.error("Error checking product existence: {}", LogSanitizer.sanitizeException(e));
             throw new InvalidRequestException("Failed to check product existence", e);

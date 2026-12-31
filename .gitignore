@@ -54,6 +54,3 @@ order-service/target/
 *.tfstate
 *.tfstate.*
 /playwright-tests/node_modules/
-
-# Downloaded Pyroscope Java agent JAR
-deployment/config/pyroscope/pyroscope.jar

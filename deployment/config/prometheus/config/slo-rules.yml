@@ -4,33 +4,33 @@ groups:
     rules:
       - record: sli:http_error:ratio_rate5m
         expr: |
-          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
-          /
-          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[5m])), 1e-9)
+          (sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?",status!~"2..|3..|400|401|403|404|409|422"}[5m]))
+            or (0 * sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[5m]))))
+          / sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[5m]))
 
       - record: sli:http_error:ratio_rate30m
         expr: |
-          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[30m]))
-          /
-          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[30m])), 1e-9)
+          (sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?",status!~"2..|3..|400|401|403|404|409|422"}[30m]))
+            or (0 * sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[30m]))))
+          / sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[30m]))
 
       - record: sli:http_error:ratio_rate1h
         expr: |
-          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[1h]))
-          /
-          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[1h])), 1e-9)
+          (sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?",status!~"2..|3..|400|401|403|404|409|422"}[1h]))
+            or (0 * sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[1h]))))
+          / sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[1h]))
 
       - record: sli:http_error:ratio_rate6h
         expr: |
-          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[6h]))
-          /
-          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[6h])), 1e-9)
+          (sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?",status!~"2..|3..|400|401|403|404|409|422"}[6h]))
+            or (0 * sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[6h]))))
+          / sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[6h]))
 
       - record: sli:http_error:ratio_rate3d
         expr: |
-          sum by (job) (rate(http_server_requests_seconds_count{status=~"5.."}[3d]))
-          /
-          clamp_min(sum by (job) (rate(http_server_requests_seconds_count[3d])), 1e-9)
+          (sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?",status!~"2..|3..|400|401|403|404|409|422"}[3d]))
+            or (0 * sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[3d]))))
+          / sum by (job) (rate(http_server_requests_seconds_count{job=~".*(order|catalog|inventory|payment)-service",uri!~".*/(actuator|api/admin)(/.*)?"}[3d]))
 
       - record: sli:http_latency_p95:seconds_5m
         expr: |
@@ -41,50 +41,68 @@ groups:
 
   - name: slo-alert-rules
     rules:
-      # 99.9% SLO error budget = 0.001
-      # 14.4x burn rate = 0.0144 (2% budget in 1h)
+      # Availability budgets: payment-service 0.0005; other SLO services 0.001.
+      # 14.4x burn rate (2% budget in 1h)
       - alert: ErrorBudgetBurnCritical
         expr: |
-          (sli:http_error:ratio_rate5m > (14.4 * 0.001))
+          (
+            (sli:http_error:ratio_rate5m{job!~".*payment-service"} > (14.4 * 0.001))
+            or (sli:http_error:ratio_rate5m{job=~".*payment-service"} > (14.4 * 0.0005))
+          )
           and
-          (sli:http_error:ratio_rate1h > (14.4 * 0.001))
+          (
+            (sli:http_error:ratio_rate1h{job!~".*payment-service"} > (14.4 * 0.001))
+            or (sli:http_error:ratio_rate1h{job=~".*payment-service"} > (14.4 * 0.0005))
+          )
         for: 2m
         labels:
           severity: critical
-          slo: availability-99.9
+          slo: availability
         annotations:
           summary: "Critical SLO error budget burn on {{ $labels.job }}"
-          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >14.4x over both 5m and 1h windows."
+          description: "{{ $labels.job }} is burning its availability error budget at >14.4x over both 5m and 1h windows."
           runbook_url: "docs/sre/error-budget-policy.md"
 
-      # 6x burn rate = 0.006 (5% budget in 6h)
+      # 6x burn rate (5% budget in 6h)
       - alert: ErrorBudgetBurnHigh
         expr: |
-          (sli:http_error:ratio_rate30m > (6 * 0.001))
+          (
+            (sli:http_error:ratio_rate30m{job!~".*payment-service"} > (6 * 0.001))
+            or (sli:http_error:ratio_rate30m{job=~".*payment-service"} > (6 * 0.0005))
+          )
           and
-          (sli:http_error:ratio_rate6h > (6 * 0.001))
+          (
+            (sli:http_error:ratio_rate6h{job!~".*payment-service"} > (6 * 0.001))
+            or (sli:http_error:ratio_rate6h{job=~".*payment-service"} > (6 * 0.0005))
+          )
         for: 5m
         labels:
           severity: critical
-          slo: availability-99.9
+          slo: availability
         annotations:
           summary: "High SLO error budget burn on {{ $labels.job }}"
-          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >6x over both 30m and 6h windows."
+          description: "{{ $labels.job }} is burning its availability error budget at >6x over both 30m and 6h windows."
           runbook_url: "docs/sre/error-budget-policy.md"
 
-      # 3x burn rate = 0.003 (10% budget in 3d)
+      # 3x burn rate (30% budget in 3d)
       - alert: ErrorBudgetBurnWarning
         expr: |
-          (sli:http_error:ratio_rate6h > (3 * 0.001))
+          (
+            (sli:http_error:ratio_rate6h{job!~".*payment-service"} > (3 * 0.001))
+            or (sli:http_error:ratio_rate6h{job=~".*payment-service"} > (3 * 0.0005))
+          )
           and
-          (sli:http_error:ratio_rate3d > (3 * 0.001))
+          (
+            (sli:http_error:ratio_rate3d{job!~".*payment-service"} > (3 * 0.001))
+            or (sli:http_error:ratio_rate3d{job=~".*payment-service"} > (3 * 0.0005))
+          )
         for: 30m
         labels:
           severity: warning
-          slo: availability-99.9
+          slo: availability
         annotations:
           summary: "Sustained SLO error budget burn on {{ $labels.job }}"
-          description: "{{ $labels.job }} is burning its 99.9% availability error budget at >3x over both 6h and 3d windows."
+          description: "{{ $labels.job }} is burning its availability error budget at >3x over both 6h and 3d windows."
           runbook_url: "docs/sre/error-budget-policy.md"
 
       - alert: OrderApiP95LatencySloBreach

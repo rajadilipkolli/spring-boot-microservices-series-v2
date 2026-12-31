@@ -13,5 +13,5 @@ This policy defines how teams respond to error budget consumption across all ser
 
 ## Escalation & Recovery
 
-- If a service exhausts **100%** of its 30-day error budget, freeze non-critical feature releases for that service until reliability work restores SLO compliance.
+- If a service exhausts **100%** of its 30-day error budget (see the [30-day availability query](slos.md#availability-sli)), freeze non-critical feature releases for that service until reliability work restores SLO compliance.
 - Critical fixes, security patches, and rollback deployments remain exempt from the freeze.

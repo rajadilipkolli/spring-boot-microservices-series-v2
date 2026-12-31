@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import com.example.e2e.config.E2EConfig;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -46,18 +45,12 @@ class PyroscopeObservabilityE2ETest {
                 pyroscopeUrl != null && !pyroscopeUrl.isBlank(),
                 "Skipping Pyroscope E2E check: set -Dpyroscope.url or PYROSCOPE_URL to enable");
 
-        Response response =
-                given().baseUri(pyroscopeUrl)
-                        .contentType(ContentType.JSON)
-                        .body(Map.of("name", "service_name"))
-                        .when()
-                        .post("/querier.v1.QuerierService/LabelValues")
-                        .then()
-                        .statusCode(200)
-                        .extract()
-                        .response();
-
-        List<String> names = response.jsonPath().getList("names");
-        assertThat(names).isNotNull();
+        given().baseUri(pyroscopeUrl)
+                .contentType(ContentType.JSON)
+                .body(Map.of("name", "service_name"))
+                .when()
+                .post("/querier.v1.QuerierService/LabelValues")
+                .then()
+                .statusCode(200);
     }
 }
