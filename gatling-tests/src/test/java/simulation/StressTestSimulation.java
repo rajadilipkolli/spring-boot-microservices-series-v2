@@ -63,7 +63,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
 
             // Product creation, detail and inventory SLOs
             slo.request("Create product").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
-            slo.request("Create product").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
+            slo.request("Create product").responseTime().percentile(95).lt(SLA_P95_MS),
             slo.request("Get product detail").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
             slo.request("Get product detail").responseTime().percentile(95).lt(SLA_P95_MS),
             slo.request("Update inventory").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),

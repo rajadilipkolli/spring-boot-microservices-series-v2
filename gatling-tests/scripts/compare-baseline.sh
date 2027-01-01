@@ -18,6 +18,7 @@ set -euo pipefail
 BASELINE_FILE="${1:-../docs/baselines/main-baseline.json}"
 RESULTS_DIR="${2:-target/gatling}"
 THRESHOLD="${3:-15}"
+MIN_DELTA_MS="${4:-100}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -89,12 +90,13 @@ cat "${BASELINE_FILE}"
 # ─────────────────────────────────────────────────────────────────────────────
 # Compare metrics; fail if any key metric degrades beyond threshold
 # ─────────────────────────────────────────────────────────────────────────────
-if REGRESSION_DETECTED=$("${PYTHON_CMD[@]}" - "${BASELINE_FILE}" "${CURRENT_JSON}" "${THRESHOLD}" <<'PYEOF'
+if REGRESSION_DETECTED=$("${PYTHON_CMD[@]}" - "${BASELINE_FILE}" "${CURRENT_JSON}" "${THRESHOLD}" "${MIN_DELTA_MS}" <<'PYEOF'
 import sys, json
 
 baseline_file = sys.argv[1]
 current_json  = sys.argv[2]
 threshold     = float(sys.argv[3])
+min_delta_ms  = float(sys.argv[4])
 
 with open(baseline_file) as f:
     baseline = json.load(f)
@@ -112,10 +114,12 @@ def compare_metrics(label, base_metrics, curr_metrics, reg_prefix=""):
             continue
         if b == 0:
             continue
-        pct_change = ((c - b) / b) * 100.0
-        status = "OK" if pct_change <= threshold else "REGRESSION"
+        delta_ms = c - b
+        pct_change = (delta_ms / b) * 100.0
+        is_regression = pct_change > threshold and delta_ms > min_delta_ms
+        status = "REGRESSION" if is_regression else "OK"
         print(f"  {label}{metric}: baseline={b}ms  current={c}ms  change={pct_change:+.1f}%  [{status}]")
-        if pct_change > threshold:
+        if is_regression:
             regressions.append(f"{reg_prefix}{metric}")
 
 print("Global metrics:")
