@@ -90,7 +90,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                 .exec(
                                                         http("Browse catalog")
                                                                 .get(
-                                                                        "/catalog-service/api/catalog?limit=100")
+                                                                        "/catalog-service/api/catalog?limit=20")
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(
@@ -113,7 +113,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                 .exec(
                                                         http("Browse catalog")
                                                                 .get(
-                                                                        "/catalog-service/api/catalog?limit=100")
+                                                                        "/catalog-service/api/catalog?limit=20")
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(

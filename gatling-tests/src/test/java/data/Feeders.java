@@ -39,6 +39,11 @@ public class Feeders {
             new ConcurrentHashMap<>();
     private static final String RUN_ID = Long.toString(System.currentTimeMillis(), 36);
     private static final AtomicLong PRODUCT_SEQ = new AtomicLong();
+    private static final String[] PRODUCT_NAME_PREFIXES = {
+        "Alpha", "Beta", "Cobalt", "Delta", "Echo", "Falcon", "Granite", "Harbor", "Indigo",
+        "Juniper", "Kestrel", "Lumen", "Marble", "Nova", "Onyx", "Prism", "Quartz", "Ridge",
+        "Solar", "Timber", "Umber", "Vector", "Willow", "Xenon", "Yonder", "Zenith"
+    };
 
     public static synchronized List<KeycloakAccessToken> registerPreFlightUsers(String webappUrl) {
         String normalizedBase = webappUrl.replaceAll("/+$", "");
@@ -265,7 +270,25 @@ public class Feeders {
                 .random()
                 .transform((key, value) -> {
                     if ("productCode".equals(key)) {
-                        return value + "-" + RUN_ID + "-" + PRODUCT_SEQ.incrementAndGet();
+                        String prefix =
+                                PRODUCT_NAME_PREFIXES[
+                                        ThreadLocalRandom.current()
+                                                .nextInt(PRODUCT_NAME_PREFIXES.length)]
+                                        .toUpperCase();
+                        return prefix
+                                + "-"
+                                + value
+                                + "-"
+                                + RUN_ID
+                                + "-"
+                                + PRODUCT_SEQ.incrementAndGet();
+                    }
+                    if ("productName".equals(key)) {
+                        String prefix =
+                                PRODUCT_NAME_PREFIXES[
+                                        ThreadLocalRandom.current()
+                                                .nextInt(PRODUCT_NAME_PREFIXES.length)];
+                        return prefix + " " + value;
                     }
                     if (!"customerId".equals(key)) {
                         return value;

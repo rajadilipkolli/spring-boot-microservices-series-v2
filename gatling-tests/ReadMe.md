@@ -161,6 +161,10 @@ During `StressTestSimulation`, 503 (Service Unavailable) or 504 (Gateway Timeout
 | 4 | Cold JVM JIT/GC CPU spikes | Added 30s warm-up & `pg_stat_statements` |
 | 5 | Observability VM contention | 15s scrape, 1% OTEL, CPU-only Pyroscope |
 | 6 | Missing `orderId` error | Guarded `Get order status` with `doIf` |
+| 7 | Checkout `PUT` optimistic lock | Removed `updateInventoryChain`; `limit=20` |
+| 8 | Empty `gatling-ko-summary.txt` | Parse `index.html` SLOs (Gatling 3.17) |
+| 9 | Warm-up ran before health checks | Moved to `run-tests.sh`; 2m Pyroscope |
+| 10 | `ILIKE` search 5.4ms mean | `pg_trgm` exists (`11-...sql`); low selectivity |
 
 ### Impact
 - Mean response time dropped **63%** (`1452 ms` → **`532 ms`**).

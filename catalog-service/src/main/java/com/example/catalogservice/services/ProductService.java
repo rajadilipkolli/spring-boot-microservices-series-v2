@@ -635,8 +635,23 @@ public class ProductService {
     }
 
     private Mono<String> readGeneration() {
+        // Seed a missing counter from the epoch so a Redis flush cannot reuse low generations
+        // that may still be live in the in-process hotPageCache (20s TTL).
         return Mono.defer(() -> generationRedis.opsForValue().get(CACHE_GENERATION_KEY))
-                .defaultIfEmpty("0");
+                .switchIfEmpty(
+                        Mono.defer(() -> {
+                            String seed = String.valueOf(System.currentTimeMillis());
+                            return generationRedis
+                                    .opsForValue()
+                                    .setIfAbsent(CACHE_GENERATION_KEY, seed)
+                                    .flatMap(set ->
+                                            Boolean.TRUE.equals(set)
+                                                    ? Mono.just(seed)
+                                                    : generationRedis
+                                                            .opsForValue()
+                                                            .get(CACHE_GENERATION_KEY)
+                                                            .defaultIfEmpty(seed));
+                        }));
     }
 
     private Mono<String> cacheGeneration() {

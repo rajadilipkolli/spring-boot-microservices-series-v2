@@ -115,6 +115,17 @@ for service in "${SERVICES[@]}"; do
 done
 echo "All services are healthy. Proceeding with tests."
 
+WARMUP_SECONDS="${WARMUP_SECONDS:-30}"
+echo "Warming up services for ${WARMUP_SECONDS}s before Gatling measurements..."
+END_WARMUP=$((SECONDS + WARMUP_SECONDS))
+while [ $SECONDS -lt $END_WARMUP ]; do
+    curl -sf -o /dev/null "${GATEWAY_TLS_ARGS[@]}" "${BASE_URL}/catalog-service/api/catalog?limit=10" || true
+    curl -sf -o /dev/null "${GATEWAY_TLS_ARGS[@]}" "${BASE_URL}/inventory-service/api/inventory" || true
+    curl -sf -o /dev/null "${GATEWAY_TLS_ARGS[@]}" "${BASE_URL}/order-service/api/orders" || true
+    curl -sf -o /dev/null "${GATEWAY_TLS_ARGS[@]}" "${BASE_URL}/payment-service/api/customers" || true
+    sleep 1
+done
+
 echo "Warming up services via API Gateway /api/v1/generate endpoint..."
 BATCH_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "$(date +%s)-$RANDOM")
 KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:9191}"

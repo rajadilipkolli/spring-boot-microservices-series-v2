@@ -424,15 +424,6 @@ jobs:
             chmod +x ./run-tests.sh || true
             echo "Running full test tier for push"
             docker exec postgresql psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" || true
-            echo "Warming up services for 30s before Gatling measurements..."
-            END_WARMUP=$((SECONDS + 30))
-            while [ $SECONDS -lt $END_WARMUP ]; do
-              curl -sf -o /dev/null http://localhost:8765/catalog-service/api/catalog || true
-              curl -sf -o /dev/null http://localhost:8765/inventory-service/api/inventory || true
-              curl -sf -o /dev/null http://localhost:8765/order-service/api/orders || true
-              curl -sf -o /dev/null http://localhost:8765/payment-service/api/customers || true
-              sleep 1
-            done
             KEYCLOAK_URL=http://localhost:9191 ./run-tests.sh
       - run:
           name: Print Pyroscope hot-path report
@@ -516,30 +507,19 @@ jobs:
             for svc in postgresql redis kafka config-server naming-server api-gateway catalog-service inventory-service order-service payment-service pyroscope otel-collector prometheus tempo loki; do
               (cd deployment && docker compose -f docker-compose-tools.yml logs --no-color "${svc}") > "docker-diagnostics/${svc}.log" 2>&1 || true
             done
-            (docker exec postgresql psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT state, count(*) FROM pg_stat_activity GROUP BY state; SELECT left(query, 120) AS query, calls, round(mean_exec_time::numeric, 2) AS mean_ms, round(total_exec_time::numeric, 2) AS total_ms FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15;") > docker-diagnostics/pg-stats.txt 2>&1 || true
+            (docker exec postgresql psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements; SELECT state, count(*) FROM pg_stat_activity GROUP BY state; SELECT left(query, 120) AS query, calls, round(mean_exec_time::numeric, 2) AS mean_ms, round(total_exec_time::numeric, 2) AS total_ms FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 15; SELECT relname, seq_scan, seq_tup_read, idx_scan, idx_tup_fetch FROM pg_stat_user_tables WHERE relname = 'products'; SELECT indexrelname, idx_scan, idx_tup_read, idx_tup_fetch FROM pg_stat_user_indexes WHERE relname = 'products'; EXPLAIN (ANALYZE, BUFFERS) SELECT * FROM products WHERE deleted = false AND (product_name ILIKE '%product%' OR description ILIKE '%product%') ORDER BY id ASC LIMIT 10;") > docker-diagnostics/pg-stats.txt 2>&1 || true
             (python3 -c '
-            import glob, json, os
-            for path in sorted(glob.glob("gatling-tests/target/gatling/*/js/stats.json")):
-                run_dir = os.path.basename(os.path.dirname(os.path.dirname(path)))
+            import glob, html, os, re
+            for path in sorted(glob.glob("gatling-tests/target/gatling/*/index.html")):
+                run_dir = os.path.basename(os.path.dirname(path))
                 print(f"=== {run_dir} ===")
-                with open(path) as f:
-                    data = json.load(f)
-                def walk(node):
-                    if node.get("type") == "REQUEST":
-                        s = node.get("stats", {})
-                        reqs = s.get("numberOfRequests", {})
-                        total, ko = reqs.get("total", 0), reqs.get("ko", 0)
-                        if ko > 0:
-                            rt = s.get("responseTime", {})
-                            p95 = s.get("percentiles3", {}).get("total", "-")
-                            p99 = s.get("percentiles4", {}).get("total", "-")
-                            name = s.get("name", "-")
-                            mean = rt.get("mean", "-")
-                            pct = round(ko * 100 / total, 2) if total else 0
-                            print(f"  KO {ko}/{total} ({pct}%) | {name} | mean={mean}ms p95={p95}ms p99={p99}ms")
-                    for child in (node.get("contents") or {}).values():
-                        walk(child)
-                walk(data)
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    content = f.read()
+                rows = re.findall(r"<tr>\s*<td class=\"error-col-1 (ok|ko) total\">\s*(.*?)\s*<span.*?</td>\s*<td class=\"error-col-1 (?:ok|ko) total\">(.*?)</td>\s*<td class=\"error-col-2 value (ok|ko) total\">(OK|KO)</td>\s*</tr>", content, re.S)
+                for _, label, actual, _, status in rows:
+                    label = html.unescape(re.sub(r"\s+", " ", label).strip())
+                    actual = html.unescape(re.sub(r"\s+", " ", actual).strip())
+                    print(f"  [{status}] {label} ({actual})")
             ' 2>&1 || true) > docker-diagnostics/gatling-ko-summary.txt
             cp /tmp/pyroscope-*.json docker-diagnostics/ 2>/dev/null || true
             zip -r docker-diagnostics.zip docker-diagnostics
