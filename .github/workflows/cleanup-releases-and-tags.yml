@@ -1,0 +1,79 @@
+name: Cleanup Old Releases and Tags
+
+on:
+  schedule:
+    - cron: '0 3 1 * *' # Monthly on the 1st at 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      retain_count:
+        description: 'Number of most recent releases/tags to retain'
+        required: false
+        default: '7'
+        type: string
+      dry_run:
+        description: 'Log what would be deleted without deleting anything'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RETAIN_COUNT: ${{ inputs.retain_count || '7' }}
+      DRY_RUN: ${{ inputs.dry_run || 'false' }}
+    steps:
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Delete old GitHub releases (keep latest)
+        run: |
+          mapfile -t RELEASES < <(
+            gh release list --limit 1000 --json tagName,createdAt \
+              --jq 'sort_by(.createdAt) | reverse | .[].tagName'
+          )
+          total=${#RELEASES[@]}
+          echo "Found ${total} GitHub release(s); retaining latest ${RETAIN_COUNT}."
+
+          if (( total <= RETAIN_COUNT )); then
+            echo "Nothing to delete for releases."
+            exit 0
+          fi
+
+          for (( i=RETAIN_COUNT; i<total; i++ )); do
+            tag="${RELEASES[$i]}"
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "[DRY RUN] Would delete release and tag: ${tag}"
+            else
+              echo "Deleting release and tag: ${tag}"
+              gh release delete "${tag}" --yes --cleanup-tag || true
+            fi
+          done
+
+      - name: Delete old git tags (keep latest)
+        run: |
+          git fetch --tags --prune --prune-tags
+          mapfile -t TAGS < <(git tag --sort=-creatordate)
+          total=${#TAGS[@]}
+          echo "Found ${total} git tag(s); retaining latest ${RETAIN_COUNT}."
+
+          if (( total <= RETAIN_COUNT )); then
+            echo "Nothing to delete for tags."
+            exit 0
+          fi
+
+          for (( i=RETAIN_COUNT; i<total; i++ )); do
+            tag="${TAGS[$i]}"
+            if [[ "${DRY_RUN}" == "true" ]]; then
+              echo "[DRY RUN] Would delete git tag: ${tag}"
+            else
+              echo "Deleting git tag: ${tag}"
+              git push origin --delete "${tag}" || true
+            fi
+          done
