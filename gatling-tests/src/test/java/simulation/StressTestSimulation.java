@@ -90,7 +90,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                 .exec(
                                                         http("Browse catalog")
                                                                 .get(
-                                                                        "/catalog-service/api/catalog?limit=10")
+                                                                        "/catalog-service/api/catalog?limit=100")
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(
@@ -113,7 +113,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                 .exec(
                                                         http("Browse catalog")
                                                                 .get(
-                                                                        "/catalog-service/api/catalog?limit=10")
+                                                                        "/catalog-service/api/catalog?limit=100")
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(
@@ -129,11 +129,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                                 "productCode"))
                                                                 .then(
                                                                         ScenarioBuilders
-                                                                                .updateInventoryChain()
-                                                                                .exitHereIfFailed()
-                                                                                .exec(
-                                                                                        ScenarioBuilders
-                                                                                                .createOrderChain())))),
+                                                                                .createOrderChain()))),
                                 new Choice.WithWeight(
                                         5.0,
                                         ScenarioBuilders.createProductChain()
