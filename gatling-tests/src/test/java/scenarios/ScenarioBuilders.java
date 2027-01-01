@@ -148,7 +148,7 @@ public class ScenarioBuilders {
                         .check(status().is(200))
                         .check(jsonPath("$.nextCursor").optional().saveAs("nextCursor")))
                 .pause(session -> randomPause())
-                .doIf(session -> session.contains("nextCursor"))
+                .doIf(session -> session.get("nextCursor") != null)
                 .then(
                         exec(
                                 http("Browse catalog")

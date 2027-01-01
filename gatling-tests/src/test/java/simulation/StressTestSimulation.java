@@ -86,14 +86,18 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                 new Choice.WithWeight(30.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
                                         15.0,
-                                        exec(http("Browse catalog")
-                                                        .get(
-                                                                "/catalog-service/api/catalog?limit=10")
-                                                        .check(status().is(200))
-                                                        .check(
-                                                                jsonPath("$.data[0].productCode")
-                                                                        .optional()
-                                                                        .saveAs("productCode")))
+                                        exec(session -> session.remove("productCode"))
+                                                .exec(
+                                                        http("Browse catalog")
+                                                                .get(
+                                                                        "/catalog-service/api/catalog?limit=10")
+                                                                .check(status().is(200))
+                                                                .check(
+                                                                        jsonPath(
+                                                                                        "$.data[0].productCode")
+                                                                                .optional()
+                                                                                .saveAs(
+                                                                                        "productCode")))
                                                 .exitHereIfFailed()
                                                 .exec(
                                                         doIf(session ->
@@ -104,14 +108,18 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                                 .getProductChain()))),
                                 new Choice.WithWeight(
                                         10.0,
-                                        exec(http("Browse catalog")
-                                                        .get(
-                                                                "/catalog-service/api/catalog?limit=10")
-                                                        .check(status().is(200))
-                                                        .check(
-                                                                jsonPath("$.data[0].productCode")
-                                                                        .optional()
-                                                                        .saveAs("productCode")))
+                                        exec(session -> session.remove("productCode"))
+                                                .exec(
+                                                        http("Browse catalog")
+                                                                .get(
+                                                                        "/catalog-service/api/catalog?limit=10")
+                                                                .check(status().is(200))
+                                                                .check(
+                                                                        jsonPath(
+                                                                                        "$.data[0].productCode")
+                                                                                .optional()
+                                                                                .saveAs(
+                                                                                        "productCode")))
                                                 .exitHereIfFailed()
                                                 .exec(
                                                         doIf(session ->
