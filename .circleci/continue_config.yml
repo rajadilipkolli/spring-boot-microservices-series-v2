@@ -520,6 +520,13 @@ jobs:
                     label = html.unescape(re.sub(r"\s+", " ", label).strip())
                     actual = html.unescape(re.sub(r"\s+", " ", actual).strip())
                     print(f"  [{status}] {label} ({actual})")
+                tbody = re.search(r"<table id=\"container_statistics_body\".*?<tbody>(.*?)</tbody>", content, re.S)
+                if tbody:
+                    print("  --- Request Latency Summary (informational, incl. p99) ---")
+                    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", tbody.group(1), re.S):
+                        cells = [html.unescape(re.sub(r"<[^>]+>", "", c).strip()) for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+                        if len(cells) >= 13:
+                            print(f"  {cells[0]}: ok={cells[2]} ko={cells[3]} mean={cells[7]}ms p95={cells[10]}ms p99={cells[11]}ms max={cells[12]}ms")
             ' 2>&1 || true) > docker-diagnostics/gatling-ko-summary.txt
             cp /tmp/pyroscope-*.json docker-diagnostics/ 2>/dev/null || true
             zip -r docker-diagnostics.zip docker-diagnostics
