@@ -82,7 +82,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                         .exec(assignTenantCustomer())
                         .randomSwitch()
                         .on(
-                                new Choice.WithWeight(40.0, ScenarioBuilders.browseChain()),
+                                new Choice.WithWeight(35.0, ScenarioBuilders.browseChain()),
                                 new Choice.WithWeight(30.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
                                         15.0,
@@ -108,7 +108,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                         ScenarioBuilders
                                                                                 .getProductChain()))),
                                 new Choice.WithWeight(
-                                        10.0,
+                                        15.0,
                                         exec(session -> session.remove("productCode"))
                                                 .exec(
                                                         http("Browse catalog")
