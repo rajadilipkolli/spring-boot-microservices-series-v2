@@ -1,4 +1,8 @@
-/*** Licensed under MIT License Copyright (c) 2026 Raja Kolli. ***/
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2026 Raja Kolli.
+ */
+
 package io.github.rajadilipkolli.common.test;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;

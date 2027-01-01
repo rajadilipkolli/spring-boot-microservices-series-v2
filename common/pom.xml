@@ -13,7 +13,7 @@
 
     <groupId>io.github.rajadilipkolli</groupId>
     <artifactId>microservices-common</artifactId>
-    <version>0.2.25-SNAPSHOT</version>
+    <version>0.2.26-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>microservices-common</name>
@@ -461,6 +461,9 @@
                             <version>2.0.0</version>
                             <style>AOSP</style>
                         </googleJavaFormat>
+                        <licenseHeader> <!-- specify either content or file, but not both -->
+                            <file>${project.basedir}/license-header</file>
+                        </licenseHeader>
                     </java>
                 </configuration>
             </plugin>

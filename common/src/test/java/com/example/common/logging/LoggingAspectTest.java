@@ -1,3 +1,8 @@
+/*
+ * Licensed under the MIT License.
+ * Copyright (c) 2027 Raja Kolli.
+ */
+
 package com.example.common.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
