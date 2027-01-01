@@ -34,12 +34,12 @@ jobs:
       - name: Install kind, kubectl, and helm
         run: |
           if ! command -v kind >/dev/null 2>&1; then
-            curl -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
+            curl --proto '=https' --tlsv1.2 -sLo /tmp/kind https://kind.sigs.k8s.io/dl/v0.27.0/kind-linux-amd64
             chmod +x /tmp/kind && sudo mv /tmp/kind /usr/local/bin/kind
           fi
           if ! command -v kubectl >/dev/null 2>&1; then
-            KVER=$(curl -sL https://dl.k8s.io/release/stable.txt)
-            curl -sLo /tmp/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
+            KVER=$(curl --proto '=https' --tlsv1.2 -sL https://dl.k8s.io/release/stable.txt)
+            curl --proto '=https' --tlsv1.2 -sLo /tmp/kubectl "https://dl.k8s.io/release/${KVER}/bin/linux/amd64/kubectl"
             chmod +x /tmp/kubectl && sudo mv /tmp/kubectl /usr/local/bin/kubectl
           fi
           if ! command -v helm >/dev/null 2>&1; then
@@ -61,8 +61,8 @@ jobs:
       - name: Install Playwright and Chromium
         working-directory: playwright-tests
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          npm ci --ignore-scripts
+          ./node_modules/.bin/playwright install --with-deps chromium
 
       - name: Run Playwright UI E2E Tests
         working-directory: playwright-tests
@@ -71,7 +71,7 @@ jobs:
           E2E_KEYCLOAK_ISSUER: http://keycloak.local/realms/retailstore
           E2E_GATEWAY_URL: http://api.retailstore.local
           E2E_ADMIN_PASS: ${{ secrets.KEYCLOAK_RETAIL_PASSWORD || 'demo-throwaway-retail-pass' }}
-        run: npx playwright test
+        run: ./node_modules/.bin/playwright test
 
       - name: Capture webapp and keycloak logs on Playwright failure
         if: failure()

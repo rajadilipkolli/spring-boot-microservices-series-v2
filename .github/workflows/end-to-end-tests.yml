@@ -80,7 +80,7 @@ jobs:
         if: env.COMPOSE_FILE == 'deployment/docker-compose-tools.yml'
         run: |
           mkdir -p deployment/config/pyroscope
-          curl -fSL -o deployment/config/pyroscope/pyroscope.jar \
+          curl --proto '=https' --tlsv1.2 -fSL -o deployment/config/pyroscope/pyroscope.jar \
             https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
 
       - name: Start Services via Docker Compose
