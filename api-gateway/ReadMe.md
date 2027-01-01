@@ -7,8 +7,8 @@
 ## 🛠️ Tech Stack & Key Technologies
 
 - **Java**: Java 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1
 - **Gateway Framework**: Spring Cloud Gateway (Reactive / WebFlux)
 - **Service Discovery**: Spring Cloud Netflix Eureka Client (`lb://` protocol routing)
 - **Load Balancer**: Spring Cloud LoadBalancer
@@ -16,7 +16,7 @@
 - **Circuit Breaking & Resilience**: Resilience4j CircuitBreaker with forward fallback
 - **Retry Mechanism**: Spring Cloud Gateway Retry filter with exponential backoff
 - **Observability & Tracing**: Micrometer Tracing, OpenTelemetry, Prometheus metrics
-- **Documentation**: SpringDoc OpenAPI (v3.2.0) aggregating Swagger endpoints across microservices
+- **Documentation**: SpringDoc OpenAPI (v3.3.1) aggregating Swagger endpoints across microservices
 
 ---
 
@@ -24,9 +24,9 @@
 
 | Route ID | Path Predicate | Target URI | Resilience & Filters |
 | :--- | :--- | :--- | :--- |
-| `catalog-service` | `/catalog-service/**` | `lb://catalog-service` | **Retry**: 3 retries on GET methods with exponential backoff (50ms to 500ms, factor 2) |
+| `catalog-service` | `/catalog-service/**` | `lb://catalog-service` | **Retry**: 3 retries on GET and QUERY methods with exponential backoff (50ms to 500ms, factor 2) |
 | `inventory-service` | `/inventory-service/**` | `lb://inventory-service` | **Circuit Breaker**: `exampleSlowCircuitBreaker` with fallback forwarding to `/fallback/api/inventory` |
-| `order-service` | `/order-service/**` | `lb://order-service` | **RequestRateLimiter**: Redis-based rate limiting (replenishRate: 60/min, burstCapacity: 10) |
+| `order-service` | `/order-service/**` | `lb://order-service` | **RequestRateLimiter**: Redis-based rate limiting (replenishRate: 60, burstCapacity: 120) |
 | `payment-service` | `/payment-service/**` | `lb://payment-service` | Dynamic load balancing via Eureka (`lb://`) |
 
 ---
@@ -72,10 +72,6 @@ Run `TestAPIGatewayApplication.java` directly from your IDE, or launch it with M
 - **OpenAPI v3 Docs**: `http://localhost:8765/v3/api-docs`
 - **Actuator Health**: `http://localhost:8765/actuator/health`
 - **Actuator Info**: `http://localhost:8765/actuator/info`
-- **Gateway Routes**: `http://localhost:8765/actuator/gateway/routes`
-- **Gateway Global Filters**: `http://localhost:8765/actuator/gateway/globalfilters`
-- **Gateway Route Filters**: `http://localhost:8765/actuator/gateway/routefilters`
-- **Route Detail (`catalog-service`)**: `http://localhost:8765/actuator/gateway/routes/catalog-service`
 - **Orchestrated Data Generation Endpoint**: `POST http://localhost:8765/api/v1/generate` (Requires `Idempotency-Key` header)
 
 ### Calling Microservices Through Gateway
@@ -83,4 +79,4 @@ Run `TestAPIGatewayApplication.java` directly from your IDE, or launch it with M
 - **Catalog Service**: `http://localhost:8765/catalog-service/api/catalog`
 - **Inventory Service**: `http://localhost:8765/inventory-service/api/inventory`
 - **Order Service**: `http://localhost:8765/order-service/api/orders`
-- **Payment Service**: `http://localhost:8765/payment-service/api/payments`
+- **Payment Service**: `http://localhost:8765/payment-service/api/customers`

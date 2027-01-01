@@ -7,8 +7,8 @@ The **Service Registry** provides dynamic service discovery and registration for
 ## 🛠️ Tech Stack & Architecture
 
 - **Java**: Java 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4 (`spring-cloud-starter-netflix-eureka-server`)
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1 (`spring-cloud-starter-netflix-eureka-server`)
 - **Application Name**: `naming-server`
 - **Concurrency**: Virtual Threads (`spring.threads.virtual.enabled=true`)
 - **Performance Caching**: Caffeine Cache (`com.github.ben-manes.caffeine:caffeine`) for high-throughput registry access
@@ -74,4 +74,3 @@ docker compose -f docker-compose.yml up -d
 | `INVENTORY-SERVICE` | 18181 | `/inventory-service/actuator/health` | Stock management & Kafka order saga |
 | `ORDER-SERVICE` | 18282 | `/order-service/actuator/health` | Order orchestration & Kafka Streams saga |
 | `PAYMENT-SERVICE` | 18085 | `/payment-service/actuator/health` | Customer balance & payment processing |
-| `RETAIL-STORE-WEBAPP` | 8080 | `/actuator/health` | Customer-facing storefront web UI |

@@ -15,24 +15,33 @@ This module contains a **Gatling performance testing suite** designed for high-c
 
 ## 📋 Overview
 
-The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, Ramp-down). All pre-flight health checks and the service warm-up request are handled by the `run-tests.sh` orchestration script before Gatling starts, ensuring a stable environment for performance measurements.
+The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, Ramp-down). All pre-flight health checks, the 30-second service warm-up loop (`WARMUP_SECONDS=30`), and the `/api/v1/generate` warm-up request are handled by the `run-tests.sh` orchestration script before Gatling starts, ensuring a stable environment for performance measurements.
 
 ---
 
 ## ⚙️ Prerequisites
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:df0c2c5b52bb05d884511e53685222399e9daaefed4bed8722c4e6439328e522 -->
+
 1. **Microservices Environment**: Ensure all services (Catalog, Inventory, Order, Payment) and the API Gateway are running (e.g. via `docker compose -f deployment/docker-compose.yml up -d`, or `deployment/docker-compose-tools.yml` for the full Grafana/Prometheus/Tempo/Loki/Pyroscope stack used in CircleCI).
 2. **API Gateway**: Must be accessible at `http://localhost:8765` (default).
 3. **Java 25**: Required for Gatling and the microservices stack.
 4. **Maven Wrapper**: Use `./mvnw` (Linux/macOS) or `mvnw.cmd` (Windows).
-5. **Keycloak**: Load simulations sign in as the seeded `raja` user in the `retailstore`
-   realm through the `retailstore-webapp` client. This user belongs to the default tenant. For local Compose, provision the realm with
+5. **Keycloak**: Load simulations sign in as the seeded `raja` (`default` tenant) and `retail` (`retail` tenant) users in the `retailstore`
+   realm through the `retailstore-webapp` client, plus up to 10 pre-flight registered users (`WEBAPP_URL`, default: `http://localhost:8080`). For local Compose, provision the realm with
    `docker compose -f deployment/docker-compose.yml up terraform` from the project root.
    The Bash runner provisions it automatically in GitHub Actions when `KEYCLOAK_URL` is unset.
    Set `KEYCLOAK_URL` to use a realm already provisioned at a different URL (default:
    `http://localhost:9191`). Set `OAUTH2_CLIENT_SECRET` if the client uses a secret other
-   than the Compose demo default. Set `RAJA_PASSWORD` if the seed user password differs from
-   the Compose demo default. The health check simulation does not require a token.
+   than the Compose demo default. Set `RAJA_PASSWORD` or `RETAIL_PASSWORD` if the seed user passwords differ from
+   the Compose demo defaults. The health check simulation does not require a token.
+   For `run-tests.sh` warm-up, also export `TF_VAR_webapp_client_secret` with the same value as `OAUTH2_CLIENT_SECRET` and
+   `KEYCLOAK_RETAIL_PASSWORD` with the same value as `RETAIL_PASSWORD` when overriding those credentials.
+   If the warm-up seed request fails, the runner warns and continues with the tests.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 
@@ -70,11 +79,28 @@ The following properties can be customized via Maven system properties. Note tha
 | :--- | :--- | :--- | :--- |
 | `baseUrl` | Base URL for the API Gateway | `http://localhost:8765` | `http://localhost:8765` |
 | `constantUsers` | Target users per second during steady-state | `40` (`run-tests.sh`) | `10` |
-| `rampDuration` | Duration of ramp-up phase (seconds) | `30` | `30` |
+| `rampDuration` | Duration of ramp-up phase (seconds) | `30` (`standard`) | `30` |
 | `testDuration` | Duration of steady-state phase (seconds) | `300` | `60` |
-| `burstUsersPerSec` | Target rate for API Gateway tests | `50` | `30` |
+| `burstUsersPerSec` | Target rate for API Gateway tests | `40` (`run-tests.sh`) | `30` |
 
 <!-- /coderabbit-ai-generated:v1 -->
+
+---
+
+## 🎯 SLA Thresholds & Baseline Regression Checks
+
+- **SLA Defaults (`src/test/resources/application.conf`)**:
+  - Standard thresholds (`SLA_MEAN_MS=5000`, `SLA_P95_MS=5000`, `SLA_P99_MS=20000`, `SLA_MAX_ERROR_PERCENT=5.0`, `SLA_MIN_SUCCESS_PERCENT=95.0`).
+  - Stress thresholds (`SLA_STRESS_MEAN_MS=1500`, `SLA_STRESS_P95_MS=3500`, `SLA_STRESS_P99_MS=5000`).
+  - Resilience & gateway thresholds (`SLA_RESILIENCE_P95_MS=3000`, `SLA_GATEWAY_P99_MS=4000`).
+- **`StressTestSimulation` Traffic & SLOs**:
+  - Default `run-tests.sh` (`standard` profile) runs `StressTestSimulation` (`-P stress`).
+  - Product selection for detail and checkout flows queries `/catalog-service/api/catalog?limit=20` directly without calling `updateInventoryChain` on the checkout path (keeping `updateInventoryChain` in the 5% product-creation branch).
+  - Global and order-flow SLOs (`Place order`, `Get order status`) enforce `SLA_STRESS_P95_MS` (`3500` ms); catalog, search, product creation/detail, and inventory SLOs enforce `SLA_P95_MS` (`5000` ms).
+- **Baseline Regression Check (`scripts/compare-baseline.sh`)**:
+  - Compares global and per-operation `mean_ms`, `p95_ms`, and `p99_ms` against `docs/baselines/main-baseline.json` (`run-tests.sh` passes a `10.0%` threshold; standalone/CircleCI defaults to `15%`).
+  - Applies a `MIN_DELTA_MS` floor (default `100` ms, 4th argument) so a metric fails only when both percentage increase exceeds the threshold and absolute delta exceeds `MIN_DELTA_MS`.
+  - Uses `scripts/extract-baseline.py`, which reads `js/stats.json` (Gatling 3.10+) with `index.html` fallback for Gatling 3.13+/3.17.0 reports (CircleCI diagnostics also parse Gatling 3.17.0 `index.html` SLOs directly).
 
 ---
 
@@ -161,7 +187,7 @@ During `StressTestSimulation`, 503 (Service Unavailable) or 504 (Gateway Timeout
 | 4 | Cold JVM JIT/GC CPU spikes | Added 30s warm-up & `pg_stat_statements` |
 | 5 | Observability VM contention | 15s scrape, 1% OTEL, CPU-only Pyroscope |
 | 6 | Missing `orderId` error | Guarded `Get order status` with `doIf` |
-| 7 | Checkout `PUT` optimistic lock | Removed `updateInventoryChain`; `limit=20` |
+| 7 | Checkout `PUT` optimistic lock | Removed `updateInventoryChain` from checkout; `limit=20` |
 | 8 | Empty `gatling-ko-summary.txt` | Parse `index.html` SLOs (Gatling 3.17) |
 | 9 | Warm-up ran before health checks | Moved to `run-tests.sh`; 2m Pyroscope |
 | 10 | `ILIKE` search 5.4ms mean | `pg_trgm` exists (`11-...sql`); low selectivity |

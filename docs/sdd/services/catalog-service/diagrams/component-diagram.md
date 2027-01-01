@@ -9,7 +9,7 @@ flowchart LR
     Enrich --> InvProxy["InventoryServiceProxy (CircuitBreaker)"]
     InvProxy --> Inv["inventory-service"]
     PS --> Repo["ProductRepository (R2DBC)"]
-    PS --> Redis["ReactiveRedisConfig / ProductCacheGenerationRepository"]
+    PS --> Redis["ReactiveRedisConfig / ReactiveStringRedisTemplate + Caffeine"]
     PS --> Outbox["OutboxService / OutboxEventRepositoryImpl"]
     Repo --> Tenant["TenantConnectionFactory (PostgreSQL RLS)"]
     Outbox --> Tenant

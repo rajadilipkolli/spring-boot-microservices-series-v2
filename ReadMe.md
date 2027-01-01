@@ -256,8 +256,8 @@ graph TB
 
 ### Languages & Frameworks
 * ![Java](https://img.shields.io/badge/Java-25+-orange?style=flat-square&logo=java) [Java 25+](https://www.java.com)
-* ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.1.2-green?style=flat-square&logo=spring) [Spring Framework](https://spring.io/projects/spring-framework)
-* ![Spring Cloud](https://img.shields.io/badge/Spring_Cloud-2025.1.4-green?style=flat-square&logo=spring) [Spring Cloud](https://spring.io/projects/spring-cloud)
+* ![Spring Boot](https://img.shields.io/badge/Spring_Boot-4.2.1-green?style=flat-square&logo=spring) [Spring Framework](https://spring.io/projects/spring-framework)
+* ![Spring Cloud](https://img.shields.io/badge/Spring_Cloud-2026.0.1-green?style=flat-square&logo=spring) [Spring Cloud](https://spring.io/projects/spring-cloud)
 * ![Project Reactor](https://img.shields.io/badge/Project_Reactor-3.x-purple?style=flat-square) [Project Reactor](https://projectreactor.io/)
 
 </details>
@@ -384,17 +384,25 @@ Before starting the full stack, [download the Pyroscope Java agent](deployment/c
 docker-compose -f deployment/docker-compose-tools.yml up -d --remove-orphans
 ```
 
-#### Option 3: Using Helper Scripts
+#### Option 3: Using Helper Script (`run.sh`)
 
-**🐧 Linux/macOS:**
+**🐧 Linux/macOS (or Git Bash on Windows):**
 ```bash
 bash run.sh
 ```
 
-**🪟 Windows:**
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fc310b79d25c795d149995d2e0eace382f7a15adeb707b9357841934ba6ee37f -->
+
+**Windows PowerShell:** After `clean install`, build the local application images from the repository root. Start the core stack once the image build succeeds.
+
 ```powershell
-.\start-services.ps1
+.\mvnw.cmd -pl "config-server,service-registry,api-gateway,catalog-service,inventory-service,order-service,payment-service,retail-store-webapp" spring-boot:build-image -DskipTests
+docker compose -f deployment/docker-compose.yml up -d --remove-orphans
 ```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 #### Option 4: Local Kubernetes with Kind
 
@@ -460,7 +468,7 @@ Access all microservice APIs through a unified interface:
 > environments that have not
 > previously imported the realm via `--import-realm` (the default local path).
 > See [KUBERNETES_DEPLOYMENT_GUIDE.md](deployment/KUBERNETES_DEPLOYMENT_GUIDE.md#terraform-managed-keycloak-realm-prod)
-> and the [ADR](docs/architecture/ADR-Keycloak-Terraform-Realm.md) for details.
+> for details.
 
 To fully access all features of the application (such as the Inventory UI or Prometheus/metrics actuator endpoints), users require the appropriate client roles (`ADMIN` or `OPERATOR`). When using the Terraform runner (`deployment/terraform/`), both roles are created and mapped automatically. If configuring manually:
 

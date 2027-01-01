@@ -100,13 +100,15 @@ This means the retail store can survive individual failures without manual inter
 
 ```
 deployment/k8s/
-├── base/          # Core manifests shared by all environments
+├── base/             # Core manifests shared by all environments
 ├── overlays/
-│   ├── dev/       # Local development tweaks
-│   ├── ci/        # CI/CD-specific settings (image pull policy, replica counts)
-│   ├── prod/      # Production settings (TLS, higher replica counts)
-│   ├── observability/  # Tracing & metrics stack
-│   └── autoscaling/    # Horizontal Pod Autoscalers
+│   ├── dev/          # Local development tweaks
+│   ├── ci/           # CI/CD-specific settings (image pull policy, replica counts)
+│   ├── hardening-base/ # Baseline security hardening & scheduling constraints
+│   ├── staging/      # Staging environment overrides
+│   ├── prod/         # Production settings (TLS, HA operators, rate limiting)
+│   ├── observability/ # Tracing, metrics & Pyroscope stack
+│   └── autoscaling/  # Horizontal Pod Autoscalers & KEDA ScaledObjects
 ```
 
 **Kustomize** is the tool that combines the `base` with an `overlay` to produce the final set of manifests for a given environment — no template engines needed.
@@ -332,24 +334,25 @@ The Kubernetes workflow skips container-stop circuit-breaker induction and valid
 ## CI Diagnostics
 
 When the workflow fails, download the `k8s-diagnostics` artifact from the failed
-GitHub Actions run. It contains:
+GitHub Actions run (or inspect `k8s-diagnostics/` locally after running
+`deployment/k8s/run-k8s-e2e-local.sh`). It contains:
 
-- `pods.txt`: Pod status across all namespaces.
-- `events.txt`: Cluster events for scheduling, probes, image pulls, and mounts.
-- `resources.txt`: Retail Store deployments, StatefulSets, and Services.
-- `pods-describe.txt` and `workloads-describe.txt`: Resource conditions and events.
-- `*-rollout.txt`: Rollout results for each infrastructure, platform, and application workload.
-- One log file per application or infrastructure pod, including all containers.
+- `all-pods.txt`: Pod status across all namespaces.
+- `warnings.txt`: Warning events across all namespaces.
+- `resources.txt`: Retail Store workloads, services, events, SecretStores, ExternalSecrets, certificates, gateways, and HTTPRoutes.
+- `describe-pods.txt`: Pod descriptions, conditions, and events in the `retailstore` namespace.
+- `logs/<pod>.log` and `logs/<pod>.previous.log`: Current and previous container logs for every pod in `retailstore`.
+- `kafka-consumer-groups.txt` and `outbox-status.txt`: Kafka consumer group state and outbox table status.
 
-Start with pod phases and events, then inspect matching rollout files, describe
-output, and logs for probe failures, image errors, OOMKills, or config and
+Start with pod phases and warning events, then inspect matching resource status, describe
+output, and pod logs for probe failures, image errors, OOMKills, or config and
 service-discovery startup failures.
 
 ## 5. Kafka Topic Inspection
 
 | Command                                                                                                                          | Purpose                                                                                                                                                                                                          |
 |----------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `kubectl exec kafka-0 -n retailstore -- bin/kafka-topics.sh --describe --topic __consumer_offsets --bootstrap-server kafka:9092` | Show detailed description (partitions, replication factor, ISR, etc.) for the `__consumer_offsets` internal topic. Useful for verifying that the replication factor matches the Kafka StatefulSet replica count. |
+| `kubectl exec kafka-0 -n retailstore -- /opt/kafka/bin/kafka-topics.sh --describe --topic __consumer_offsets --bootstrap-server kafka:9092` | Show detailed description (partitions, replication factor, ISR, etc.) for the `__consumer_offsets` internal topic. Useful for verifying that the replication factor matches the Kafka StatefulSet replica count. |
 
 ## Phase 1 Security Hardening & Overlays
 - All base workloads have been hardened to the Pod Security restricted standard.
@@ -431,18 +434,12 @@ kubectl logs -n retailstore \
 kubectl get secret tfstate-default-keycloak-realm -n retailstore
 ```
 
-### Optional local Terraform service (Docker Compose)
+### Local Terraform service (Docker Compose)
 
-The Terraform service is available in both compose stacks as an opt-in profile.
-Docker Compose pulls the pre-built runner image (`dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT`)
-from DockerHub. Run these commands from the repository root:
+Both `deployment/docker-compose.yml` and `deployment/docker-compose-tools.yml` use the `terraform` service by default to provision the Keycloak realm (`retailstore-webapp` depends on `terraform` completing, and Keycloak runs without `--import-realm`). Docker Compose pulls the pre-built runner image (`dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT`) from DockerHub. Run this command from the repository root to start or re-run it directly:
 
 ```bash
-# Standard flow (default) — uses --import-realm
-docker compose -f deployment/docker-compose.yml up keycloak
-
-# Terraform flow (recommended forward-looking path)
-docker compose -f deployment/docker-compose.yml --profile terraform up terraform
+docker compose -f deployment/docker-compose.yml up terraform
 ```
 
 To refresh the snapshot image tag from DockerHub:
@@ -461,6 +458,4 @@ For unpublished local runner modifications, build the runner image locally befor
 docker build -t dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT -f deployment/terraform/Dockerfile deployment/terraform/
 ```
 
-The `terraform` service uses `-backend=false` locally so no state Secret is
-required. Terraform inputs and write-only password inputs default to local dev
-credentials and can be overridden via `.env`.
+The `terraform` service bind-mounts `/dev/null` over `/terraform/backend.tf` locally so it uses the local Terraform backend instead of requiring a Kubernetes state Secret. Terraform inputs and write-only password inputs default to local dev credentials and can be overridden via `.env`.

@@ -7,8 +7,8 @@ The **Configuration Server** provides centralized, externalized runtime configur
 ## 🛠️ Tech Stack & Architecture
 
 - **Java**: Java 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4 (`spring-cloud-config-server`)
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1 (`spring-cloud-config-server`)
 - **Security**: Spring Security with HTTP Basic Authentication (`dev-usr` / `dev-pass` default credentials)
 - **Concurrency**: Virtual Threads (`spring.threads.virtual.enabled=true`)
 - **Repository Backend**: Native repository profile scanning `classpath:/config-repository`
@@ -61,7 +61,7 @@ curl -u dev-usr:dev-pass http://localhost:8888/payment-service/default
 
 - **Health Check**: `curl -u dev-usr:dev-pass http://localhost:8888/actuator/health`
 - **Info Endpoint**: `curl -u dev-usr:dev-pass http://localhost:8888/actuator/info`
-- **Environment Properties**: `curl -u dev-usr:dev-pass http://localhost:8888/actuator/env`
+- **Metrics Endpoint**: `curl -u dev-usr:dev-pass http://localhost:8888/actuator/metrics`
 - **Config Server Health Component**: `curl -u dev-usr:dev-pass http://localhost:8888/actuator/health/configServer`
 
 ---

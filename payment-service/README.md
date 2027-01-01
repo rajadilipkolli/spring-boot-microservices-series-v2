@@ -5,16 +5,16 @@ Payment microservice for managing customer balances, processing payment reservat
 ## 🛠️ Tech Stack & Architecture
 
 - **Java**: 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1
 - **Persistence**: PostgreSQL with Liquibase migrations under schema `payment`
 - **Data Access**: **jOOQ** with generated records (`CustomersRecord`, `PaymentOperationsRecord`, `LedgerEntriesRecord`, `OutboxEventsRecord`) – **No JPA `@Entity` or Hibernate**
 - **Identifiers**: Hypersistence TSID (Time-Sorted Unique Identifiers)
 - **Messaging**: Apache Kafka
   - **Inbound Orders Topic**: `orders` (consumer group: `payment`)
   - **Outbound Payments Topic**: `payment-orders`
-  - **Retry Topics**: `orders-retry-payment-0`, `orders-retry-payment-1`, `orders-retry-payment-2`
-  - **Dead Letter Topic (DLT)**: `orders-dlt-payment`
+  - **Retry Topics**: `orders.retry-0`, `orders.retry-1`
+  - **Dead Letter Topic (DLT)**: `orders.dlt`
 - **Design Patterns**: Transactional Outbox pattern (`OutboxPublisher`), active reconciliation (`PaymentReconciler` + ShedLock), and three-phase durable operations engine
 - **Service Port**: `18085` (Context Path: `/payment-service`)
 - **Main Class**: `com.example.paymentservice.PaymentApplication`
@@ -49,7 +49,7 @@ All endpoints are hosted under context path `/payment-service`:
 ### Run locally with Docker Compose
 
 ```shell
-docker compose up kafka postgres
+docker compose -f docker/docker-compose.yml up -d kafka postgresql
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 ```
 
@@ -67,7 +67,7 @@ To run only the Payment Service locally with clean logs, follow these steps:
 
 1. Start Kafka and PostgreSQL:
 ```shell
-docker compose up kafka postgres
+docker compose -f docker/docker-compose.yml up -d kafka postgresql
 ```
 
 2. In IntelliJ IDEA, open and modify the Run Configuration for main class:
