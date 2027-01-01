@@ -24,7 +24,7 @@
         <springdoc-openapi.version>3.3.0</springdoc-openapi.version>
         <rest-assured.version>7.0.1</rest-assured.version>
 
-        <org.mapstruct.version>1.6.3</org.mapstruct.version>
+        <org.mapstruct.version>1.7.0</org.mapstruct.version>
         <shedlock.version>7.13.0</shedlock.version>
         <hypersistence-tsid.version>2.1.4</hypersistence-tsid.version>
         <microservices-common.version>0.2.24</microservices-common.version>
