@@ -36,6 +36,7 @@ workflows:
             config-server/.* config-server-changed true
             service-registry/.* service-registry-changed true
             deployment/terraform/.* terraform-changed true
+            deployment/k8s/.* run-k8s-tests true
   trigger-gatling-tests:
     when: << pipeline.parameters.run-gatling-tests >>
     jobs:

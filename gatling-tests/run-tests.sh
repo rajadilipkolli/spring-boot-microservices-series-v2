@@ -129,7 +129,7 @@ WARMUP_AUTH_ARGS=()
 if [ -n "${WARMUP_TOKEN}" ]; then
     WARMUP_AUTH_ARGS=(-H "Authorization: Bearer ${WARMUP_TOKEN}")
 fi
-if ! curl -sS -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 "${GATEWAY_TLS_ARGS[@]}" -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
+if ! curl -sS -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 "${GATEWAY_TLS_ARGS[@]}" -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=${SEED_BATCH_SIZE:-1000}"; then
     echo "WARNING: Warm-up request failed or timed out. Proceeding with tests anyway."
 fi
 echo "Sleeping for 10 sec for warmup processing to complete..."
