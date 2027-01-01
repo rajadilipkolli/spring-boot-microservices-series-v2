@@ -680,10 +680,16 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
   fi
 
   # Ensure orders and inventory-availability topics have multiple partitions for multi-instance scaling.
-  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
-    bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 3 || true
-  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
-    bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic inventory-availability --partitions 3 || true
+  kafka_target=$(kubectl get pods -n "$NAMESPACE" -l strimzi.io/name=kafka-kafka -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  if [[ -n "$kafka_target" ]]; then
+    kafka_target="pod/${kafka_target}"
+  else
+    kafka_target="statefulset/kafka"
+  fi
+  kubectl exec -n "$NAMESPACE" "$kafka_target" -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 3
+  kubectl exec -n "$NAMESPACE" "$kafka_target" -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic inventory-availability --partitions 3
 
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   # Defer cancellation until the load process group is registered for cleanup.

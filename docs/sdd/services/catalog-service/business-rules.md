@@ -8,7 +8,7 @@
 
 <!-- coderabbit-ai-generated-section:v1:515b15a6140f376f8d33f5136e674b6a7d121323038d2b2a8658d395d1909241 -->
 
-- **CAT-BR-005 (Cache Generation Consistency)**: Mutations advance the Redis generation counter using atomic `INCR` before commit. If invalidation fails, the mutation rolls back. Readers bypass both caches while mutations are pending or Redis generation state cannot be read. The guard remains until transaction completion so readers cannot cache the previous committed state under the new generation. (Historical migration `04-product-cache-generation.yaml` is retained for Liquibase checksum compatibility.)
+- **CAT-BR-005 (Cache Generation Consistency)**: Mutations advance the Redis generation counter using atomic `INCR` before commit. Generation or guard failures roll back the mutation, while failures deleting old cache keys are logged and tolerated and do not prevent commit. Readers bypass both caches while mutations are pending or Redis generation state cannot be read. The guard remains until transaction completion so readers cannot cache the previous committed state under the new generation. (Historical migration `04-product-cache-generation.yaml` is retained for Liquibase checksum compatibility.)
 
 <!-- /coderabbit-ai-generated:v1 -->
 - **CAT-BR-006 (Mock Generator Idempotency)**: `POST /catalog-service/api/catalog/generate` requires an `Idempotency-Key` header and accepts `batchSize` in `1..10000`.

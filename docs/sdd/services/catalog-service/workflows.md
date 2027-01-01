@@ -13,7 +13,7 @@
 
 <!-- coderabbit-ai-generated-section:v1:394538b12895367ae258517043c00279ddb42c5df5378ada37fa57ae4c794e59 -->
 
-5. The service guards cache reads while atomically incrementing the Redis generation key (`catalog:product:cache:generation`). An invalidation error rolls back the mutation. The guard is removed after transaction completion.
+5. The service guards cache reads while atomically incrementing the Redis generation key (`catalog:product:cache:generation`). Generation or guard failures roll back the mutation; failures deleting old cache keys are logged and tolerated. The guard is removed after transaction completion only when cleanup succeeds and the outcome is not `STATUS_UNKNOWN`; either `STATUS_UNKNOWN` or a Redis cleanup error can leave the guard present (see the orphan recovery note in [operations.md](operations.md)).
 
 <!-- /coderabbit-ai-generated:v1 -->
 6. Scheduled `OutboxPublisherService` (under ShedLock) claims cross-tenant rows via `SECURITY DEFINER` outbox functions (`09-allow-owner-outbox-rls.sql`) and publishes to Kafka via `CatalogKafkaProducerService`.

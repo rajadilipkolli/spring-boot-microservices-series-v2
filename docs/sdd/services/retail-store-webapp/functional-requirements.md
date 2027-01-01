@@ -23,4 +23,4 @@
   - Users with `ROLE_ADMIN` submit `POST /api/admin/tenants` on `/admin/tenants`.
   - Creates the Keycloak user with `tenant_id`, creates the customer in `payment-service`, verifies `CustomerResponse.tenantId`, and supports resuming when the Keycloak user already exists in the exact same tenant.
 - **WEB-FR-007 (Admin User Search & Bulk Tenant Reassignment)**:
-  - Users with `ROLE_ADMIN` search Keycloak users on `/admin/tenants/reassign` (`QUERY /api/admin/tenants/users?query=...`), select individual or all users, and bulk-reassign via `PUT /api/admin/tenants/users`.
+  - Users with `ROLE_ADMIN` search Keycloak users on `/admin/tenants/reassign` (`GET /api/admin/tenants/users?query=...`), select individual or all users, and bulk-reassign via `PUT /api/admin/tenants/users`.
