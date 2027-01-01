@@ -1,92 +1,92 @@
 {
-  "sample_count": 23295,
-  "ko_count": 23,
-  "error_rate_pct": 0.1,
-  "rps": 63.3,
-  "mean_ms": 138.0,
-  "p50_ms": 17.0,
-  "p95_ms": 887.0,
-  "p99_ms": 2099.0,
+  "sample_count": 25282,
+  "ko_count": 0,
+  "error_rate_pct": 0.0,
+  "rps": 69.65,
+  "mean_ms": 120.0,
+  "p50_ms": 14.0,
+  "p95_ms": 855.0,
+  "p99_ms": 1696.0,
   "operations": {
     "Browse catalog": {
-      "sample_count": 5327,
+      "sample_count": 13375,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 14.48,
-      "mean_ms": 104.0,
-      "p50_ms": 16.0,
-      "p95_ms": 772.0,
-      "p99_ms": 1606.0
+      "rps": 36.85,
+      "mean_ms": 128.0,
+      "p50_ms": 10.0,
+      "p95_ms": 967.0,
+      "p99_ms": 1790.0
     },
     "Create product": {
-      "sample_count": 4041,
-      "ko_count": 6,
-      "error_rate_pct": 0.15,
-      "rps": 10.98,
-      "mean_ms": 111.0,
+      "sample_count": 644,
+      "ko_count": 0,
+      "error_rate_pct": 0.0,
+      "rps": 1.77,
+      "mean_ms": 139.0,
       "p50_ms": 17.0,
-      "p95_ms": 966.0,
-      "p99_ms": 1559.0
+      "p95_ms": 979.0,
+      "p99_ms": 1764.0
     },
     "Get order status": {
-      "sample_count": 1970,
+      "sample_count": 2045,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 5.35,
-      "mean_ms": 83.0,
-      "p50_ms": 14.0,
-      "p95_ms": 535.0,
-      "p99_ms": 1366.0
+      "rps": 5.63,
+      "mean_ms": 93.0,
+      "p50_ms": 13.0,
+      "p95_ms": 568.0,
+      "p99_ms": 1438.0
     },
     "Get product detail": {
-      "sample_count": 2048,
+      "sample_count": 2018,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 5.57,
-      "mean_ms": 86.0,
-      "p50_ms": 14.0,
-      "p95_ms": 550.0,
-      "p99_ms": 1383.0
+      "rps": 5.56,
+      "mean_ms": 95.0,
+      "p50_ms": 10.0,
+      "p95_ms": 719.0,
+      "p99_ms": 1329.0
     },
     "Get product inventory": {
-      "sample_count": 2107,
-      "ko_count": 17,
-      "error_rate_pct": 0.81,
-      "rps": 5.73,
-      "mean_ms": 61.0,
-      "p50_ms": 11.0,
-      "p95_ms": 331.0,
-      "p99_ms": 1178.0
+      "sample_count": 644,
+      "ko_count": 0,
+      "error_rate_pct": 0.0,
+      "rps": 1.77,
+      "mean_ms": 67.0,
+      "p50_ms": 10.0,
+      "p95_ms": 403.0,
+      "p99_ms": 1162.0
     },
     "Place order": {
-      "sample_count": 1970,
+      "sample_count": 2045,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 5.35,
-      "mean_ms": 130.0,
-      "p50_ms": 25.0,
-      "p95_ms": 927.0,
-      "p99_ms": 1705.0
+      "rps": 5.63,
+      "mean_ms": 147.0,
+      "p50_ms": 20.0,
+      "p95_ms": 951.0,
+      "p99_ms": 1885.0
     },
     "Search products": {
-      "sample_count": 3862,
+      "sample_count": 3867,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 10.49,
-      "mean_ms": 113.0,
+      "rps": 10.65,
+      "mean_ms": 119.0,
       "p50_ms": 17.0,
-      "p95_ms": 795.0,
-      "p99_ms": 1485.0
+      "p95_ms": 814.0,
+      "p99_ms": 1491.0
     },
     "Update inventory": {
-      "sample_count": 1970,
+      "sample_count": 644,
       "ko_count": 0,
       "error_rate_pct": 0.0,
-      "rps": 5.35,
-      "mean_ms": 57.0,
-      "p50_ms": 15.0,
-      "p95_ms": 239.0,
-      "p99_ms": 1157.0
+      "rps": 1.77,
+      "mean_ms": 80.0,
+      "p50_ms": 16.0,
+      "p95_ms": 388.0,
+      "p99_ms": 1269.0
     }
   }
 }
