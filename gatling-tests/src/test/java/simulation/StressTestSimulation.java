@@ -4,15 +4,21 @@ import static config.Configuration.CONSTANT_USERS;
 import static config.Configuration.RAMP_DURATION_SECONDS;
 import static config.Configuration.SLA_MAX_ERROR_PERCENT;
 import static config.Configuration.SLA_MIN_SUCCESS_PERCENT;
+import static config.Configuration.SLA_P95_MS;
 import static config.Configuration.SLA_STRESS_MEAN_MS;
 import static config.Configuration.SLA_STRESS_P95_MS;
 import static config.Configuration.SLA_STRESS_P99_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
 import static data.Feeders.productCreationFeeder;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
+import static io.gatling.javaapi.core.CoreDsl.doIf;
+import static io.gatling.javaapi.core.CoreDsl.exec;
+import static io.gatling.javaapi.core.CoreDsl.jsonPath;
 import static io.gatling.javaapi.core.CoreDsl.rampUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.scenario;
 import static io.gatling.javaapi.core.CoreDsl.slo;
+import static io.gatling.javaapi.http.HttpDsl.http;
+import static io.gatling.javaapi.http.HttpDsl.status;
 
 import io.gatling.javaapi.core.Choice;
 import io.gatling.javaapi.core.ScenarioBuilder;
@@ -51,15 +57,17 @@ public class StressTestSimulation extends BaseLoadSimulation {
 
             // Catalog and search SLOs
             slo.request("Browse catalog").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
-            slo.request("Browse catalog").responseTime().percentile(95).lt(2000),
+            slo.request("Browse catalog").responseTime().percentile(95).lt(SLA_P95_MS),
             slo.request("Search products").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
-            slo.request("Search products").responseTime().percentile(95).lt(2000),
+            slo.request("Search products").responseTime().percentile(95).lt(SLA_P95_MS),
 
-            // Product detail and inventory SLOs
+            // Product creation, detail and inventory SLOs
+            slo.request("Create product").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
+            slo.request("Create product").responseTime().percentile(95).lt(SLA_STRESS_P95_MS),
             slo.request("Get product detail").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
-            slo.request("Get product detail").responseTime().percentile(95).lt(2000),
+            slo.request("Get product detail").responseTime().percentile(95).lt(SLA_P95_MS),
             slo.request("Update inventory").successRatio().gt(SLA_MIN_SUCCESS_PERCENT),
-            slo.request("Update inventory").responseTime().percentile(95).lt(2000)
+            slo.request("Update inventory").responseTime().percentile(95).lt(SLA_P95_MS)
         };
     }
 
@@ -74,22 +82,61 @@ public class StressTestSimulation extends BaseLoadSimulation {
                         .exec(assignTenantCustomer())
                         .randomSwitch()
                         .on(
-                                new Choice.WithWeight(40.0, ScenarioBuilders.browseChain()),
+                                new Choice.WithWeight(35.0, ScenarioBuilders.browseChain()),
                                 new Choice.WithWeight(30.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
                                         15.0,
-                                        ScenarioBuilders.createProductChain()
+                                        exec(session -> session.remove("productCode"))
+                                                .exec(
+                                                        http("Browse catalog")
+                                                                .get(
+                                                                        "/catalog-service/api/catalog?limit=20")
+                                                                .check(status().is(200))
+                                                                .check(
+                                                                        jsonPath(
+                                                                                        "$.data[*].productCode")
+                                                                                .findRandom()
+                                                                                .optional()
+                                                                                .saveAs(
+                                                                                        "productCode")))
                                                 .exitHereIfFailed()
-                                                .exec(ScenarioBuilders.getProductChain())),
+                                                .exec(
+                                                        doIf(session ->
+                                                                        session.contains(
+                                                                                "productCode"))
+                                                                .then(
+                                                                        ScenarioBuilders
+                                                                                .getProductChain()))),
                                 new Choice.WithWeight(
                                         15.0,
+                                        exec(session -> session.remove("productCode"))
+                                                .exec(
+                                                        http("Browse catalog")
+                                                                .get(
+                                                                        "/catalog-service/api/catalog?limit=20")
+                                                                .check(status().is(200))
+                                                                .check(
+                                                                        jsonPath(
+                                                                                        "$.data[*].productCode")
+                                                                                .findRandom()
+                                                                                .optional()
+                                                                                .saveAs(
+                                                                                        "productCode")))
+                                                .exitHereIfFailed()
+                                                .exec(
+                                                        doIf(session ->
+                                                                        session.contains(
+                                                                                "productCode"))
+                                                                .then(
+                                                                        ScenarioBuilders
+                                                                                .createOrderChain()))),
+                                new Choice.WithWeight(
+                                        5.0,
                                         ScenarioBuilders.createProductChain()
                                                 .exitHereIfFailed()
                                                 .exec(ScenarioBuilders.waitForInventoryChain())
                                                 .exitHereIfFailed()
-                                                .exec(ScenarioBuilders.updateInventoryChain())
-                                                .exitHereIfFailed()
-                                                .exec(ScenarioBuilders.createOrderChain())));
+                                                .exec(ScenarioBuilders.updateInventoryChain())));
 
         Duration rampDuration = Duration.ofSeconds(RAMP_DURATION_SECONDS);
         Duration plateauDuration = Duration.ofSeconds(PLATEAU_DURATION_SECONDS);

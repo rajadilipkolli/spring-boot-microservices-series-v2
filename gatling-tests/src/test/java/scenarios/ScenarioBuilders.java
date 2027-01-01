@@ -141,11 +141,20 @@ public class ScenarioBuilders {
                 .pause(session -> randomPause());
     }
 
-    /** Chain to browse the product catalog. */
+    /** Chain to browse the product catalog, following cursor pagination to the next page. */
     public static ChainBuilder browseChain() {
         return exec(http("Browse catalog")
                         .get("/catalog-service/api/catalog?limit=10")
-                        .check(status().is(200)))
+                        .check(status().is(200))
+                        .check(jsonPath("$.nextCursor").optional().saveAs("nextCursor")))
+                .pause(session -> randomPause())
+                .doIf(session -> session.get("nextCursor") != null)
+                .then(
+                        exec(
+                                http("Browse catalog")
+                                        .get(
+                                                "/catalog-service/api/catalog?limit=10&cursor=#{nextCursor}")
+                                        .check(status().is(200))))
                 .pause(session -> randomPause());
     }
 

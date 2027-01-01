@@ -115,8 +115,6 @@ for service in "${SERVICES[@]}"; do
 done
 echo "All services are healthy. Proceeding with tests."
 
-echo "Warming up services via API Gateway /api/v1/generate endpoint..."
-BATCH_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "$(date +%s)-$RANDOM")
 KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:9191}"
 WARMUP_TOKEN=$(curl -sS -f --connect-timeout 5 --max-time 15 -X POST "${KEYCLOAK_URL}/realms/retailstore/protocol/openid-connect/token" \
     -d "grant_type=password" \
@@ -129,7 +127,31 @@ WARMUP_AUTH_ARGS=()
 if [ -n "${WARMUP_TOKEN}" ]; then
     WARMUP_AUTH_ARGS=(-H "Authorization: Bearer ${WARMUP_TOKEN}")
 fi
-if ! curl -sS -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 "${GATEWAY_TLS_ARGS[@]}" -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=10"; then
+
+WARMUP_SECONDS="${WARMUP_SECONDS:-30}"
+echo "Warming up services for ${WARMUP_SECONDS}s before Gatling measurements..."
+END_WARMUP=$((SECONDS + WARMUP_SECONDS))
+while [ $SECONDS -lt $END_WARMUP ]; do
+    for warmup_path in \
+        "/catalog-service/api/catalog?limit=10" \
+        "/inventory-service/api/inventory" \
+        "/order-service/api/orders" \
+        "/payment-service/api/customers"; do
+        remaining=$((END_WARMUP - SECONDS))
+        if [ "$remaining" -le 0 ]; then
+            break 2
+        fi
+        curl -sf -o /dev/null --connect-timeout 2 --max-time "$remaining" "${GATEWAY_TLS_ARGS[@]}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}${warmup_path}" || true
+    done
+    remaining=$((END_WARMUP - SECONDS))
+    if [ "$remaining" -gt 0 ]; then
+        sleep 1
+    fi
+done
+
+echo "Warming up services via API Gateway /api/v1/generate endpoint..."
+BATCH_ID=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen 2>/dev/null || echo "$(date +%s)-$RANDOM")
+if ! curl -sS -X POST -f -m 120 --retry 3 --retry-connrefused --retry-delay 5 "${GATEWAY_TLS_ARGS[@]}" -H "Idempotency-Key: ${BATCH_ID}" "${WARMUP_AUTH_ARGS[@]}" "${BASE_URL}/api/v1/generate?batchSize=${SEED_BATCH_SIZE:-1000}"; then
     echo "WARNING: Warm-up request failed or timed out. Proceeding with tests anyway."
 fi
 echo "Sleeping for 10 sec for warmup processing to complete..."

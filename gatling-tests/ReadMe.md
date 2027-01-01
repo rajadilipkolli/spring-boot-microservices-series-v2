@@ -8,8 +8,8 @@ This module contains a **Gatling performance testing suite** designed for high-c
 
 - **Java**: Java 25
 - **Gatling**: 3.17.0 (`io.gatling.highcharts:gatling-charts-highcharts`)
-- **Gatling Maven Plugin**: 4.21.12 (`io.gatling:gatling-maven-plugin`)
-- **Code Style**: Spotless 3.10.4 with Google Java Format (AOSP style)
+- **Gatling Maven Plugin**: 4.23.0 (`io.gatling:gatling-maven-plugin`)
+- **Code Style**: Spotless 3.12.0 with Google Java Format (AOSP style)
 
 ---
 
@@ -21,7 +21,7 @@ The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, 
 
 ## ⚙️ Prerequisites
 
-1. **Microservices Environment**: Ensure all services (Catalog, Inventory, Order, Payment) and the API Gateway are running (e.g. via `docker compose -f deployment/docker-compose.yml up -d`).
+1. **Microservices Environment**: Ensure all services (Catalog, Inventory, Order, Payment) and the API Gateway are running (e.g. via `docker compose -f deployment/docker-compose.yml up -d`, or `deployment/docker-compose-tools.yml` for the full Grafana/Prometheus/Tempo/Loki/Pyroscope stack used in CircleCI).
 2. **API Gateway**: Must be accessible at `http://localhost:8765` (default).
 3. **Java 25**: Required for Gatling and the microservices stack.
 4. **Maven Wrapper**: Use `./mvnw` (Linux/macOS) or `mvnw.cmd` (Windows).
@@ -153,24 +153,21 @@ During `StressTestSimulation`, 503 (Service Unavailable) or 504 (Gateway Timeout
 
 ## Lessons Learned — 2027-01-01
 
-### Issues Found
-1. **PostgreSQL global row lock (`product_cache_generation`):** `catalog-service`'s `evictProductCache()` executed `UPDATE product_cache_generation SET generation = $1 WHERE id = 1` inside every write transaction, averaging **526.57 ms** per call (**2,039,395 ms** total — **97.5%** of all DB time in `pg_stat_statements`).
-2. **PostgreSQL connection exhaustion:** Shared PostgreSQL hit its default `max_connections=100` (`FATAL: sorry, too many clients already`).
-3. **`api-gateway` memory pressure:** Reached **83.1%** (`1.136 GiB / 1.367 GiB`) of its memory limit under load.
-4. **Cold JVM JIT/GC overhead:** Pyroscope CPU flamegraphs showed **61–69%** of CPU spent in `C2Compiler::compile_method` and `VMThread` (GC) rather than business logic.
-5. **Observability & CI VM contention:** `2s` Prometheus scraping, allocation/lock profiling in Pyroscope, `10%` OTEL trace sampling, `INFO` logging (460 MB written to Loki), and unused UI containers (`pgadmin4`, `kafdrop`) competed for CPU/disk I/O on CircleCI's free-tier VM.
-6. **Cascading Gatling session error:** `Get order status` threw `No attribute named 'orderId' is defined` whenever `Place order` failed to return `201`.
-7. **CircleCI diagnostics timing:** `Collect and zip Docker diagnostics on failure` ran *after* `Tear down services`, producing empty logs.
+| # | Issue | Resolution |
+| - | ----- | ---------- |
+| 1 | **PostgreSQL global row lock (`product_cache_generation`):** `catalog-service`'s `evictProductCache()` ran `UPDATE product_cache_generation SET generation = $1 WHERE id = 1` inside every write transaction (**526.57 ms** avg, **2,039,395 ms** total — **97.5%** of all DB time). | Moved cache generation to atomic Redis `INCR` (`catalog:product:cache:generation`) and removed `ProductCacheGeneration` / `ProductCacheGenerationRepository`. |
+| 2 | **PostgreSQL connection exhaustion:** Shared PostgreSQL hit its default `max_connections=100` (`FATAL: sorry, too many clients already`). | Set `max_connections=250`, `shared_buffers=256MB`, and `work_mem=8MB` in `deployment/docker-compose-tools.yml`. |
+| 3 | **`api-gateway` memory pressure:** Reached **83.1%** (`1.136 GiB / 1.367 GiB`) of its memory limit under load. | Increased `api-gateway` memory limit to `1536m` (later observed at ~50% utilization). |
+| 4 | Cold JVM JIT/GC CPU spikes | Added 30s warm-up & `pg_stat_statements` |
+| 5 | Observability VM contention | 15s scrape, 1% OTEL, CPU-only Pyroscope |
+| 6 | Missing `orderId` error | Guarded `Get order status` with `doIf` |
+| 7 | Checkout `PUT` optimistic lock | Removed `updateInventoryChain`; `limit=20` |
+| 8 | Empty `gatling-ko-summary.txt` | Parse `index.html` SLOs (Gatling 3.17) |
+| 9 | Warm-up ran before health checks | Moved to `run-tests.sh`; 2m Pyroscope |
+| 10 | `ILIKE` search 5.4ms mean | `pg_trgm` exists (`11-...sql`); low selectivity |
 
-### Fixes Applied
-1. Moved `catalog-service` cache generation from PostgreSQL row `id = 1` to atomic Redis `INCR` (`catalog:product:cache:generation`) and removed `ProductCacheGeneration` / `ProductCacheGenerationRepository`.
-2. Set `max_connections=250`, `shared_buffers=256MB`, and `work_mem=8MB` in `deployment/docker-compose-tools.yml`.
-3. Increased `api-gateway` memory limit to `1536m` (later observed at ~50% utilization).
-4. Added a **30s warm-up loop** (`catalog`, `inventory`, `order`, `payment`, via `api-gateway`) and `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` before `./run-tests.sh`.
-5. Tuned CircleCI `gatling-tests`: `15s` Prometheus scrape interval, `1%` OTEL trace sampling, CPU-only Pyroscope (`itimer`, alloc/lock disabled via env vars), `LOGGING_LEVEL_ROOT=WARN`, and `pgadmin4`/`kafdrop` behind `profiles: ["debug-ui"]`.
-6. Guarded `Get order status` in `ScenarioBuilders.java` with `.doIf(session -> session.contains("orderId")).then(...)`.
-
-### Result
+### Impact
 - Mean response time dropped **63%** (`1452 ms` → **`532 ms`**).
 - Error ratio dropped from `3.38%` → **`1.29%`**.
 - All success-ratio SLOs passed (**97.39%–100%**).
+

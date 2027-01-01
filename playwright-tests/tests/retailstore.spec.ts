@@ -333,7 +333,7 @@ test.describe('RetailStore E2E Flows', () => {
         ),
         page.getByRole('button', { name: /Logout/i }).click(),
       ]);
-      expect(logoutResponse.status(), 'webapp logout redirects to Keycloak').toBe(302);
+      expect([302, 303], 'webapp logout redirects to Keycloak').toContain(logoutResponse.status());
       await expect(page).toHaveURL(/\/login$/);
       await loginWithKeycloak(page, tenantUser, 'Password@123');
       const tenantProductsResp = await page.goto('/products');

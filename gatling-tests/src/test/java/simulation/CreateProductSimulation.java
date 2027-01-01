@@ -4,6 +4,7 @@ import static config.Configuration.CONSTANT_USERS;
 import static config.Configuration.MAX_PAUSE_MS;
 import static config.Configuration.MIN_PAUSE_MS;
 import static config.Configuration.RAMP_DURATION_SECONDS;
+import static config.Configuration.SLA_MAX_ERROR_PERCENT;
 import static config.Configuration.SLA_MEAN_MS;
 import static config.Configuration.SLA_P95_MS;
 import static config.Configuration.SLA_P99_MS;
@@ -187,8 +188,9 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                     slo.requests().responseTime().mean().lt(SLA_MEAN_MS), // Mean response time
                     slo.requests().responseTime().percentile(95).lt(SLA_P95_MS), // 95% of responses
                     slo.requests().responseTime().percentile(99).lt(SLA_P99_MS), // 99% of responses
-                    slo.requests().successRatio().gt(95.0), // More than 95% success
-                    slo.requests().errorRatio().lt(5.0), // Less than 5% failed requests
+                    slo.requests()
+                            .errorRatio()
+                            .lt(SLA_MAX_ERROR_PERCENT), // Less than max failed requests
                     // Request-specific SLOs for detailed metrics
                     slo.request("Create product").responseTime().mean().lt(1000),
                     slo.request("Create product").successRatio().gt(90.0),
