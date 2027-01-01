@@ -12,7 +12,7 @@ Refer :: [YouTube Tutorial](https://www.youtube.com/watch?v=_2e7nfgH-u8)
 - **Identity Provider**: Keycloak 26.x (Port `9191`)
 - **Web Application**: RetailStore WebApp (Port `8080`)
 - **API Gateway**: Spring Cloud Gateway (Port `8765`)
-- **Templating & Frontend**: Thymeleaf, Alpine.js, Tailwind CSS / Bootstrap
+- **Templating & Frontend**: Thymeleaf, Alpine.js, HTMX, Bootstrap 5
 
 ## Prerequisites and Startup Steps
 
@@ -26,13 +26,13 @@ Before starting the retailstore-webapp, ensure that the following prerequisites 
 3. Start the entire microservice stack:
    ```shell
    cd deployment
-   docker-compose up -d
+   docker compose up -d
    ```
    This will start all required services (including PostgreSQL, Keycloak on port 9191, API Gateway on port 8765, Kafka, and backend microservices) with proper dependencies and health checks.
 
 4. Monitor the startup progress:
    ```shell
-   docker-compose logs -f retailstore-webapp
+   docker compose logs -f retailstore-webapp
    ```
    Wait until you see the message "Started RetailStoreWebappApplication" in the logs.
 
@@ -52,7 +52,7 @@ password: ${KC_BOOTSTRAP_ADMIN_PASSWORD}
 ## 🔐 Keycloak Security Configuration
 
 To fully access all features of the application, users require specific client roles configured under the `retailstore-webapp` client:
-- **`ADMIN`**: Grants administrative access to the Inventory UI (`/inventory`, `PUT /inventory`) and product creation (`POST /api/products`).
+- **`ADMIN`**: Grants administrative access to the Inventory UI (`/inventory`, `PUT /inventory`), product creation (`POST /api/products`), and tenant administration (`/admin/tenants`, `/admin/tenants/reassign`, `/api/admin/tenants/**`).
 - **`OPERATOR`**: Grants access to Prometheus and Micrometer metrics Actuator endpoints (`/actuator/prometheus`, `/actuator/metrics`, `/actuator/metrics/**`).
 - **`user`** (Realm Role): Assigned automatically upon self-registration (`/registration`, `/api/register`).
 

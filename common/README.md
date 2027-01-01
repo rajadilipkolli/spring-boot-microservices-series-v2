@@ -1,3 +1,24 @@
+# Module Overview
+
+`io.github.rajadilipkolli:microservices-common` provides shared utilities and Spring Boot auto-configurations for the microservices in this repository:
+
+- **`com.example.common.web`**: `AbstractServletExceptionHandler` (added in `0.2.26`), `ProblemDetailTraceIdEnricher`, `ReactiveProblemDetailTraceIdEnricher`, and `TraceIdSupport` (auto-configured via `CommonWebAutoConfiguration` / `CommonReactiveWebAutoConfiguration`).
+- **`com.example.common.idempotency`**: `@Idempotent`, `IdempotentAspect`, `IdempotencyAutoConfiguration`, and `InMemoryIdempotencyStore` / `JdbcIdempotencyStore` / `RedisIdempotencyStore`.
+- **`com.example.common.multitenancy`**: `TenantContext`, `TenantProperties`, `TenantValidator`, and servlet, reactive, Kafka, and JDBC/jOOQ tenant auto-configurations.
+- **`com.example.common.kafka.dlt`**: `DltAutoConfiguration`, `DltReprocessor`, `DltRecordLogger`, `DltRecordPayload`, and `DltMetrics`.
+- **`com.example.common.logging`**: `@Loggable`, `LoggingAspect`, `LogSanitizer`, `LogWriter`, and `CommonLoggingAutoConfiguration`.
+- **`com.example.common.dto`**: Shared `OrderDto`, `ProductDto`, and `PagedResult` records.
+- **`com.example.common.security`**: `KeycloakJwtAuthenticationConverter`.
+- **`com.example.common.tsid`**: `TsidFactories` and `TsidFactorySupplier`.
+- **`com.example.common.config`**: `CommonRuntimeHints` for GraalVM native image support.
+
+# Shared Servlet Exception Handling
+
+Since `0.2.26`, servlet-based services can extend `com.example.common.web.AbstractServletExceptionHandler` from their `@RestControllerAdvice` class to inherit consistent RFC 7807 `ProblemDetail` handling:
+
+- Handles `MethodArgumentNotValidException` (returning `400 Bad Request` with field-level `ApiValidationError` entries sorted by field name), `ConstraintViolationException`, and unexpected `Exception`s.
+- Provides `buildProblemDetail(HttpStatus, String, String, URI)` and standard error type URIs (`VALIDATION_ERROR_TYPE`, `NOT_FOUND_ERROR_TYPE`, `CONFLICT_ERROR_TYPE`, `INVALID_REQUEST_ERROR_TYPE`, `SERVICE_UNAVAILABLE_ERROR_TYPE`).
+
 # Using the idempotency store
 
 For JDBC, the consuming application owns provisioning. Include the library resource `schema-processed-messages.sql` as a SQL file in the application's Liquibase changelog (or apply it with your deployment migration tool). Run the migration against the store's data source **before starting consumers or accepting requests**. The runtime user needs SELECT, INSERT, UPDATE and DELETE access. While a row is PROCESSING its result column holds the owner token.

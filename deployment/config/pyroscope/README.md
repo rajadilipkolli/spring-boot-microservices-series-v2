@@ -43,3 +43,10 @@ To enable profiling for another service, mount the downloaded JAR and append the
    ```
 
 Profiles will automatically appear under the **Pyroscope** datasource in Grafana and link from Tempo traces.
+
+## CircleCI Gatling Profiling
+
+In `.circleci/continue_config.yml` (`gatling-tests` job):
+
+- **CPU-only profiling**: Services start via `deployment/docker-compose-tools.yml` with `PYROSCOPE_PROFILER_ALLOC=""` and `PYROSCOPE_PROFILER_LOCK=""`, keeping `PYROSCOPE_PROFILER_EVENT=itimer` active while disabling allocation and lock profiling overhead during load tests.
+- **2-minute plateau query window**: The `Print Pyroscope hot-path report` step queries `http://localhost:4040/querier.v1.QuerierService/ProfileTypes` and `SelectMergeStacktraces` over the last 2 minutes (`START_MS=$((END_MS - 120000))`) to isolate the steady-state Gatling plateau and exclude cold JVM startup C2 compilation.

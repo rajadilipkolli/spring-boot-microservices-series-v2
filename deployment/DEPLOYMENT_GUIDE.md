@@ -15,8 +15,11 @@ deployment/
 │   ├── grafana/
 │   │   ├── provisioning/
 │   │   │   ├── dashboards/          # Pre-built Grafana dashboards
+│   │   │   │   ├── business-metrics.json
 │   │   │   │   ├── circuit-breaker.json
+│   │   │   │   ├── dashboard.yml
 │   │   │   │   ├── JVM_Dashboard.json
+│   │   │   │   ├── kafka-backpressure-lag.json
 │   │   │   │   ├── logs_traces_metrics.json
 │   │   │   │   ├── spring-boot-statistics.json
 │   │   │   │   └── spring-cloud-gateway.json
@@ -25,23 +28,24 @@ deployment/
 │   ├── prometheus/
 │   │   └── config/
 │   │       ├── prometheus.yml       # Metrics scraping configuration
-│   │       └── alert-rules.yml      # Alerting rules
-│   ├── promtail/
-│   │   └── promtail.yml            # Log collection configuration
-│   └── tempo/
-│       └── tempo.yml               # Distributed tracing configuration
-├── realm-config/
-│   └── retailstore-realm.json      # Keycloak realm configuration
-├── docker-compose.yml              # Core services only
-├── docker-compose-tools.yml        # Full stack with observability
-└── manual-sample-data.sql          # Sample data for testing
+│   │       ├── alert-rules.yml      # Alerting rules
+│   │       └── slo-rules.yml        # SLO recording and burn-rate alerting rules
+│   ├── pyroscope/
+│   │   └── README.md                # Pyroscope Java agent setup instructions
+│   ├── tempo/
+│   │   └── tempo.yml                # Distributed tracing configuration
+│   └── otel-collector-config.yml    # OpenTelemetry Collector pipeline configuration
+├── terraform/                       # Keycloak realm Terraform configuration & runner
+├── docker-compose.yml               # Core services only
+├── docker-compose-tools.yml         # Full stack with observability
+└── manual-sample-data.sql           # Sample data for testing
 ```
 
 ## 🚀 Quick Start
 
 ### Option 1: Core Services Only
 ```bash
-docker-compose -f docker-compose.yml up -d
+docker compose -f docker-compose.yml up -d
 ```
 
 <!-- coderabbit-ai-generated:v1 -->
@@ -54,7 +58,7 @@ From the repository root, [download the Pyroscope Java agent](config/pyroscope/R
 
 <!-- /coderabbit-ai-generated:v1 -->
 ```bash
-docker-compose -f docker-compose-tools.yml up -d
+docker compose -f docker-compose-tools.yml up -d
 ```
 
 ## 🎯 Service Endpoints
@@ -79,11 +83,12 @@ docker-compose -f docker-compose-tools.yml up -d
 | **AlertManager** | 9093 | http://localhost:9093 | -             | Alert routing              |
 | **Loki**         | 3100 | http://localhost:3100 | -             | Log aggregation            |
 | **Tempo**        | 3110 | http://localhost:3110 | -             | Distributed tracing        |
+| **Pyroscope**    | 4040 | http://localhost:4040 | -             | Continuous profiling       |
 
 ### 🗄️ Infrastructure Services
-| Service        | Port | URL                   | Credentials           |
-|----------------|------|-----------------------|-----------------------|
-| **PostgreSQL** | 5432 | localhost:5432        | retailuser/retailpass |
+| Service        | Port | URL                   | Credentials     |
+|----------------|------|-----------------------|-----------------|
+| **PostgreSQL** | 5432 | localhost:5432        | appuser/secret  |
 | **Keycloak**   | 9191 | http://localhost:9191 | admin/admin1234       |
 | **Kafka**      | 9092 | localhost:9092        | -                     |
 | **Redis**      | 6379 | localhost:6379        | -                     |
@@ -132,13 +137,12 @@ All dashboards are **automatically imported** when Grafana starts:
 ### 📡 Prometheus Configuration
 **File**: `config/prometheus/config/prometheus.yml`
 
-- **Scrape Interval**: 2 seconds for real-time monitoring
-- **Targets**: All microservices via API Gateway
-- **Metrics Path**: `/actuator/prometheus` for Spring Boot services
-- **Alert Rules**: Configured for service health and CPU usage
+- **Scrape Interval**: 15 seconds
+- **Targets**: `prometheus`, `otel-collector` (`otel-collector:8889`), `keycloak` (`keycloak:9000/metrics`), and `kafka-exporter` (`kafka-exporter:9308`). Microservices push OTLP metrics to `otel-collector`.
+- **Alert Rules**: Configured in `alert-rules.yml` and `slo-rules.yml`
 
 ### 🚨 Alert Rules
-**File**: `config/prometheus/config/alert-rules.yml`
+**Files**: `config/prometheus/config/alert-rules.yml` and `config/prometheus/config/slo-rules.yml`
 
 1. **ServerDown Alert**
     - Triggers when service is down > 1 minute
@@ -148,12 +152,14 @@ All dashboards are **automatically imported** when Grafana starts:
     - Triggers when CPU usage > 80% for 5 minutes
     - Severity: Critical
 
+Additional alerts in `alert-rules.yml` cover `HighLatency`, `HighErrorRate`, `OrderFailureRate`, and `KafkaConsumerLag`, while `slo-rules.yml` defines multi-window, multi-burn-rate and P95 latency SLO alerts.
+
 ### 📧 AlertManager Configuration
 **File**: `config/alert-manager/config/alertmanager.yml`
 
 - **Email Notifications**: Configured for Gmail SMTP
-- **Repeat Interval**: 1 minute
-- **Target Email**: dockertmt@gmail.com
+- **Repeat Interval**: 3 hours (`repeat_interval: 3h`)
+- **Target Email**: `placeholder@gmail.com` (placeholder — update before use)
 
 > ⚠️ **Note**: Update email credentials before production use
 
@@ -183,7 +189,7 @@ email_configs:
 ```
 
 Important notes:
-- Use the full Gmail address for `auth_username` (for example `alerts@example.gmail.com@gmail.com`).
+- Use the full Gmail address for `auth_username` (for example `alerts@gmail.com`).
 - The `auth_password` must be the 16-character App Password generated in Google — NOT your regular account password.
 - `require_tls: true` enforces STARTTLS which Gmail requires on port 587.
 
@@ -209,12 +215,12 @@ Credential management checklist
 - [ ] Schedule regular password/secret rotation
 
 
-### 📋 Log Collection (Promtail)
-**File**: `config/promtail/promtail.yml`
+### 📋 Log Collection (OpenTelemetry Collector)
+**File**: `config/otel-collector-config.yml`
 
-- **Auto-discovery**: Monitors Docker containers with `logging=promtail` label
-- **Log Streaming**: Real-time log collection to Loki
-- **Container Metadata**: Automatic labeling with container names
+- **OTLP Ingestion**: Receives logs over OTLP gRPC (`4317`) and HTTP (`4318`)
+- **Log Streaming**: Exports logs via `otlphttp/loki` to `http://loki:3100/otlp`
+- **Resource Enrichment**: Adds `deployment.environment` and `service.namespace` attributes
 
 ### 🔍 Distributed Tracing (Tempo)
 **File**: `config/tempo/tempo.yml`
@@ -225,7 +231,7 @@ Credential management checklist
 
 > [!IMPORTANT]
 > **Tempo 3.x Configuration Requirements**
-> The `config/tempo/tempo.yml` must use the Tempo 3.x schema and target `grafana/tempo:3.0.2` in monolithic mode.
+> The `config/tempo/tempo.yml` must use the Tempo 3.x schema and target `grafana/tempo:3.1.2` in monolithic mode.
 > 
 > Key 3.x-specific requirements include:
 > - No `ingester` or `compactor` sections.
@@ -263,12 +269,12 @@ Credential management checklist
 ### 🏗️ Startup Order
 The docker-compose file ensures proper startup sequence:
 
-1. **Infrastructure**: PostgreSQL, Redis, Kafka, Keycloak
+1. **Infrastructure**: PostgreSQL, Redis, Kafka, Keycloak (plus Terraform realm provisioning)
 2. **Core Services**: Config Server, Service Registry
-3. **Observability**: Loki, Tempo, Prometheus
+3. **Observability**: Loki, Tempo, Prometheus, Pyroscope, OTel Collector
 4. **Microservices**: Catalog, Inventory, Order, Payment
 5. **Gateway & UI**: API Gateway, Retail Store WebApp
-6. **Monitoring**: Grafana, AlertManager, Promtail
+6. **Monitoring**: Grafana, AlertManager
 
 ### 🔗 Health Checks
 All services include health checks with:
@@ -280,11 +286,12 @@ All services include health checks with:
 ## 💾 Resource Allocation
 
 ### 🖥️ Memory Limits
-| Service         | Memory Limit | Purpose                          |
-|-----------------|--------------|----------------------------------|
-| Microservices   | 1050MB       | Standard Spring Boot apps        |
-| Payment Service | 1400MB       | Higher due to complex processing |
-| Retail WebApp   | 700MB        | Lightweight UI application       |
+| Service                                          | `docker-compose.yml` | `docker-compose-tools.yml` |
+|--------------------------------------------------|----------------------|----------------------------|
+| **Config Server / Service Registry / Catalog**   | 1400MB               | 1400MB                     |
+| **Inventory / Order / Payment Service**          | 1792MB               | 1400MB                     |
+| **API Gateway**                                  | 1400MB               | 1536MB                     |
+| **Retail WebApp**                                | 1400MB               | 1400MB                     |
 
 ## 🛠️ Development Tips
 
@@ -299,13 +306,13 @@ All services include health checks with:
 #### Check Service Health
 ```bash
 # View all container status
-docker-compose -f docker-compose-tools.yml ps
+docker compose -f docker-compose-tools.yml ps
 
 # Check specific service logs
-docker-compose -f docker-compose-tools.yml logs -f catalog-service
+docker compose -f docker-compose-tools.yml logs -f catalog-service
 
 # Monitor all logs
-docker-compose -f docker-compose-tools.yml logs -f
+docker compose -f docker-compose-tools.yml logs -f
 ```
 
 #### Verify Prometheus Targets
@@ -321,10 +328,10 @@ docker-compose -f docker-compose-tools.yml logs -f
 ### 🧹 Cleanup Commands
 ```bash
 # Stop all services
-docker-compose -f docker-compose-tools.yml down
+docker compose -f docker-compose-tools.yml down
 
 # Remove volumes (data loss!)
-docker-compose -f docker-compose-tools.yml down -v
+docker compose -f docker-compose-tools.yml down -v
 
 # Complete cleanup
 docker system prune -a -f --volumes
@@ -345,7 +352,7 @@ docker system prune -a -f --volumes
 |------------|------------|------------|
 | Grafana    | user       | password   |
 | Keycloak   | admin      | admin1234  |
-| PostgreSQL | retailuser | retailpass |
+| PostgreSQL | appuser    | secret     |
 
 > ⚠️ **Warning**: Change all default credentials before production deployment
 

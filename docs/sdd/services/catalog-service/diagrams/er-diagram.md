@@ -15,9 +15,9 @@ erDiagram
         jsonb payload
     }
     PRODUCT_CACHE_GENERATION {
-        Long id PK
+        int id PK
         string generation
     }
 ```
 
-> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities. Entity field types reflect the Java domain model (`OutboxEvent.id` is `UUID`; `ProductCacheGeneration.id` is `Long`; `ProductCacheGeneration.generation` is `String`). `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).
+> Note: Column list is intentionally minimal and focuses on key RLS/outbox/cache entities. `OutboxEvent.id` is `UUID`. `product_cache_generation` is a historical table retained for Liquibase checksum compatibility (`04-product-cache-generation.yaml`); active cache generation tracking uses Redis (`catalog:product:cache:generation`). `outbox_events` keeps `ENABLE ROW LEVEL SECURITY` with `NO FORCE ROW LEVEL SECURITY` (`09-allow-owner-outbox-rls.sql`).

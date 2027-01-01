@@ -1,7 +1,7 @@
 # Inventory Service (`inventory-service`)
 
 > [!IMPORTANT]
-> **Authoritative Specification Notice**: This document serves as general service overview material. The authoritative, test-grounded specification for the Inventory Service is maintained under **[`docs/sdd/services/inventory-service/README.md`](../docs/sdd/services/inventory-service/README.md)**. For documented discrepancies between legacy documentation and runtime code behavior (including Kafka retry topic naming), consult **[`open-questions.md`](../docs/sdd/services/inventory-service/open-questions.md)**.
+> **Authoritative Specification Notice**: This document serves as general service overview material. The authoritative, test-grounded specification for the Inventory Service is maintained under **[`docs/sdd/services/inventory-service/README.md`](../docs/sdd/services/inventory-service/README.md)**. For documented discrepancies between legacy documentation and runtime code behavior, consult **[`open-questions.md`](../docs/sdd/services/inventory-service/open-questions.md)**.
 
 The **Inventory Service** manages product stock levels, inventory reservations for incoming orders, and event-driven stock synchronization across the platform. It uses a hybrid persistence layer combining **Spring Data JPA** and **jOOQ** for optimal developer ergonomics and type-safe, high-performance query execution.
 
@@ -10,19 +10,19 @@ The **Inventory Service** manages product stock levels, inventory reservations f
 ## 🛠️ Tech Stack & Architecture
 
 - **Java**: Java 25
-- **Spring Boot**: 4.1.2
-- **Spring Cloud**: 2025.1.4
+- **Spring Boot**: 4.2.1
+- **Spring Cloud**: 2026.0.1
 - **Web Framework**: Spring Boot WebMVC (Servlet stack on embedded Tomcat)
 - **Concurrency**: Virtual Threads (`spring.threads.virtual.enabled=true`)
 - **Persistence**:
   - **Spring Data JPA**: Domain entity mapping, persistence lifecycle, and optimistic locking (`@Version`)
   - **jOOQ**: Type-safe SQL query building, code generation, and high-performance batch updates
-  - **Database**: PostgreSQL 18
-  - **Schema Migrations**: Liquibase (JSON format changelogs)
+  - **Database**: PostgreSQL 19
+  - **Schema Migrations**: Liquibase (JSON and SQL format changelogs)
 - **Messaging & Event-Driven Architecture**:
   - **Apache Kafka**: Consumers for `orders` and `productTopic` topics; producer for `stock-orders` topic
   - **Spring Modulith**: Transactional outbox event externalization (`spring.modulith.events.externalization.mode=outbox`) with automatic event archiving
-- **Resilience**: Two-phase stock validation and reservation pattern, Kafka retry topics (`orders-retry-0,1,2`), and Dead Letter Topic (`orders-dlt`)
+- **Resilience**: Two-phase stock validation and reservation pattern, Kafka retry topics (`orders-retry-inventory-0,1,2`), and Dead Letter Topic (`orders-dlt-inventory`)
 - **Service Discovery**: Spring Cloud Netflix Eureka Client
 - **Observability**: OpenTelemetry, Micrometer Tracing, Prometheus metrics
 

@@ -68,6 +68,14 @@ jobs:
             -d "username=${E2E_ADMIN_USER}" \
             -d "password=${E2E_ADMIN_PASS}" \
             -d "scope=openid email" | jq -r '.access_token')
+          SEED_STATUS=$(curl -sS -o /dev/null -w "%{http_code}" -X POST "http://localhost:8765/catalog-service/api/catalog" \
+            -H "Authorization: Bearer ${ORDER_AUTH_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"productCode":"P001","productName":"Chaos Smoke Product","description":"Seeded for chaos-resilience baseline smoke test","price":49.99}')
+          if [ "${SEED_STATUS}" != "201" ] && [ "${SEED_STATUS}" != "409" ]; then
+            echo "ERROR: Failed to seed product P001 (HTTP ${SEED_STATUS})." >&2
+            exit 1
+          fi
           APP_HEALTH_URL="http://localhost:8765/actuator/health" \
             ORDER_SMOKE_URL="http://localhost:8765/order-service/api/orders" \
             ORDER_AUTH_TOKEN="${ORDER_AUTH_TOKEN}" \

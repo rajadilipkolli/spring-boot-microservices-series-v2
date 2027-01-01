@@ -5,11 +5,11 @@ The **Order Service** manages order lifecycles in the microservices architecture
 ## 🛠️ Technology Stack
 - **Java**: 25 (with Virtual Threads enabled)
 - **Spring Boot**: 4.2.1
-- **Spring Cloud**: 2026.0.0
-- **Spring Modulith**: 2.2.1 (Kafka outbox event externalization)
+- **Spring Cloud**: 2026.0.1
+- **Spring Modulith**: 2.2.0 (Kafka outbox event externalization)
 - **Messaging & Streaming**: Apache Kafka 4.x / Kafka Streams (JoinWindows 30s + 30s grace, EXACTLY_ONCE_V2)
-- **Background Processing**: JobRunr 9.0.2
-- **Persistence**: PostgreSQL 18 managed with Liquibase, Hypersistence TSID
+- **Background Processing**: JobRunr 9.1.1
+- **Persistence**: PostgreSQL 19 managed with Liquibase, Hypersistence TSID
 - **Resilience**: Resilience4j 2.4.0 (CircuitBreaker, RateLimiter, Bulkhead)
 - **Observability**: OpenTelemetry, Micrometer, Prometheus, Grafana
 

@@ -8,7 +8,7 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
 
 - **Java**: Java 25
 - **Spring Boot**: 4.2.1 (`spring-boot-starter-parent`)
-- **HTTP Testing Framework**: REST Assured 6.3.0 (`io.rest-assured:rest-assured`)
+- **HTTP Testing Framework**: REST Assured 7.0.1 (`io.rest-assured:rest-assured` + `io.rest-assured:json-path-gpath`)
 - **Assertions & Execution**: JUnit Jupiter & AssertJ
 - **Security Validation**: OAuth2 / OIDC token exchange against Keycloak
 
@@ -17,7 +17,7 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
 ## 📋 Test Coverage
 
 1. **Service Health Checks (`ActuatorHealthE2ETest`)**:
-   - Validates `/actuator/health` on `api-gateway` (8765), `catalog-service` (18080), `inventory-service` (18181), `order-service` (18282), and `payment-service` (18085).
+   - Validates `/actuator/health` on `api-gateway` and downstream services (`catalog-service`, `inventory-service`, `order-service`, `payment-service`) via the API Gateway.
 2. **Catalog & Inventory Flow (`CatalogAndInventoryE2ETest`)**:
    - Product creation, inventory updates, and cross-service inventory queries via catalog service (`?fetchInStock=true`).
 3. **Order Fulfillment Saga (`OrderSagaFulfillmentE2ETest`)**:
@@ -30,6 +30,16 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
    - Validates that downstream APIs consumed by `retail-store-webapp` (Catalog, Inventory, Payment/Customer, Order) are functioning with OAuth2 Bearer token authentication via API Gateway.
 6. **Resilience & Fallbacks (`ResilienceE2ETest`)**:
    - Validates Gateway fallback routing and circuit breaker behavior.
+7. **Gateway Documentation & Operational Endpoints (`GatewayDocumentationE2ETest`)**:
+   - Validates `/v3/api-docs`, `/actuator/metrics`, and `/actuator/prometheus` on the API Gateway.
+8. **Gateway Observability & Tracing (`GatewayObservabilityE2ETest`)**:
+   - Validates `X-Trace-Id` injection and propagation across downstream routes and error responses.
+9. **Gateway Orchestration (`GatewayOrchestrationE2ETest`)**:
+   - Validates `POST /api/v1/generate` cross-service sample data orchestration and `batchSize` validation.
+10. **Kubernetes Gateway Routes (`KubernetesGatewayRoutesE2ETest`)**:
+    - Validates `webapp.url` root responses and `jobrunr.url` Basic Auth enforcement when configured.
+11. **Pyroscope Continuous Profiling (`PyroscopeObservabilityE2ETest`)**:
+    - Validates Pyroscope `/ready` and `LabelValues` when `pyroscope.url` / `PYROSCOPE_URL` is configured.
 
 ---
 
@@ -71,13 +81,16 @@ Override target URLs using system properties:
 | :--- | :--- | :--- | :--- |
 | `base.url` | `BASE_URL` | `http://localhost:8765` | Target URL of API Gateway / Gateway API route |
 | `keycloak.url` | `KEYCLOAK_URL` | `http://localhost:9191` | Keycloak server URL |
-| `webapp.url` | `WEBAPP_URL` | `http://localhost:8080` | Retail Store WebApp URL |
+| `webapp.url` | `WEBAPP_URL` | `http://localhost:8080`| Retail Store WebApp URL (optional; enables `KubernetesGatewayRoutesE2ETest` webapp check) |
 | `jobrunr.url` | `JOBRUNR_URL` | *(none / null)* | Optional JobRunr Dashboard URL |
 | `jobrunr.username` | `JOBRUNR_USERNAME` | `admin` | Optional JobRunr Basic Auth username |
 | `jobrunr.password` | `JOBRUNR_PASSWORD` | `admin` | Optional JobRunr Basic Auth password |
+| `pyroscope.url` | `PYROSCOPE_URL` | *(none / null)* | Optional Pyroscope URL (enables `PyroscopeObservabilityE2ETest`) |
 | `keycloak.client.secret` | `TF_VAR_webapp_client_secret` | `demo-throwaway-oauth-secret` | Keycloak OAuth2 client secret |
-| `keycloak.password` | `KEYCLOAK_RETAIL_PASSWORD` | `demo-throwaway-retail-pass` | Keycloak retail user password |
-| `skipE2E` | `SKIP_E2E` | `true` | Set to `false` to execute E2E tests (skipped by default in regular builds) |
+| `keycloak.password` | `KEYCLOAK_RETAIL_PASSWORD` | `demo-throwaway-retail-pass` | Keycloak `retail` user password |
+| `keycloak.raja.password` | `KEYCLOAK_RAJA_PASSWORD` | `demo-throwaway-raja-pass` | Keycloak `raja` user password (used by `OrderSagaFulfillmentE2ETest`) |
+| `e2e.warmup.enabled` | *(none)* | `true` | Enable one-time gateway health wait and `/api/v1/generate` warm-up in `E2EConfig` |
+| `skipE2E` | *(none)* | `true` | Set `-DskipE2E=false` to execute E2E tests (skipped by default in regular builds) |
 
 The Bash Kubernetes runners load credentials from Kubernetes Secrets when no
 environment override is set, then export `TF_VAR_webapp_client_secret` and
