@@ -27,7 +27,7 @@
         <hypersistence-utils.version>3.16.1</hypersistence-utils.version>
         <microservices-common.version>0.2.24</microservices-common.version>
 
-        <org.mapstruct.version>1.6.3</org.mapstruct.version>
+        <org.mapstruct.version>1.7.0</org.mapstruct.version>
         <testcontainers-jooq-codegen-maven-plugin.version>1.0.1</testcontainers-jooq-codegen-maven-plugin.version>
         <jooq.codegen.skip>false</jooq.codegen.skip>
 
