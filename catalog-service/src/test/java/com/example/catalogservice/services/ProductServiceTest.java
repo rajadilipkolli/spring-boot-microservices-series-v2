@@ -7,6 +7,7 @@ package com.example.catalogservice.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.lenient;
@@ -104,6 +105,11 @@ class ProductServiceTest {
 
             given(generationRedis.opsForValue()).willReturn(redisValues);
             given(redisValues.get("catalog:product:cache:generation")).willReturn(Mono.empty());
+            ArgumentCaptor<String> seedCaptor = ArgumentCaptor.forClass(String.class);
+            given(
+                            redisValues.setIfAbsent(
+                                    eq("catalog:product:cache:generation"), seedCaptor.capture()))
+                    .willReturn(Mono.just(true));
             given(redisValues.increment("catalog:product:cache:generation"))
                     .willReturn(Mono.just(1L));
             given(redisOps.delete(any(String[].class))).willReturn(Mono.just(0L));
@@ -113,11 +119,12 @@ class ProductServiceTest {
                     .verifyComplete();
 
             // Verify the proxy routed to the self method
+            String seed = seedCaptor.getValue();
             then(productService).should().createAndSaveProduct(request);
             then(redisValues).should().increment("catalog:product:cache:generation");
             then(redisOps)
                     .should()
-                    .delete("v3:default:productCode:p001:0", "v3:default:product:1:0");
+                    .delete("v3:default:productCode:p001:" + seed, "v3:default:product:1:" + seed);
 
             then(productRepository).should().save(productEntityCaptor.capture());
             Product capturedProduct = productEntityCaptor.getValue();

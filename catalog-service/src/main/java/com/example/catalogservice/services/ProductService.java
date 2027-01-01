@@ -27,6 +27,7 @@ import io.micrometer.observation.annotation.Observed;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
@@ -640,7 +641,7 @@ public class ProductService {
         return Mono.defer(() -> generationRedis.opsForValue().get(CACHE_GENERATION_KEY))
                 .switchIfEmpty(
                         Mono.defer(() -> {
-                            String seed = String.valueOf(System.currentTimeMillis());
+                            String seed = String.valueOf(Instant.now().toEpochMilli());
                             return generationRedis
                                     .opsForValue()
                                     .setIfAbsent(CACHE_GENERATION_KEY, seed)
