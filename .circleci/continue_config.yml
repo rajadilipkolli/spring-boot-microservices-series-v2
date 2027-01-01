@@ -554,6 +554,10 @@ jobs:
               echo "Not on main branch; skipping baseline update."
               exit 0
             fi
+            if [ -z "${GITHUB_TOKEN}" ]; then
+              echo "GITHUB_TOKEN is not set; skipping baseline update."
+              exit 0
+            fi
             LATEST_HTML=$(find target/gatling -name "index.html" -printf '%T@ %p\n' 2>/dev/null \
               | sort -nr | head -n1 | awk '{print $2}')
             if [[ -z "${LATEST_HTML}" ]]; then
@@ -563,12 +567,13 @@ jobs:
             python3 ./scripts/extract-baseline.py "${LATEST_HTML}" > ../docs/baselines/main-baseline.json
             git config --local user.email "github-actions[bot]@users.noreply.github.com"
             git config --local user.name "github-actions[bot]"
+            git remote set-url origin "https://${GITHUB_TOKEN}@github.com/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}.git"
             git add ../docs/baselines/main-baseline.json
             if git diff --staged --quiet; then
               echo "Baseline unchanged."
             else
               git commit -m "perf: update performance baseline [skip ci]"
-              git push
+              git push origin main
             fi
 
   contract-tests:
