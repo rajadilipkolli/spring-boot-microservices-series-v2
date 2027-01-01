@@ -18,13 +18,18 @@ import com.example.catalogservice.model.response.ProductResponse;
 import io.hypersistence.tsid.TSID;
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.ReactiveTransactionManager;
+import org.springframework.transaction.reactive.TransactionalOperator;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
 
 class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
@@ -33,12 +38,15 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired private ProductGeneratorService productGeneratorService;
 
+    @Autowired private ReactiveTransactionManager transactionManager;
+
     @MockitoBean private InventoryServiceProxy inventoryServiceProxy;
 
     /** Clears Redis and seeds a deterministic product for cache integration tests. */
     @BeforeEach
     void setUp() {
         redisOps.execute(connection -> connection.serverCommands().flushAll()).blockFirst();
+        seedCacheGeneration().block();
         productRepository.deleteByProductCodeAllIgnoreCase("P001").block();
         productRepository.deleteByProductCodeAllIgnoreCase("RENAMED").block();
         productRepository
@@ -138,25 +146,22 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
                 .block();
         assertThat(cacheKey("products:cursor:10:first")).isNotEqualTo(beforeUpdate);
 
-        String beforeDelete = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeDelete = currentCacheGeneration();
         productService.deleteProductById(product.getId()).block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeDelete);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeDelete);
 
-        String beforeSave = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeSave = currentCacheGeneration();
         productService
                 .saveProduct(
                         new ProductRequest(
                                 "P002", "Created", "Created", null, BigDecimal.valueOf(20)))
                 .block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeSave);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeSave);
         productRepository.deleteByProductCodeAllIgnoreCase("P002").block();
 
-        String beforeGenerate = productCacheGenerationRepository.findCacheGeneration().block();
+        String beforeGenerate = currentCacheGeneration();
         productGeneratorService.generateAndSaveProducts("cache-test", 1).block();
-        assertThat(productCacheGenerationRepository.findCacheGeneration().block())
-                .isNotEqualTo(beforeGenerate);
+        assertThat(currentCacheGeneration()).isNotEqualTo(beforeGenerate);
         String generatedCode =
                 productGeneratorService
                         .generateProducts("cache-test", 1)
@@ -165,10 +170,93 @@ class ProductServiceCachingIntegrationTest extends AbstractIntegrationTest {
         productRepository.deleteByProductCodeAllIgnoreCase(generatedCode).block();
     }
 
+    @Test
+    void pageReadDuringUpdateCannotPopulateNewGenerationBeforeCommit() throws Exception {
+        Product product =
+                productRepository.findByProductCodeAllIgnoreCaseAndDeletedFalse("P001").block();
+        String originalName = product.getProductName();
+        String previousGeneration = currentCacheGeneration();
+        Sinks.One<Void> updated = Sinks.one();
+        Sinks.One<Void> release = Sinks.one();
+        var transaction =
+                TransactionalOperator.create(transactionManager)
+                        .transactional(
+                                productService
+                                        .updateProduct(
+                                                product.getId(),
+                                                new ProductRequest(
+                                                        "P001",
+                                                        "Committed name",
+                                                        "Updated",
+                                                        null,
+                                                        BigDecimal.TEN))
+                                        .doOnNext(ignored -> updated.tryEmitEmpty())
+                                        .then(release.asMono()))
+                        .toFuture();
+
+        try {
+            updated.asMono().block(Duration.ofSeconds(10));
+            assertThat(currentCacheGeneration()).isNotEqualTo(previousGeneration);
+            assertThat(productService.findAllProducts(10, null).block().data())
+                    .anySatisfy(
+                            response -> assertThat(response.productName()).isEqualTo(originalName));
+            assertThat(redisOps.hasKey(cacheKey("products:cursor:10:first")).block()).isFalse();
+        } finally {
+            release.tryEmitEmpty();
+        }
+        transaction.get(10, TimeUnit.SECONDS);
+        assertThat(productService.findAllProducts(10, null).block().data())
+                .anySatisfy(
+                        response -> assertThat(response.productName()).isEqualTo("Committed name"));
+    }
+
+    @Test
+    void generationIncrementFailureRollsBackProductUpdate() {
+        Product product =
+                productRepository.findByProductCodeAllIgnoreCaseAndDeletedFalse("P001").block();
+        String previousGeneration = currentCacheGeneration();
+        generationRedis.opsForValue().set("catalog:product:cache:generation", "invalid").block();
+        try {
+            StepVerifier.create(
+                            productService.updateProduct(
+                                    product.getId(),
+                                    new ProductRequest(
+                                            "P001",
+                                            "Uncommitted name",
+                                            "Updated",
+                                            null,
+                                            BigDecimal.TEN)))
+                    .expectError(DataAccessException.class)
+                    .verify(Duration.ofSeconds(10));
+        } finally {
+            generationRedis
+                    .opsForValue()
+                    .set("catalog:product:cache:generation", previousGeneration)
+                    .block();
+        }
+        assertThat(
+                        productRepository
+                                .findByIdAndDeletedFalse(product.getId())
+                                .block()
+                                .getProductName())
+                .isEqualTo(product.getProductName());
+        assertThat(
+                        generationRedis
+                                .opsForSet()
+                                .size("catalog:product:cache:generation:pending")
+                                .block())
+                .isZero();
+    }
+
+    private String currentCacheGeneration() {
+        return generationRedis
+                .opsForValue()
+                .get("catalog:product:cache:generation")
+                .defaultIfEmpty("0")
+                .block();
+    }
+
     private String cacheKey(String key) {
-        return "v3:default:"
-                + key
-                + ":"
-                + productCacheGenerationRepository.findCacheGeneration().block();
+        return "v3:default:" + key + ":" + currentCacheGeneration();
     }
 }

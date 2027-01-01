@@ -227,7 +227,7 @@ class TenantOnboardingControllerIT extends AbstractIntegrationTest {
                 .hasStatus(HttpStatus.CREATED);
 
         mockMvcTester
-                .method(HttpMethod.QUERY)
+                .method(HttpMethod.GET)
                 .uri("/api/admin/tenants/users?query=" + USERNAME)
                 .with(csrf())
                 .with(oidcLogin()
@@ -268,7 +268,7 @@ class TenantOnboardingControllerIT extends AbstractIntegrationTest {
     @Test
     void shouldForbidNonAdminFromSearchingOrBulkReassigningUsers() {
         mockMvcTester
-                .method(HttpMethod.QUERY)
+                .method(HttpMethod.GET)
                 .uri("/api/admin/tenants/users?query=acme")
                 .with(csrf())
                 .with(oidcLogin()

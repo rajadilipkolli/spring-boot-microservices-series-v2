@@ -423,6 +423,16 @@ jobs:
             echo "Running Gatling tests via run-tests.sh"
             chmod +x ./run-tests.sh || true
             echo "Running full test tier for push"
+            docker exec postgresql psql -U appuser -d appdb -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements;" || true
+            echo "Warming up services for 30s before Gatling measurements..."
+            END_WARMUP=$((SECONDS + 30))
+            while [ $SECONDS -lt $END_WARMUP ]; do
+              curl -sf -o /dev/null http://localhost:8765/catalog-service/api/catalog || true
+              curl -sf -o /dev/null http://localhost:8765/inventory-service/api/inventory || true
+              curl -sf -o /dev/null http://localhost:8765/order-service/api/orders || true
+              curl -sf -o /dev/null http://localhost:8765/payment-service/api/customers || true
+              sleep 1
+            done
             KEYCLOAK_URL=http://localhost:9191 ./run-tests.sh
       - run:
           name: Print Pyroscope hot-path report

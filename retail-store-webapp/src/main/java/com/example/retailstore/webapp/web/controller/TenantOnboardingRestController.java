@@ -94,9 +94,11 @@ public class TenantOnboardingRestController {
                         "User tenant updated in Keycloak. Existing customer records, balances, and orders remain under the previous tenant and are not transferred. User must re-login for the new tenant to take effect."));
     }
 
+    // Reverted from HTTP QUERY back to GET because Envoy Gateway in Kubernetes rejects the
+    // non-standard QUERY verb with 400 Bad Request.
     @RequestMapping(
             value = "/api/admin/tenants/users",
-            method = RequestMethod.QUERY,
+            method = RequestMethod.GET,
             produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<UserSummary>> searchUsers(

@@ -155,7 +155,8 @@ class ProductServiceConcurrencyIT extends AbstractIntegrationTest {
                 .verifyComplete();
 
         assertThat(queryCounter.insertCount()).isEqualTo(1);
-        assertThat(queryCounter.updateCount()).isEqualTo(1);
+        // Cache invalidation advances the generation in Redis.
+        assertThat(queryCounter.updateCount()).isZero();
         assertThat(queryCounter.deleteCount()).isZero();
     }
 

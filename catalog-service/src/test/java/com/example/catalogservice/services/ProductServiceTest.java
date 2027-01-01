@@ -17,7 +17,6 @@ import com.example.catalogservice.exception.ProductNotFoundException;
 import com.example.catalogservice.mapper.ProductMapper;
 import com.example.catalogservice.model.request.ProductRequest;
 import com.example.catalogservice.model.response.ProductResponse;
-import com.example.catalogservice.repositories.ProductCacheGenerationRepository;
 import com.example.catalogservice.repositories.ProductRepository;
 import io.hypersistence.tsid.TSID;
 import java.lang.reflect.Method;
@@ -30,7 +29,8 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.ReactiveRedisOperations;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
@@ -42,11 +42,13 @@ class ProductServiceTest {
 
     @Mock private ProductRepository productRepository;
 
-    @Mock private ProductCacheGenerationRepository productCacheGenerationRepository;
-
     @Mock private OutboxService outboxService;
 
     @Mock private ReactiveRedisOperations<String, Object> redisOps;
+
+    @Mock private ReactiveStringRedisTemplate generationRedis;
+
+    @Mock private ReactiveValueOperations<String, String> redisValues;
 
     @Mock private ProductAvailabilityEnricher enricher;
 
@@ -64,20 +66,13 @@ class ProductServiceTest {
                                 productMapper,
                                 outboxService,
                                 redisOps,
+                                generationRedis,
                                 enricher,
                                 null,
                                 TSID.Factory.builder().withNode(1).build(),
-                                productCacheGenerationRepository));
-        ReflectionTestUtils.setField(spy, "self", spy);
+                                null));
         productService = spy;
 
-        lenient()
-                .when(productCacheGenerationRepository.findCacheGeneration())
-                .thenReturn(Mono.just("initial"));
-        lenient()
-                .when(productCacheGenerationRepository.updateCacheGeneration(any(String.class)))
-                .thenReturn(Mono.just(1));
-        lenient().when(redisOps.delete(any(String[].class))).thenReturn(Mono.just(0L));
         lenient()
                 .when(
                         productRepository.findByProductCodeAllIgnoreCaseAndDeletedTrue(
@@ -107,12 +102,22 @@ class ProductServiceTest {
                     .willReturn(Mono.empty());
             given(productMapper.toProductResponse(any(Product.class))).willReturn(response);
 
+            given(generationRedis.opsForValue()).willReturn(redisValues);
+            given(redisValues.get("catalog:product:cache:generation")).willReturn(Mono.empty());
+            given(redisValues.increment("catalog:product:cache:generation"))
+                    .willReturn(Mono.just(1L));
+            given(redisOps.delete(any(String[].class))).willReturn(Mono.just(0L));
+
             StepVerifier.create(productService.saveProduct(request))
                     .expectNext(response)
                     .verifyComplete();
 
             // Verify the proxy routed to the self method
             then(productService).should().createAndSaveProduct(request);
+            then(redisValues).should().increment("catalog:product:cache:generation");
+            then(redisOps)
+                    .should()
+                    .delete("v3:default:productCode:p001:0", "v3:default:product:1:0");
 
             then(productRepository).should().save(productEntityCaptor.capture());
             Product capturedProduct = productEntityCaptor.getValue();

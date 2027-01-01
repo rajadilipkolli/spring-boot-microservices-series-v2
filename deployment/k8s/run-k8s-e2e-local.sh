@@ -679,9 +679,17 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     exit 1
   fi
 
-  # Ensure orders topic has multiple partitions so KEDA can scale inventory-service above 1 replica.
-  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
-    bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 3 || true
+  # Ensure orders and inventory-availability topics have multiple partitions for multi-instance scaling.
+  kafka_target=$(kubectl get pods -n "$NAMESPACE" -l strimzi.io/name=kafka-kafka -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  if [[ -n "$kafka_target" ]]; then
+    kafka_target="pod/${kafka_target}"
+  else
+    kafka_target="statefulset/kafka"
+  fi
+  kubectl exec -n "$NAMESPACE" "$kafka_target" -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic orders --partitions 3
+  kubectl exec -n "$NAMESPACE" "$kafka_target" -- \
+    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --alter --topic inventory-availability --partitions 3
 
   echo "Sending ${LOAD_REQUESTS} authenticated order requests (concurrency=${LOAD_CONCURRENCY})..."
   # Defer cancellation until the load process group is registered for cleanup.
@@ -737,11 +745,6 @@ if [[ "${RUN_AUTOSCALING_TEST:-false}" == "true" ]]; then
     echo "ERROR: Autoscaling did not scale inventory-service above 1 replica." >&2
     exit 1
   fi
-  echo "=> Verifying orders topic partitions and stock consumer group lag..."
-  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
-    /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic orders || true
-  kubectl exec -n "$NAMESPACE" kafka-dual-role-0 -- \
-    /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --group stock --describe || true
 
   echo "=> Waiting for inventory-service to scale back down to 1 replica..."
   scaled_down=false

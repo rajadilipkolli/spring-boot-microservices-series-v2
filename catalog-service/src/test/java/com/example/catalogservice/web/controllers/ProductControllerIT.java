@@ -25,7 +25,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -118,9 +117,7 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                         productRepository
                                 .deleteAll()
                                 .then(outboxEventRepository.deleteAll())
-                                .then(
-                                        productCacheGenerationRepository.updateCacheGeneration(
-                                                UUID.randomUUID().toString()))
+                                .then(seedCacheGeneration())
                                 .thenMany(productRepository.saveAll(productList))
                                 .collectList()
                                 .doOnNext(products -> savedProductList = products))
@@ -297,7 +294,12 @@ class ProductControllerIT extends AbstractCircuitBreakerTest {
                 .isOk()
                 .expectBody(ProductCursorResponse.class);
 
-        String generation = productCacheGenerationRepository.findCacheGeneration().block();
+        String generation =
+                generationRedis
+                        .opsForValue()
+                        .get("catalog:product:cache:generation")
+                        .defaultIfEmpty("0")
+                        .block();
         Boolean hasKey =
                 redisOps.hasKey("v3:default:products:cursor:2:first:" + generation).block();
         assertThat(hasKey).isTrue();

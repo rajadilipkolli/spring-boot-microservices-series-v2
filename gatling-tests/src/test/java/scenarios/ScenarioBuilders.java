@@ -132,10 +132,12 @@ public class ScenarioBuilders {
                         .check(status().is(201))
                         .check(jsonPath("$.orderId").saveAs("orderId")))
                 .pause(session -> randomPause())
-                .exec(
-                        http("Get order status")
-                                .get("/order-service/api/orders/#{orderId}")
-                                .check(status().is(200)))
+                .doIf(session -> session.contains("orderId"))
+                .then(
+                        exec(
+                                http("Get order status")
+                                        .get("/order-service/api/orders/#{orderId}")
+                                        .check(status().is(200))))
                 .pause(session -> randomPause());
     }
 

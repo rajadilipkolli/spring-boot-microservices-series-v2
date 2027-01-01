@@ -9,7 +9,13 @@
 2. `TenantConnectionFactory` applies tenant context for PostgreSQL RLS.
 3. If a `POST` matches an active product by code (ignoring case), the controller returns the existing product with `201 Created`. This branch does not save a product row or create an outbox event.
 4. For a product mutation, the product row and `OutboxEvent` row are persisted in the same R2DBC transaction (`OutboxService`).
-5. `ProductCacheGeneration` is bumped to invalidate stale Redis cache entries.
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:394538b12895367ae258517043c00279ddb42c5df5378ada37fa57ae4c794e59 -->
+
+5. The service guards cache reads while atomically incrementing the Redis generation key (`catalog:product:cache:generation`). Generation or guard failures roll back the mutation; failures deleting old cache keys are logged and tolerated. The guard is removed after transaction completion only when cleanup succeeds and the outcome is not `STATUS_UNKNOWN`; either `STATUS_UNKNOWN` or a Redis cleanup error can leave the guard present (see the orphan recovery note in [operations.md](operations.md)).
+
+<!-- /coderabbit-ai-generated:v1 -->
 6. Scheduled `OutboxPublisherService` (under ShedLock) claims cross-tenant rows via `SECURITY DEFINER` outbox functions (`09-allow-owner-outbox-rls.sql`) and publishes to Kafka via `CatalogKafkaProducerService`.
 7. `OutboxHousekeepingService` periodically reaps processed outbox rows.
 
@@ -17,6 +23,6 @@
 
 ## 2. Product Read & Inventory Enrichment
 1. Client calls `GET /product-code/{productCode}?fetchInStock=true`.
-2. Service checks Reactive Redis cache keyed by `ProductCacheGeneration`; falls back to R2DBC on miss.
+2. Service checks Reactive Redis cache keyed by `catalog:product:cache:generation`; falls back to R2DBC on miss.
 3. `ProductAvailabilityEnricher` calls `InventoryServiceProxy` (guarded by `CircuitBreakerConfig`).
 4. Returns enriched product response (or `503` via `CustomResponseStatusException` if the circuit breaker is open).
