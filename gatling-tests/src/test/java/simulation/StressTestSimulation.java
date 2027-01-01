@@ -94,7 +94,8 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(
-                                                                                        "$.data[0].productCode")
+                                                                                        "$.data[*].productCode")
+                                                                                .findRandom()
                                                                                 .optional()
                                                                                 .saveAs(
                                                                                         "productCode")))
@@ -116,7 +117,8 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                 .check(status().is(200))
                                                                 .check(
                                                                         jsonPath(
-                                                                                        "$.data[0].productCode")
+                                                                                        "$.data[*].productCode")
+                                                                                .findRandom()
                                                                                 .optional()
                                                                                 .saveAs(
                                                                                         "productCode")))
