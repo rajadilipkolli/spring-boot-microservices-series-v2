@@ -63,10 +63,23 @@ commands:
     steps:
       - run:
           name: Install JDK 25
+          no_output_timeout: 10m
           command: |
             sudo apt-get update && sudo apt-get install -y openjdk-25-jdk maven
             echo 'export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64' >> "$BASH_ENV"
             echo 'export PATH=$JAVA_HOME/bin:$PATH' >> "$BASH_ENV"
+
+  install-playwright:
+    steps:
+      - restore-playwright-cache
+      - run:
+          name: Install Playwright and browsers
+          working_directory: playwright-tests
+          no_output_timeout: 10m
+          command: |
+            npm ci
+            npx playwright install --with-deps chromium
+      - save-playwright-cache
 
   prepare-maven-cache:
     steps:
@@ -207,14 +220,7 @@ jobs:
               "-Dkeycloak.client.secret=${TF_VAR_webapp_client_secret:-}" \
               "-Dkeycloak.password=${KEYCLOAK_RETAIL_PASSWORD:-}"
       - save-maven-cache
-      - restore-playwright-cache
-      - run:
-          name: Install Playwright and browsers
-          working_directory: playwright-tests
-          command: |
-            npm ci
-            npx playwright install --with-deps chromium
-      - save-playwright-cache
+      - install-playwright
       - run:
           name: Run Playwright UI E2E Tests
           no_output_timeout: 15m
@@ -343,14 +349,7 @@ jobs:
       - store_artifacts:
           path: k8s-diagnostics.zip
           destination: k8s-diagnostics.zip
-      - restore-playwright-cache
-      - run:
-          name: Install Playwright and browsers
-          working_directory: playwright-tests
-          command: |
-            npm ci
-            npx playwright install --with-deps chromium
-      - save-playwright-cache
+      - install-playwright
       - run:
           name: Run Playwright UI E2E Tests
           no_output_timeout: 15m
@@ -571,12 +570,6 @@ jobs:
               git commit -m "perf: update performance baseline [skip ci]"
               git push
             fi
-      - run:
-          name: Tear down services
-          when: always
-          command: |
-            cd deployment
-            docker compose down -v
 
   contract-tests:
     machine:
