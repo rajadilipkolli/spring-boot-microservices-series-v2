@@ -391,7 +391,18 @@ docker-compose -f deployment/docker-compose-tools.yml up -d --remove-orphans
 bash run.sh
 ```
 
-*(On Windows PowerShell, use Option 1 with `docker compose -f deployment/docker-compose.yml up -d --remove-orphans`.)*
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:fc310b79d25c795d149995d2e0eace382f7a15adeb707b9357841934ba6ee37f -->
+
+**Windows PowerShell:** After `clean install`, build the local application images from the repository root. Start the core stack once the image build succeeds.
+
+```powershell
+.\mvnw.cmd -pl "config-server,service-registry,api-gateway,catalog-service,inventory-service,order-service,payment-service,retail-store-webapp" spring-boot:build-image -DskipTests
+docker compose -f deployment/docker-compose.yml up -d --remove-orphans
+```
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 #### Option 4: Local Kubernetes with Kind
 

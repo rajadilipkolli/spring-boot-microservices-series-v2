@@ -2,15 +2,21 @@
 
 `io.github.rajadilipkolli:microservices-common` provides shared utilities and Spring Boot auto-configurations for the microservices in this repository:
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:4c3f6687841fd149ea4f411edd73afb2cf8db5d4d1968fdb8320371a31c001f2 -->
+
 - **`com.example.common.web`**: `AbstractServletExceptionHandler` (added in `0.2.26`), `ProblemDetailTraceIdEnricher`, `ReactiveProblemDetailTraceIdEnricher`, and `TraceIdSupport` (auto-configured via `CommonWebAutoConfiguration` / `CommonReactiveWebAutoConfiguration`).
 - **`com.example.common.idempotency`**: `@Idempotent`, `IdempotentAspect`, `IdempotencyAutoConfiguration`, and `InMemoryIdempotencyStore` / `JdbcIdempotencyStore` / `RedisIdempotencyStore`.
 - **`com.example.common.multitenancy`**: `TenantContext`, `TenantProperties`, `TenantValidator`, and servlet, reactive, Kafka, and JDBC/jOOQ tenant auto-configurations.
 - **`com.example.common.kafka.dlt`**: `DltAutoConfiguration`, `DltReprocessor`, `DltRecordLogger`, `DltRecordPayload`, and `DltMetrics`.
-- **`com.example.common.logging`**: `@Loggable`, `LoggingAspect`, `LogSanitizer`, `LogWriter`, and `CommonLoggingAutoConfiguration`.
+- **`com.example.common.logging`**: `@Loggable`, `LoggingAspect`, `LogSanitizer`, and `LogWriter`.
 - **`com.example.common.dto`**: Shared `OrderDto`, `ProductDto`, and `PagedResult` records.
 - **`com.example.common.security`**: `KeycloakJwtAuthenticationConverter`.
 - **`com.example.common.tsid`**: `TsidFactories` and `TsidFactorySupplier`.
-- **`com.example.common.config`**: `CommonRuntimeHints` for GraalVM native image support.
+- **`com.example.common.config`**: `CommonLoggingAutoConfiguration` and `CommonRuntimeHints` (for GraalVM native image support).
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 # Shared Servlet Exception Handling
 

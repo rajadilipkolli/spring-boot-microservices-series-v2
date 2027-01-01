@@ -83,7 +83,15 @@ You can run `TestCatalogServiceApplication.java` directly from your IDE, or laun
 - **Actuator Endpoint**: `http://localhost:18080/catalog-service/actuator`
 - **Actuator Health**: `http://localhost:18080/catalog-service/actuator/health`
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:061b1b1be7e50a7a57af44618d3146e5bd9283ac725e4fcd096be168e7208c08 -->
+
 ### REST API Endpoints
+
+Price filtering requires both `minPrice` and `maxPrice`. A lone bound is ignored; the search uses `term` alone if nonempty, or returns the unfiltered product listing.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 | HTTP Method | Endpoint | Description | Features |
 | :--- | :--- | :--- | :--- |

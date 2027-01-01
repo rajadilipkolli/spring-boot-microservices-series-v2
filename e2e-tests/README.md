@@ -16,6 +16,10 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
 
 ## 📋 Test Coverage
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:506995d7e20dabe255e2d4ce48dbec4fc7c8aa529c6fedb624aa0ce1a31f853e -->
+
 1. **Service Health Checks (`ActuatorHealthE2ETest`)**:
    - Validates `/actuator/health` on `api-gateway` and downstream services (`catalog-service`, `inventory-service`, `order-service`, `payment-service`) via the API Gateway.
 2. **Catalog & Inventory Flow (`CatalogAndInventoryE2ETest`)**:
@@ -33,13 +37,15 @@ This module provides end-to-end integration tests for the **Spring Boot Microser
 7. **Gateway Documentation & Operational Endpoints (`GatewayDocumentationE2ETest`)**:
    - Validates `/v3/api-docs`, `/actuator/metrics`, and `/actuator/prometheus` on the API Gateway.
 8. **Gateway Observability & Tracing (`GatewayObservabilityE2ETest`)**:
-   - Validates `X-Trace-Id` injection and propagation across downstream routes and error responses.
+   - Checks that the gateway adds `X-Trace-Id` to responses and echoes a client supplied ID in the error response header. It compares the downstream error body’s `traceId` only when the field is present, so a passing test does not guarantee downstream propagation.
 9. **Gateway Orchestration (`GatewayOrchestrationE2ETest`)**:
    - Validates `POST /api/v1/generate` cross-service sample data orchestration and `batchSize` validation.
 10. **Kubernetes Gateway Routes (`KubernetesGatewayRoutesE2ETest`)**:
     - Validates `webapp.url` root responses and `jobrunr.url` Basic Auth enforcement when configured.
 11. **Pyroscope Continuous Profiling (`PyroscopeObservabilityE2ETest`)**:
     - Validates Pyroscope `/ready` and `LabelValues` when `pyroscope.url` / `PYROSCOPE_URL` is configured.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 
@@ -77,11 +83,15 @@ Override target URLs using system properties:
 
 ### 4. Configuration Properties & Environment Variables
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:cb258a2ae274a18c53b326f258feb19db47001e0c5591e6dae29796a1555da93 -->
+
 | Property | Environment Variable | Default Value | Description |
 | :--- | :--- | :--- | :--- |
 | `base.url` | `BASE_URL` | `http://localhost:8765` | Target URL of API Gateway / Gateway API route |
 | `keycloak.url` | `KEYCLOAK_URL` | `http://localhost:9191` | Keycloak server URL |
-| `webapp.url` | `WEBAPP_URL` | `http://localhost:8080`| Retail Store WebApp URL (optional; enables `KubernetesGatewayRoutesE2ETest` webapp check) |
+| `webapp.url` | `WEBAPP_URL` | *(none / null)* | Retail Store WebApp URL; the webapp route check in `KubernetesGatewayRoutesE2ETest` skips when unset |
 | `jobrunr.url` | `JOBRUNR_URL` | *(none / null)* | Optional JobRunr Dashboard URL |
 | `jobrunr.username` | `JOBRUNR_USERNAME` | `admin` | Optional JobRunr Basic Auth username |
 | `jobrunr.password` | `JOBRUNR_PASSWORD` | `admin` | Optional JobRunr Basic Auth password |
@@ -91,6 +101,8 @@ Override target URLs using system properties:
 | `keycloak.raja.password` | `KEYCLOAK_RAJA_PASSWORD` | `demo-throwaway-raja-pass` | Keycloak `raja` user password (used by `OrderSagaFulfillmentE2ETest`) |
 | `e2e.warmup.enabled` | *(none)* | `true` | Enable one-time gateway health wait and `/api/v1/generate` warm-up in `E2EConfig` |
 | `skipE2E` | *(none)* | `true` | Set `-DskipE2E=false` to execute E2E tests (skipped by default in regular builds) |
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 The Bash Kubernetes runners load credentials from Kubernetes Secrets when no
 environment override is set, then export `TF_VAR_webapp_client_secret` and

@@ -24,6 +24,9 @@ paths:
     query:
       operationId: searchProducts
       summary: Search products by term and/or price range
+      description: >-
+        Price filtering requires both minPrice and maxPrice. A lone bound is ignored;
+        the search uses term alone if nonempty, or returns the unfiltered product listing.
       tags:
         - Catalog Search
       parameters:
@@ -36,13 +39,13 @@ paths:
         - name: minPrice
           in: query
           required: false
-          description: Minimum product price filter.
+          description: Minimum product price filter. Applied only when maxPrice is also supplied.
           schema:
             type: number
         - name: maxPrice
           in: query
           required: false
-          description: Maximum product price filter.
+          description: Maximum product price filter. Applied only when minPrice is also supplied.
           schema:
             type: number
         - name: limit

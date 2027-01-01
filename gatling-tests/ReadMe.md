@@ -21,6 +21,10 @@ The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, 
 
 ## ⚙️ Prerequisites
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:df0c2c5b52bb05d884511e53685222399e9daaefed4bed8722c4e6439328e522 -->
+
 1. **Microservices Environment**: Ensure all services (Catalog, Inventory, Order, Payment) and the API Gateway are running (e.g. via `docker compose -f deployment/docker-compose.yml up -d`, or `deployment/docker-compose-tools.yml` for the full Grafana/Prometheus/Tempo/Loki/Pyroscope stack used in CircleCI).
 2. **API Gateway**: Must be accessible at `http://localhost:8765` (default).
 3. **Java 25**: Required for Gatling and the microservices stack.
@@ -33,6 +37,11 @@ The test suite uses a **three-phase injection profile** (Ramp-up, Steady-state, 
    `http://localhost:9191`). Set `OAUTH2_CLIENT_SECRET` if the client uses a secret other
    than the Compose demo default. Set `RAJA_PASSWORD` or `RETAIL_PASSWORD` if the seed user passwords differ from
    the Compose demo defaults. The health check simulation does not require a token.
+   For `run-tests.sh` warm-up, also export `TF_VAR_webapp_client_secret` with the same value as `OAUTH2_CLIENT_SECRET` and
+   `KEYCLOAK_RETAIL_PASSWORD` with the same value as `RETAIL_PASSWORD` when overriding those credentials.
+   If the warm-up seed request fails, the runner warns and continues with the tests.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 ---
 
