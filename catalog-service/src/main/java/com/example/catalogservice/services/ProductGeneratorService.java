@@ -33,6 +33,13 @@ public class ProductGeneratorService {
             BigDecimal minPrice,
             BigDecimal maxPrice) {}
 
+    private static final List<String> NAME_PREFIXES =
+            List.of(
+                    "Alpha", "Beta", "Cobalt", "Delta", "Echo", "Falcon", "Granite", "Harbor",
+                    "Indigo", "Juniper", "Kestrel", "Lumen", "Marble", "Nova", "Onyx", "Prism",
+                    "Quartz", "Ridge", "Solar", "Timber", "Umber", "Vector", "Willow", "Xenon",
+                    "Yonder", "Zenith");
+
     private static final List<String> DESCRIPTIVE_ADJECTIVES =
             List.of(
                     "Premium",
@@ -226,7 +233,8 @@ public class ProductGeneratorService {
                         (index / PRODUCT_TYPES.size()) % DESCRIPTIVE_ADJECTIVES.size());
         String modifier = BRAND_MODIFIERS.get((index * 3) % BRAND_MODIFIERS.size());
 
-        String productName = adjective + " " + type.name() + " " + modifier;
+        String prefix = NAME_PREFIXES.get(index % NAME_PREFIXES.size());
+        String productName = prefix + " " + adjective + " " + type.name() + " " + modifier;
         String description = String.format(type.descriptionTemplate(), modifier);
         String imageUrl = "https://picsum.photos/seed/" + productCode + "/300/200";
 

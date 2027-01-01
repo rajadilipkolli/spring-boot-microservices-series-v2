@@ -81,7 +81,7 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
             WHERE deleted = false
               AND (product_name ILIKE CONCAT('%', :term, '%')
                    OR description ILIKE CONCAT('%', :term, '%'))
-            ORDER BY id ASC
+            ORDER BY id + 0 ASC
             LIMIT :limit
             """)
     Flux<Product> findFirstByTermCursor(String term, int limit);
@@ -94,7 +94,7 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
               AND id > :lastId
               AND (product_name ILIKE CONCAT('%', :term, '%')
                    OR description ILIKE CONCAT('%', :term, '%'))
-            ORDER BY id ASC
+            ORDER BY id + 0 ASC
             LIMIT :limit
             """)
     Flux<Product> findByTermCursorAfter(String term, long lastId, int limit);
@@ -131,7 +131,7 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
               AND price BETWEEN :minPrice AND :maxPrice
               AND (product_name ILIKE CONCAT('%', :term, '%')
                    OR description ILIKE CONCAT('%', :term, '%'))
-            ORDER BY id ASC
+            ORDER BY id + 0 ASC
             LIMIT :limit
             """)
     Flux<Product> findFirstByTermAndPriceRangeCursor(
@@ -146,7 +146,7 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
               AND price BETWEEN :minPrice AND :maxPrice
               AND (product_name ILIKE CONCAT('%', :term, '%')
                    OR description ILIKE CONCAT('%', :term, '%'))
-            ORDER BY id ASC
+            ORDER BY id + 0 ASC
             LIMIT :limit
             """)
     Flux<Product> findByTermAndPriceRangeCursorAfter(
