@@ -159,9 +159,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 Every error is RFC 9457 Problem Details with field errors in `errors: [{field, code, message}]`. Full handler (unique constraints, bad sort, documented codes): `references/web.md`.
 
 ### Test Slice
-Constructor parameters need `spring.test.constructor.autowire.mode=all` in `src/test/resources/junit-platform.properties` (`conventions`). With Spring Security in the project, add `@Import(SecurityConfig.class)` and `@WithMockUser`; otherwise the default chain answers a POST with 403.
+Constructor parameters need `spring.test.constructor.autowire.mode=all` in `src/test/resources/junit-platform.properties` (`conventions`). For an application using session security as described in `references/security.md`, import its security chain, authenticate the test user and add a CSRF token.
 ```java
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+
 @WebMvcTest(ProductController.class)
+@Import(SecurityConfig.class)
+@WithMockUser
 class ProductControllerTest {
     private final MockMvc mockMvc;
     @MockitoBean ProductService service;
@@ -176,6 +180,7 @@ class ProductControllerTest {
         when(service.create(any())).thenReturn(response);
 
         mockMvc.perform(post("/api/v1/products")
+                .with(csrf())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"name":"Widget","price":10.0}

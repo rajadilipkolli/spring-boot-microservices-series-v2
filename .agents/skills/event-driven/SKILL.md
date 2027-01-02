@@ -63,7 +63,7 @@ With `style: cqrs-event-sourcing`, steps 3 to 6 follow `references/event-sourcin
 - Projections are idempotent: by the event's version (CQRS) or by a checkpoint moved in the read model's transaction (Event Sourcing), and they can be rebuilt
 - With Kafka, events leave the write side only through the transactional outbox, or through the relay of the event store
 - Query endpoints return `<Resource>Response` records in a `PagedModel`, with the `version` a client sends back on an update
-- Flyway owns every table, including the outbox, the event store and the Spring Modulith event publication table
+- Use the migration tool selected by `conventions` for every table, including the outbox, the event store and the Spring Modulith event publication table. Keep Liquibase in projects that already use it; adapt the Flyway examples in these references to the existing changelog.
 - All rules of the `conventions` skill that the architecture decision does not replace
 
 ### MUST NOT DO

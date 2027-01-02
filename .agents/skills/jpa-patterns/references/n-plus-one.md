@@ -33,7 +33,7 @@ for (Author author : authors) {
 // ✅ GOOD: Single query with JOIN FETCH
 public interface AuthorRepository extends JpaRepository<Author, Long> {
 
-    @Query("SELECT a FROM Author a JOIN FETCH a.books")
+    @Query("SELECT a FROM Author a LEFT JOIN FETCH a.books")
     List<Author> findAllWithBooks();
 }
 
@@ -52,6 +52,7 @@ public interface AuthorRepository extends JpaRepository<Author, Long> {
 
     // Or with named graph
     @EntityGraph(value = "Author.withBooks")
+    @Query("SELECT a FROM Author a")
     List<Author> findAllWithBooks();
 }
 

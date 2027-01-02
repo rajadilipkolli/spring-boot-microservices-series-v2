@@ -201,9 +201,9 @@ public class GatewayApplication {
 
     @Bean
     public KeyResolver userKeyResolver() {
-        return exchange -> Mono.justOrEmpty(
-            exchange.getRequest().getHeaders().getFirst("X-User-Id")
-        ).defaultIfEmpty("anonymous");
+        return exchange -> exchange.getPrincipal()
+                .map(principal -> "user:" + principal.getName())
+                .defaultIfEmpty("anonymous");
     }
 }
 
@@ -230,6 +230,8 @@ spring:
                   - DELETE
                 allowed-headers: "*"
 ```
+
+Configure gateway authentication so the principal comes from verified credentials. If the route allows unauthenticated requests, those requests share the anonymous bucket.
 
 ## Resilience - Retry and Concurrency Limit
 
@@ -351,6 +353,12 @@ public class OrderService {
 @Configuration
 @LoadBalancerClient(name = "user-service", configuration = UserServiceLoadBalancerConfig.class)
 public class LoadBalancerConfiguration {
+
+    @Bean
+    @LoadBalanced
+    RestClient.Builder loadBalancedRestClientBuilder(RestClientBuilderConfigurer configurer) {
+        return configurer.configure(RestClient.builder());
+    }
 }
 
 @Configuration
@@ -371,7 +379,7 @@ public class UserServiceLoadBalancerConfig {
 public class UserClientService {
     private final RestClient restClient;
 
-    public UserClientService(RestClient.Builder builder) {
+    public UserClientService(@LoadBalanced RestClient.Builder builder) {
         this.restClient = builder
             .baseUrl("http://user-service")
             .build();
@@ -586,7 +594,26 @@ spec:
 
 ### Stack Dependencies in the Same Namespace (PostgreSQL, Keycloak)
 
-When the API's own database and identity provider are deployed next to it, give them the same three probes as the API. Otherwise a redeploy routes traffic to a pod that is not ready yet, or the API connects before the database listens.
+When the API's own database and identity provider are deployed next to it, give them the same three probes as the API. A dependency's readiness probe keeps that dependency’s Service from routing to an unready pod; it does not order API startup. If the API connects on startup for migrations, gate its application container with an init container that waits for the same PostgreSQL Service used by the JDBC URL:
+
+```yaml
+# In the API Deployment's spec.template.spec, alongside containers:
+initContainers:
+  - name: wait-for-postgres
+    image: postgres:18
+    command:
+      - sh
+      - -ec
+      - |
+        for attempt in $(seq 1 60); do
+          if pg_isready -h postgres-service -p 5432 -t 2; then exit 0; fi
+          sleep 2
+        done
+        echo "PostgreSQL did not become ready" >&2
+        exit 1
+```
+
+This checks server availability. The API still needs valid datasource credentials and must handle connection failures after startup.
 
 ```yaml
 # PostgreSQL: data on a PVC; pg_isready over TCP (during the first initdb the server listens only on the Unix socket)
@@ -628,7 +655,7 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: { name: postgres, key: password }
-          startupProbe:         # every 2 s, so the database is ready before the API's first connection
+          startupProbe:         # allows time for database initialization before liveness checks
             exec:
               command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
             initialDelaySeconds: 2
@@ -677,7 +704,7 @@ livenessProbe:
 
 Do not set `KC_HOSTNAME` when the public host is generated (an OpenShift Route without `spec.host`). Keycloak then builds every URL, the token issuer included, from the host the request came through. The API validates tokens against the JWK set inside the cluster (`http://keycloak:8080/realms/<realm>/protocol/openid-connect/certs`), not through the public host.
 
-**Prove a probe can fail.** A probe or healthcheck that always passes is worse than none. After adding one, watch the service start: the probe must report failures before the service is up (`kubectl get events --field-selector type=Warning`, or `podman inspect --format '{{json .State.Health}}' <container>`), and the pods that depend on it must show no restarts.
+**Prove a probe can fail.** A probe or healthcheck that always passes is worse than none. After adding one, watch the service start: the probe must report failures before the service is up (`kubectl get events --field-selector type=Warning`, or `podman inspect --format '{{json .State.Health}}' <container>`). With the API init container in place, verify the API stays in initialization until PostgreSQL accepts connections.
 
 ### Ingress TLS with cert-manager
 
@@ -935,6 +962,10 @@ Give PostgreSQL and Keycloak healthchecks, so `docker compose up -d --wait` retu
 services:
   postgres:
     image: postgres:18
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD for local PostgreSQL}
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "app", "-d", "app"]
       interval: 5s

@@ -207,10 +207,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler
     ProblemDetail handleDataIntegrity(DataIntegrityViolationException ex) {
         ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
-        if (ex.getCause() instanceof ConstraintViolationException cve
-                && User.UNIQUE_EMAIL.equals(cve.getConstraintName())) {
-            problem.setDetail("Email is already in use");
-            problem.setProperty("errors", List.of(new FieldMessage("email", UNIQUE, "already in use")));
+        if (ex.getCause() instanceof ConstraintViolationException cve) {
+            String field = switch (cve.getConstraintName()) {
+                case User.UNIQUE_EMAIL -> "email";
+                case User.UNIQUE_USERNAME -> "username";
+                case null, default -> null;
+            };
+            if (field != null) {
+                problem.setDetail(field + " is already in use");
+                problem.setProperty("errors", List.of(new FieldMessage(field, UNIQUE, "already in use")));
+            }
         }
         return problem;
     }
@@ -343,7 +349,7 @@ public class ExternalApiService {
             .get()
             .uri("/data/{id}", id)
             .retrieve()
-            .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
+            .onStatus(status -> status.value() == 404, (request, response) -> {
                 throw new ResourceNotFoundException("External resource not found");
             })
             .onStatus(HttpStatusCode::is5xxServerError, (request, response) -> {
@@ -353,6 +359,8 @@ public class ExternalApiService {
     }
 }
 ```
+
+Other upstream 4xx responses use the default `RestClientResponseException` handling, which retains the upstream status.
 
 Use `RestClient` for blocking calls (default with virtual threads). Use `WebClient` only for reactive/streaming scenarios.
 

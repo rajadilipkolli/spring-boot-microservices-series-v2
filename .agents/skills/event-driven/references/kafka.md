@@ -170,8 +170,6 @@ spring:
 @Component
 public class OrderEventListener {
 
-    private static final Logger log = LoggerFactory.getLogger(OrderEventListener.class);
-
     private static final Map<String, Class<? extends OrderEvent>> TYPES = Map.of(
             "OrderCreated", OrderCreated.class,
             "OrderUpdated", OrderUpdated.class,
@@ -188,11 +186,10 @@ public class OrderEventListener {
     @KafkaListener(topics = OrderEvent.TOPIC)
     public void on(ConsumerRecord<String, String> record) {
         Header header = record.headers().lastHeader("event-type");
-        String type = header == null ? null : new String(header.value(), StandardCharsets.UTF_8);
+        String type = header == null || header.value() == null ? null : new String(header.value(), StandardCharsets.UTF_8);
         Class<? extends OrderEvent> eventClass = type == null ? null : TYPES.get(type);
         if (eventClass == null) {
-            log.atWarn().addKeyValue("eventType", type).addKeyValue("offset", record.offset()).log("Unknown event type skipped");
-            return;
+            throw new IllegalArgumentException("Unsupported order event type: " + type);
         }
         projection.apply(jsonMapper.readValue(record.value(), eventClass));
     }
@@ -206,7 +203,9 @@ public class KafkaConsumerConfig {
     /** Three retries one second apart, then the record goes to the dead-letter topic and the listener moves on. */
     @Bean
     DefaultErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> kafka) {
-        return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), new FixedBackOff(1000L, 3));
+        var recoverer = new DeadLetterPublishingRecoverer(kafka);
+        recoverer.setFailIfSendResultIsError(true);
+        return new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
     }
 
     @Bean
@@ -218,9 +217,9 @@ public class KafkaConsumerConfig {
 
 - **Idempotent.** The projection ignores an event that is not newer than the stored version (`cqrs.md`, Projection). Do not add a separate table of processed message ids for a projection.
 - **Dead-letter topic with bounded retries.** Spring Boot applies the `DefaultErrorHandler` bean to every listener. A record that still fails after the retries is published to `<topic>-dlt` (the Spring for Apache Kafka 4 default name) on the same partition number, so the dead-letter topic needs at least as many partitions. Without the handler one broken record blocks its partition forever.
-- **Unknown event types are skipped** with a warning, so an older query service keeps working when the command service adds an event type.
+- **Unknown event types fail processing** and go to the dead-letter topic after retries. Deploy consumers that support new types before producing them. After upgrading, replay the missing events; if the projection checkpoint has advanced past a missing event, rebuild the projection from the retained source topic, clearing its checkpoint as well.
 - **Alert on the dead-letter topic.** A record there means a read model is missing a change until someone fixes the cause and publishes the record again.
-- The offset is committed by the listener container after the listener returns. Do not enable auto commit.
+- The offset is committed by the listener container after successful processing or successful dead-letter recovery. Do not enable auto commit.
 - One consumer group per service (`<service-name>`). Replicas of the query service share it.
 
 ### Rebuilding a Projection
@@ -323,9 +322,8 @@ The query service turns a record back into a `StoredEvent` and gives it to the p
 @KafkaListener(topics = OrderEvent.TOPIC)
 public void on(ConsumerRecord<String, String> record) {
     String type = header(record, "event-type");
-    if (!eventTypes.knows(type)) {
-        log.atWarn().addKeyValue("eventType", type).addKeyValue("offset", record.offset()).log("Unknown event type skipped");
-        return;
+    if (type == null || !eventTypes.knows(type)) {
+        throw new IllegalArgumentException("Unsupported order event type: " + type);
     }
     OrderEvent event = (OrderEvent) eventTypes.deserialize(type, record.value());
     projection.apply(new StoredEvent<>(Long.parseLong(header(record, "global-seq")), UUID.fromString(record.key()),
@@ -334,7 +332,8 @@ public void on(ConsumerRecord<String, String> record) {
 }
 
 private static String header(ConsumerRecord<String, String> record, String name) {
-    return new String(record.headers().lastHeader(name).value(), StandardCharsets.UTF_8);
+    Header header = record.headers().lastHeader(name);
+    return header == null || header.value() == null ? null : new String(header.value(), StandardCharsets.UTF_8);
 }
 ```
 

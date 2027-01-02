@@ -6,15 +6,19 @@ A business process that spans several services or aggregates cannot be one trans
 **Problem:** Distributed transaction across multiple microservices
 
 ```java
+// Shared event contract for the order and payment services.
+public record OrderCreatedEvent(Long orderId, BigDecimal amount) {
+}
+
 // ✅ Choreography-based saga - each service listens and reacts
-// Order Service publishes OrderCreated
+// The order service writes OrderCreatedEvent to the outbox in the order transaction.
 @Service
 public class OrderService {
-    private final ApplicationEventPublisher eventPublisher;
+    private final Outbox outbox;
     private final OrderRepository orderRepository;
 
-    public OrderService(ApplicationEventPublisher eventPublisher, OrderRepository orderRepository) {
-        this.eventPublisher = eventPublisher;
+    public OrderService(Outbox outbox, OrderRepository orderRepository) {
+        this.outbox = outbox;
         this.orderRepository = orderRepository;
     }
 
@@ -23,7 +27,7 @@ public class OrderService {
         Order order = new Order();
         order.setStatus(OrderStatus.PENDING);
         order = orderRepository.save(order);
-        eventPublisher.publishEvent(new OrderCreatedEvent(order.getId(), request.items()));
+        outbox.append("order-events", order.getId(), new OrderCreatedEvent(order.getId(), request.amount()));
         return order;
     }
 
@@ -39,13 +43,22 @@ public class OrderService {
 @Component
 public class PaymentEventHandler {
     private final PaymentService paymentService;
+    private final JsonMapper jsonMapper;
 
-    public PaymentEventHandler(PaymentService paymentService) {
+    public PaymentEventHandler(PaymentService paymentService, JsonMapper jsonMapper) {
         this.paymentService = paymentService;
+        this.jsonMapper = jsonMapper;
     }
 
+    // This example topic carries only OrderCreatedEvent. For more types, dispatch by header (kafka.md).
     @KafkaListener(topics = "order-events")
-    public void handleOrderCreated(OrderCreatedEvent event) {
+    public void on(ConsumerRecord<String, String> record) {
+        Header type = record.headers().lastHeader("event-type");
+        if (type == null || type.value() == null
+                || !"OrderCreatedEvent".equals(new String(type.value(), StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("Unsupported order event type");
+        }
+        OrderCreatedEvent event = jsonMapper.readValue(record.value(), OrderCreatedEvent.class);
         try {
             paymentService.charge(event.orderId(), event.amount());
             // Publish PaymentCompleted

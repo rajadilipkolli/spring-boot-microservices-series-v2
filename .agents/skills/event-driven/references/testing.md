@@ -243,7 +243,7 @@ Cover for every projection:
 
 - the read model appears after a created event, and the list query returns it in a `PagedModel`;
 - a repeated event and an older event change nothing;
-- a deleted event removes the record (404 afterwards);
+- a deleted event hides the record (404 afterwards), and replaying an older create or update still returns 404;
 - a broken record ends on the dead-letter topic and the events after it are still processed.
 
 Each test uses its own aggregate ids and filter values: the tests share one topic and one database.
@@ -307,7 +307,7 @@ class OrderEndToEndTest {
 }
 ```
 
-- Also cover: a delete makes the query return 404, and a stale version returns 409 and leaves the read model unchanged.
+- Also cover: a delete makes the query return 404, and stale update and delete commands return 409 without changing the read model. For in-process listeners, also apply two events concurrently to a missing row and verify that both finish with only the newer version stored.
 - With Spring Modulith, assert that no publication is left unfinished: `SELECT count(*) FROM command.event_publication WHERE completion_date IS NULL` reaches zero.
 - `@DirtiesContext(AFTER_CLASS)` closes the application before the JVM stops. Spring Modulith reads its publication table on shutdown; when the containers are stopped by a JVM shutdown hook (Podman with `TESTCONTAINERS_RYUK_DISABLED=true`), the database can be gone first and the build then waits 30 seconds per module.
 

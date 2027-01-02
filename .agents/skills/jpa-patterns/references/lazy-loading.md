@@ -57,7 +57,7 @@ order.getItems().size();  // 💥 LazyInitializationException!
 **Solution 1: JOIN FETCH in query**
 ```java
 // ✅ Fetch needed associations in query
-@Query("SELECT o FROM Order o JOIN FETCH o.items WHERE o.id = :id")
+@Query("SELECT o FROM Order o LEFT JOIN FETCH o.items WHERE o.id = :id")
 Optional<Order> findByIdWithItems(@Param("id") Long id);
 ```
 

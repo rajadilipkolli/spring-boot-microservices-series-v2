@@ -18,15 +18,27 @@ public class Book {
     @Column(nullable = false, unique = true, updatable = false)
     private String isbn;
 
+    protected Book() {
+        // For Hibernate only.
+    }
+
+    public Book(String isbn) {
+        this.isbn = Objects.requireNonNull(isbn);
+    }
+
+    public String getIsbn() {
+        return isbn;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        return o instanceof Book other && isbn != null && isbn.equals(other.isbn);
+        return o instanceof Book other && getIsbn() != null && getIsbn().equals(other.getIsbn());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hashCode(isbn);
+        return Objects.hashCode(getIsbn());
     }
 }
 

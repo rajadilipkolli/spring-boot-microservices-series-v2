@@ -130,10 +130,20 @@ void exportOpenApiContract() throws Exception {
     assertThat(contract.read("$.components.schemas.PersonCreateRequest.properties.firstName.minLength", Integer.class))
             .isEqualTo(1);
     assertThat(contract.read("$.components.schemas.PersonResponse.required", List.class)).contains("id", "version");
+
+    Files.writeString(Path.of("target/openapi-export.ok"), "exported");
 }
 ```
 
-`SecurityConfig` permits `/v3/api-docs/**`. CI fails when the committed contract is out of date (`mvn -B verify`, then `test -z "$(git status --porcelain contract/)"`). The test needs Testcontainers: without Docker/Podman it is skipped and the contract is not regenerated.
+`SecurityConfig` permits `/v3/api-docs/**`. Provision Docker or Podman in CI for Testcontainers. Run these checks from the module that owns the contract:
+
+```bash
+mvn -B clean verify &&
+    test -f target/openapi-export.ok &&
+    test -z "$(git status --porcelain -- contract/)"
+```
+
+The clean build removes any old marker. Only a successful export test writes a new one, so a skipped test fails CI even when the committed contract is unchanged.
 
 ## 3. Errors
 

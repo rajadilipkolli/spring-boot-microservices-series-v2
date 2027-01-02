@@ -6,7 +6,7 @@ Examples use an `Order` aggregate. Replace it with your aggregates.
 
 ## Write Side
 
-The entity, its repository and its migration follow `conventions` and `jpa-patterns` unchanged: identity id, `@Version`, Flyway.
+The entity, its repository and its migration follow `conventions` and `jpa-patterns` unchanged: identity id, `@Version`, and the project’s migration tool.
 
 ### Commands
 
@@ -23,7 +23,7 @@ public record UpdateOrderRequest(@NotBlank String status, @NotNull @DecimalMin("
 public record UpdateOrderCommand(Long orderId, String status, BigDecimal total, Long version) {
 }
 
-public record DeleteOrderCommand(Long orderId) {
+public record DeleteOrderCommand(Long orderId, Long version) {
 }
 
 /** What a command endpoint returns: the aggregate id and its new version. */
@@ -60,6 +60,24 @@ public class UpdateOrderHandler {
                 order.getCustomerId(), order.getStatus(), order.getTotal(), Instant.now()));
         return new CommandResult(order.getId(), order.getVersion());
     }
+}
+```
+
+The delete handler uses the same optimistic locking contract:
+
+```java
+@Transactional
+public void handle(DeleteOrderCommand command) {
+    Order order = repository.findById(command.orderId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order " + command.orderId() + " not found"));
+    if (!command.version().equals(order.getVersion())) {
+        throw new ObjectOptimisticLockingFailureException(Order.class, command.orderId());
+    }
+    long deletedVersion = order.getVersion() + 1;
+    repository.delete(order);
+    repository.flush();   // versioned delete detects a concurrent change
+    outbox.append(OrderEvent.TOPIC, command.orderId(),
+            new OrderDeleted(command.orderId(), deletedVersion, Instant.now()));
 }
 ```
 
@@ -100,8 +118,8 @@ public class OrderCommandController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable Long id) {
-        deleteOrder.handle(new DeleteOrderCommand(id));
+    public void delete(@PathVariable Long id, @RequestParam Long version) {
+        deleteOrder.handle(new DeleteOrderCommand(id, version));
     }
 }
 ```
@@ -110,7 +128,7 @@ public class OrderCommandController {
 |---------|---------|
 | Create | 201 with `CommandResult` |
 | Update | 200 with `CommandResult` |
-| Delete | 204 |
+| Delete (`DELETE /api/v1/orders/{id}?version=…`) | 204 |
 
 **Built for a UI:** `PUT` and `DELETE` do not appear. The edit and the removal become actions (`POST /api/orders/{id}/edit` and `/cancel`, 202 with `CommandResult`), and the read model adds `status` and `allowedActions` (`spring-boot` skill, `references/ui-contract.md` section 12).
 
@@ -162,13 +180,12 @@ public class OrderView {
     @Id
     private Long id;
 
-    @Column(nullable = false)
+    // Tombstones have no order payload.
     private Long customerId;
 
-    @Column(nullable = false, length = 16)
+    @Column(length = 16)
     private String status;
 
-    @Column(nullable = false)
     private BigDecimal total;
 
     @Column(nullable = false)
@@ -177,19 +194,10 @@ public class OrderView {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    @Column(nullable = false)
+    private boolean deleted;
+
     protected OrderView() {
-    }
-
-    public OrderView(Long id) {
-        this.id = id;
-    }
-
-    public void apply(Long customerId, String status, BigDecimal total, long version, Instant occurredAt) {
-        this.customerId = customerId;
-        this.status = status;
-        this.total = total;
-        this.version = version;
-        this.updatedAt = occurredAt;
     }
 
     // getters
@@ -200,12 +208,15 @@ public class OrderView {
 -- V1__create_order_view.sql
 CREATE TABLE order_view (
     id          BIGINT         NOT NULL,
-    customer_id BIGINT         NOT NULL,
-    status      VARCHAR(16)    NOT NULL,
-    total       NUMERIC(38, 2) NOT NULL,
+    customer_id BIGINT,
+    status      VARCHAR(16),
+    total       NUMERIC(38, 2),
     version     BIGINT         NOT NULL,
     updated_at  TIMESTAMP WITH TIME ZONE NOT NULL,
-    CONSTRAINT pk_order_view PRIMARY KEY (id)
+    deleted     BOOLEAN        NOT NULL DEFAULT FALSE,
+    CONSTRAINT pk_order_view PRIMARY KEY (id),
+    CONSTRAINT ck_order_view_payload CHECK (deleted OR
+        (customer_id IS NOT NULL AND status IS NOT NULL AND total IS NOT NULL))
 );
 
 CREATE INDEX ix_order_view_customer_id ON order_view (customer_id);
@@ -216,41 +227,50 @@ A read model may copy data from other aggregates (a customer name next to the or
 ### Projection
 
 ```java
-/** Updates the order read model. Idempotent: an event that is not newer than the stored version is ignored. */
+/** Updates the read model only if the incoming event is newer. */
 @Component
 public class OrderProjection {
 
-    private final OrderViewRepository repository;
+    private final JdbcClient jdbc;
 
-    public OrderProjection(OrderViewRepository repository) {
-        this.repository = repository;
+    public OrderProjection(JdbcClient jdbc) {
+        this.jdbc = jdbc;
     }
 
     @Transactional
     public void apply(OrderEvent event) {
         switch (event) {
-            case OrderCreated e -> upsert(e, e.customerId(), e.status(), e.total(), e.occurredAt());
-            case OrderUpdated e -> upsert(e, e.customerId(), e.status(), e.total(), e.occurredAt());
-            case OrderDeleted e -> repository.deleteById(e.orderId());
+            case OrderCreated e -> upsert(e, e.customerId(), e.status(), e.total(), e.occurredAt(), false);
+            case OrderUpdated e -> upsert(e, e.customerId(), e.status(), e.total(), e.occurredAt(), false);
+            case OrderDeleted e -> upsert(e, null, null, null, e.occurredAt(), true);
         }
     }
 
-    private void upsert(OrderEvent event, Long customerId, String status, BigDecimal total, Instant occurredAt) {
-        OrderView view = repository.findById(event.orderId()).orElse(null);
-        if (view != null && view.getVersion() >= event.version()) {
-            return;   // duplicate or older event
-        }
-        if (view == null) {
-            view = new OrderView(event.orderId());
-        }
-        view.apply(customerId, status, total, event.version(), occurredAt);
-        repository.save(view);
+    private void upsert(OrderEvent event, Long customerId, String status, BigDecimal total,
+                        Instant occurredAt, boolean deleted) {
+        jdbc.sql("""
+                INSERT INTO order_view (id, customer_id, status, total, version, updated_at, deleted)
+                VALUES (:id, :customerId, :status, :total, :version, :updatedAt, :deleted)
+                ON CONFLICT (id) DO UPDATE
+                SET customer_id = EXCLUDED.customer_id, status = EXCLUDED.status, total = EXCLUDED.total,
+                    version = EXCLUDED.version, updated_at = EXCLUDED.updated_at, deleted = EXCLUDED.deleted
+                WHERE order_view.version < EXCLUDED.version
+                """)
+                .param("id", event.orderId())
+                .param("customerId", customerId, Types.BIGINT)
+                .param("status", status, Types.VARCHAR)
+                .param("total", total, Types.NUMERIC)
+                .param("version", event.version())
+                .param("updatedAt", occurredAt.atOffset(ZoneOffset.UTC))
+                .param("deleted", deleted)
+                .update();
     }
 }
 ```
 
 - The `switch` over the sealed interface has no `default`: a new event type does not compile until the projection handles it.
-- The version check makes the projection idempotent. Events arrive at least once, so every projection needs it.
+- The version check makes the projection idempotent. Keep a versioned tombstone on delete for both transports: a Kafka relay retry can replay an older event after a delete, and in-process listeners can run out of order.
+- In a shared database, qualify the upsert target as `query.order_view` and map the entity to the `query` schema.
 - A projection only writes read-model tables. It calls no command handler and no other service.
 - With Kafka, the listener that feeds `apply` is in `kafka.md`.
 
@@ -273,6 +293,15 @@ public record OrderResponse(Long id, Long customerId, String status, BigDecimal 
     }
 }
 
+public interface OrderViewRepository extends JpaRepository<OrderView, Long> {
+
+    Optional<OrderView> findByIdAndDeletedFalse(Long id);
+
+    Page<OrderView> findByDeletedFalse(Pageable pageable);
+
+    Page<OrderView> findByCustomerIdAndDeletedFalse(Long customerId, Pageable pageable);
+}
+
 @Service
 public class FindOrdersHandler {
 
@@ -285,8 +314,8 @@ public class FindOrdersHandler {
     @Transactional(readOnly = true)
     public Page<OrderResponse> handle(FindOrdersQuery query) {
         Page<OrderView> page = query.customerId() == null
-                ? repository.findAll(query.pageable())
-                : repository.findByCustomerId(query.customerId(), query.pageable());
+                ? repository.findByDeletedFalse(query.pageable())
+                : repository.findByCustomerIdAndDeletedFalse(query.customerId(), query.pageable());
         return page.map(OrderResponse::from);
     }
 }
@@ -317,7 +346,7 @@ public class OrderQueryController {
 
 - The controller wraps the page in `PagedModel`; `Page` never leaves the controller (`conventions`).
 - `<Resource>Response` includes `version`, so a client can send it with its next update command.
-- A record that is not in the read model yet is a 404, like any missing record.
+- The get handler uses `findByIdAndDeletedFalse`; tombstones and records not yet projected both return 404.
 
 ## In-Process Events (Spring Modulith)
 
@@ -386,49 +415,26 @@ public CommandResult handle(CreateOrderCommand command) {
 }
 ```
 
-The projection listens with `@ApplicationModuleListener` (asynchronous, after commit, in a new transaction):
+The listener delegates to the same projection with `@ApplicationModuleListener` (asynchronous, after commit, in a new transaction):
 
 ```java
-/**
- * Updates the order read model after the command's transaction commits, in its own transaction.
- * Listeners run asynchronously and in no fixed order, so every change is guarded by the event's version.
- */
 @Component
-public class OrderProjection {
+public class OrderProjectionListener {
 
-    private final OrderViewRepository repository;
+    private final OrderProjection projection;
 
-    public OrderProjection(OrderViewRepository repository) {
-        this.repository = repository;
+    public OrderProjectionListener(OrderProjection projection) {
+        this.projection = projection;
     }
 
     @ApplicationModuleListener
     public void on(OrderEvent event) {
-        OrderView view = repository.findForUpdate(event.orderId()).orElseGet(() -> new OrderView(event.orderId()));
-        if (view.getUpdatedAt() != null && view.getVersion() >= event.version()) {
-            return;   // duplicate or older event
-        }
-        switch (event) {
-            case OrderCreated e -> view.apply(e.customerId(), e.status(), e.total(), e.version(), e.occurredAt());
-            case OrderUpdated e -> view.apply(e.customerId(), e.status(), e.total(), e.version(), e.occurredAt());
-            case OrderDeleted e -> view.markDeleted(e.version(), e.occurredAt());
-        }
-        repository.save(view);
+        projection.apply(event);
     }
 }
 ```
 
-- **Lock the row.** Two events of one aggregate can be handled at the same time. The projection loads the row with a lock, so the version check and the write of one event finish before the next event is read:
-
-  ```java
-  /** For the projection: locks the row, so two events of one order are applied one after the other. */
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("SELECT v FROM OrderView v WHERE v.id = :id")
-  Optional<OrderView> findForUpdate(@Param("id") Long id);
-  ```
-
-  With Kafka this is not needed: one partition delivers the events of an aggregate one at a time.
-- **Deletes keep the row.** In-process listeners have no order, so a late `OrderUpdated` could bring back a row that `OrderDeleted` removed. The read model gets a `deleted BOOLEAN NOT NULL DEFAULT FALSE` column, `markDeleted` sets it together with the version, and every query filters on it (`findByIdAndDeletedFalse`, `findByDeletedFalse(Pageable)`). With Kafka the events of one aggregate arrive in order, and the projection deletes the row.
+- **Serialize concurrent inserts and updates.** In-process listeners can handle events for the same aggregate concurrently. The PostgreSQL upsert uses the primary key to arbitrate concurrent writes even when the row does not exist yet, and compares versions inside the write. A pessimistic row lock alone cannot protect a missing row.
 - Never use a plain `@EventListener` or `@TransactionalEventListener` for a projection: the first updates the read model inside the command's transaction, the second loses the event when the application stops between commit and listener.
 - `republish-outstanding-events-on-restart: true` runs unfinished publications again on startup. With several replicas, leave it off and resubmit with `IncompleteEventPublications` from a scheduled job instead.
 - Completed publications stay in the table. Remove them on a schedule (`CompletedEventPublications`), or set `spring.modulith.events.completion-mode: delete`.
@@ -448,7 +454,7 @@ For the `code-reviewer` agent, when the architecture block says `style: cqrs`. C
 | A field renamed or removed in an existing event record, or its type changed | Important | Events |
 | Query endpoint returning a JPA entity or `Page`; command endpoint returning `<Resource>Response` | Important | Queries and Query Handlers, Command Controller |
 | `GET` mapping in the command service, or a write mapping in the query service | Important | `topology.md` |
-| Update command without `version`, or a handler that does not compare it | Important | Command Handlers |
+| Update or delete command without `version`, or a handler that does not compare it | Important | Command Handlers |
 | Listener without an error handler and dead-letter topic | Important | `kafka.md`, Consumers |
 | Event carrying an entity, a secret or personal data the read model does not use | Important | Events |
 | Handler calling another handler | Code smell | Command Handlers |

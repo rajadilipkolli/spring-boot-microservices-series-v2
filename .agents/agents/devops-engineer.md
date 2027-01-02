@@ -63,6 +63,8 @@ At runtime: read-only root filesystem where possible, all capabilities dropped a
 
 ## CircleCI Pipeline Template
 
+Configure `REGISTRY_HOST` (host only), `REGISTRY_NAMESPACE`, `REGISTRY_USERNAME` and `REGISTRY_TOKEN` in a restricted CircleCI context or the project settings. Use a token with permission to push to the target repository.
+
 ```yaml
 # .circleci/config.yml
 version: 2.1
@@ -105,11 +107,18 @@ jobs:
       - checkout
       - setup_remote_docker
       - run:
+          name: Log in to the image registry
+          command: |
+            printf '%s\n' "$REGISTRY_TOKEN" | docker login "$REGISTRY_HOST" --username "$REGISTRY_USERNAME" --password-stdin
+      - run:
           name: Build image with Paketo
           command: |
             ./mvnw spring-boot:build-image \
               -DskipTests \
-              -Dspring-boot.build-image.imageName=${CIRCLE_PROJECT_REPONAME}:${CIRCLE_SHA1:0:7}
+              -Dspring-boot.build-image.imageName="$REGISTRY_HOST/$REGISTRY_NAMESPACE/$CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1"
+      - run:
+          name: Publish image
+          command: docker push "$REGISTRY_HOST/$REGISTRY_NAMESPACE/$CIRCLE_PROJECT_REPONAME:$CIRCLE_SHA1"
 
 workflows:
   build-deploy:

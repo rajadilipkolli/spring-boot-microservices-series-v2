@@ -103,14 +103,14 @@ spring:
           keystore:
             certificate: /etc/ssl/certs/tls.crt
             private-key: /etc/ssl/certs/tls.key
-          truststore:
-            certificate: /etc/ssl/certs/ca.crt
 
 server:
   port: 8443
   ssl:
     bundle: server
 ```
+
+This server bundle uses only `tls.crt` and `tls.key`. If you enable client certificate authentication, provision the client CA separately and configure it as the truststore; an ACME ingress TLS Secret does not supply it.
 
 ### Applying SSL Bundles to RestClient
 

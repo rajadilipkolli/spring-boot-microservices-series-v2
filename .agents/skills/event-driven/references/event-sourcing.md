@@ -18,7 +18,9 @@ What changes compared with CQRS without event sourcing:
 
 ## Event Store
 
-One append-only table, owned by Flyway. A stream is the events of one aggregate.
+One append-only table, owned by the project’s migration tool. A stream is the events of one aggregate.
+
+The SQL below uses the command service’s default schema. For a single service, qualify the table and trigger function in the migration with `command.`, including both references in `CREATE TRIGGER`. Set the application JDBC URL to `jdbc:postgresql://<host>:5432/<database>?currentSchema=command` so `load`, `append` and `readAfter` resolve `event_store` there. Keep read-side mappings and SQL explicitly qualified with `query.` (see `topology.md`). Flyway’s schemas setting alone does not change the application JDBC search path.
 
 ```sql
 -- V1__create_event_store.sql

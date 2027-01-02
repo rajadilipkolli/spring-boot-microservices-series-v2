@@ -17,12 +17,14 @@ Java 21+ is the baseline. The language features are known; this skill holds only
 - **Use for:** request/response DTOs, commands, queries, events, projections, value objects. Immutable, `equals`/`hashCode` by components, no Lombok.
 - **Never for JPA entities** (needs a no-arg constructor, mutable state, proxies). A record may be a `@Embeddable` only when the JPA provider supports it; check before using.
 - Validate in the compact constructor or with Bean Validation on components (`@NotBlank String name`).
-- Defensive copy of collections in the compact constructor: `items = List.copyOf(items)`.
+- Copy collections in the compact constructor. Preserve null values that Bean Validation needs to report.
 
 ```java
-public record OrderCreateRequest(@NotNull Long customerId, @NotEmpty List<OrderLine> lines) {
+public record OrderCreateRequest(@NotNull Long customerId, @NotEmpty List<@NotNull OrderLine> lines) {
     public OrderCreateRequest {
-        lines = List.copyOf(lines);
+        if (lines != null) {
+            lines = Collections.unmodifiableList(new ArrayList<>(lines));
+        }
     }
 }
 ```

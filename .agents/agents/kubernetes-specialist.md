@@ -124,7 +124,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus,sbom   # sbom needs a token, never public
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       probes:
@@ -148,7 +148,7 @@ management:
 </dependency>
 ```
 
-This exposes `/actuator/prometheus` with all Micrometer metrics in Prometheus format.
+This exposes `/actuator/prometheus` with all Micrometer metrics in Prometheus format. To serve the SBOM over HTTP, configure authenticated access or serve it on a separate management port as described under Security.
 
 ## Building Images with Paketo Buildpacks
 
