@@ -333,14 +333,16 @@ The Kubernetes workflow skips container-stop circuit-breaker induction and valid
 
 <!-- coderabbit-ai-generated:v1 -->
 
-<!-- coderabbit-ai-generated-section:v1:9e3797d8c3b18d77ef213580ddbb928255972a26017d47753b5df8b2269c0f32 -->
+<!-- coderabbit-ai-generated-section:v1:eb266ae3223962dccc4371abe24d769dd1af74051896c0be1d75aec3ee3f038c -->
 
 ## CI Diagnostics
 
 The Kubernetes E2E runner checks the catalog disruption budget and restarts the
-catalog deployment before sending E2E API traffic. It waits for the rollout and
-for the old catalog pods to be deleted, then runs the Java E2E suite against the
-gateway. The CI Playwright suite uses the same cluster after those checks pass.
+catalog deployment before sending E2E API traffic. After the old catalog pods
+are deleted, it waits for Eureka to advertise the replacement pods and restarts
+the API gateway to clear its discovery caches. It then runs the Java E2E suite
+against the gateway. The CI Playwright suite uses the same cluster after those
+checks pass.
 
 <!-- /coderabbit-ai-generated:v1 -->
 
