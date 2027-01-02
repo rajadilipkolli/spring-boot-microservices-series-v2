@@ -29,9 +29,7 @@ public class RegistrationRestController {
 
     @PostMapping(value = "/api/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RegistrationMessageResponse> register(@Valid @RequestBody RegistrationRequest request) {
-        log.info(
-                "Received registration request for user: {}",
-                LogSanitizer.sanitizeForLog(request.username()));
+        log.info("Received registration request for user: {}", LogSanitizer.sanitizeForLog(request.username()));
         userRegistrationService.registerUserAndCustomer(request);
         return ResponseEntity.ok(new RegistrationMessageResponse("User registered successfully"));
     }
