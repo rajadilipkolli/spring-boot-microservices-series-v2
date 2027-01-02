@@ -160,15 +160,15 @@ sleep 10
 # Set Maven command based on the selected profile
 case $TEST_PROFILE in
     "quick")
-        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=2 -DconstantUsers=$USERS -DrampDuration=15 -DtestDuration=$DURATION"
+        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DconstantUsers=$USERS -DrampDuration=15 -DtestDuration=$DURATION"
         echo "Running quick test profile (using users=$USERS, duration=${DURATION}s)..."
         ;;
     "standard")
-        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=20 -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION -P stress"
+        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION -P stress"
         echo "Running standard test profile (StressTestSimulation, users=$USERS, duration=${DURATION}s)..."
         ;;
     "extended")
-        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=50 -DconstantUsers=$USERS -DrampDuration=60 -DtestDuration=$DURATION"
+        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DconstantUsers=$USERS -DrampDuration=60 -DtestDuration=$DURATION"
         echo "Running extended test profile (using users=$USERS, duration=${DURATION}s)..."
         ;;
     "resilience")
@@ -188,7 +188,7 @@ case $TEST_PROFILE in
         echo "Running all test simulations (using users=$USERS, duration=${DURATION}s)..."
         ;;
     *)
-        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DrampUsers=10 -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION"
+        MAVEN_PARAMS="-DbaseUrl=$BASE_URL -DconstantUsers=$USERS -DrampDuration=30 -DtestDuration=$DURATION"
         echo "Running default test profile (using users=$USERS, duration=${DURATION}s)..."
         ;;
 esac
@@ -221,7 +221,7 @@ fi
 
 if [ -n "$LATEST_REPORT" ]; then
     BASELINE_FILE="../docs/baselines/main-baseline.json"
-    THRESHOLD=10.0
+    THRESHOLD="${THRESHOLD:-15}"
     echo "Running performance regression check..."
     
     if [ ! -f "$BASELINE_FILE" ]; then

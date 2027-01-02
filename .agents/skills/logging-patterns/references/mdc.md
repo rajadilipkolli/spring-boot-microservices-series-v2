@@ -19,8 +19,12 @@ public class MdcFilter implements Filter {
         try {
             HttpServletRequest httpRequest = (HttpServletRequest) request;
             String requestId = httpRequest.getHeader("X-Request-Id");
-            if (requestId == null) {
-                requestId = UUID.randomUUID().toString().substring(0, 8);
+            if (requestId == null || requestId.isBlank()) {
+                // Reuse the propagated traceId when present; avoid minting a new ID per service.
+                requestId = MDC.get("traceId");
+            }
+            if (requestId == null || requestId.isBlank()) {
+                requestId = UUID.randomUUID().toString();
             }
             MDC.put("requestId", requestId);
             MDC.put("clientIp", httpRequest.getRemoteAddr());
@@ -41,13 +45,27 @@ public class OrderService {
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     public Order createOrder(OrderCreateRequest request) {
+        String prevUserId = MDC.get("userId");
+        String prevOrderId = MDC.get("orderId");
         MDC.put("userId", request.userId());
         MDC.put("orderId", String.valueOf(request.orderId()));
+        try {
+            log.info("Creating order");
+            // All subsequent log lines in this thread automatically include userId and orderId
 
-        log.info("Creating order");
-        // All subsequent log lines in this thread automatically include userId and orderId
-
-        return processOrder(request);
+            return processOrder(request);
+        } finally {
+            if (prevUserId == null) {
+                MDC.remove("userId");
+            } else {
+                MDC.put("userId", prevUserId);
+            }
+            if (prevOrderId == null) {
+                MDC.remove("orderId");
+            } else {
+                MDC.put("orderId", prevOrderId);
+            }
+        }
     }
 }
 ```
@@ -65,13 +83,20 @@ public class AsyncConfig {
         return runnable -> {
             Map<String, String> context = MDC.getCopyOfContextMap();
             return () -> {
+                Map<String, String> previous = MDC.getCopyOfContextMap();
                 if (context != null) {
                     MDC.setContextMap(context);
+                } else {
+                    MDC.clear();
                 }
                 try {
                     runnable.run();
                 } finally {
-                    MDC.clear();
+                    if (previous != null) {
+                        MDC.setContextMap(previous);
+                    } else {
+                        MDC.clear();
+                    }
                 }
             };
         };
@@ -79,6 +104,6 @@ public class AsyncConfig {
 }
 ```
 
-The decorator only applies to Spring-managed executors (`@Async`, injected `ThreadPoolTaskExecutor`). `CompletableFuture.supplyAsync(...)` without an executor runs on the common pool and loses MDC - always pass the Spring executor.
+A `TaskDecorator` bean is **not** automatically wired into every Spring-managed executor. Spring Boot auto-configures it only for the default `applicationTaskExecutor` (used by `@Async` when no custom executor overrides it). For any custom `ThreadPoolTaskExecutor`, apply it explicitly with `executor.setTaskDecorator(mdcTaskDecorator())`. `CompletableFuture.supplyAsync(...)` without an executor runs on the common pool and loses MDC - always pass a decorated executor.
 
 ---

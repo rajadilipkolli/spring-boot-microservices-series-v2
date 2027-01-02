@@ -884,12 +884,13 @@ spring:
 ```yaml
 # Kubernetes - add preStop hook to allow deregistration
 spec:
+  terminationGracePeriodSeconds: 45
   containers:
   - name: app
     lifecycle:
       preStop:
-        exec:
-          command: ["sh", "-c", "sleep 10"]
+        sleep:
+          seconds: 10
 ```
 
 ## Docker Configuration

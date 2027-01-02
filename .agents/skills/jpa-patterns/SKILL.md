@@ -27,7 +27,7 @@ Best practices and common pitfalls for JPA/Hibernate in Spring applications.
 | Dirty checking overhead | Slow updates | Read-only transactions, DTOs |
 | Lost updates | Concurrent modifications | Optimistic locking (@Version), version from the client compared explicitly |
 | Entity lost from `HashSet` after persist | `equals`/`hashCode` on generated id | Natural key, or id-based with constant `hashCode` |
-| Stale entities after bulk update | Old values read in same transaction | `@Modifying(clearAutomatically = true)` |
+| Stale entities after bulk update | Old values read in same transaction | `@Modifying(flushAutomatically = true, clearAutomatically = true)` |
 | Schema drift | Entities and DB out of sync across environments | Flyway migrations + `ddl-auto: validate` (see `conventions`) |
 | 500 after a successful update of a relation | `LazyInitializationException` on an uninitialized proxy | `@Transactional` write, map the response inside it |
 

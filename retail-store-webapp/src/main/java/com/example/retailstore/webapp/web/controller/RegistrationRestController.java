@@ -1,5 +1,6 @@
 package com.example.retailstore.webapp.web.controller;
 
+import com.example.common.logging.LogSanitizer;
 import com.example.retailstore.webapp.model.request.RegistrationRequest;
 import com.example.retailstore.webapp.services.UserRegistrationService;
 import jakarta.validation.Valid;
@@ -28,7 +29,9 @@ public class RegistrationRestController {
 
     @PostMapping(value = "/api/register", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<RegistrationMessageResponse> register(@Valid @RequestBody RegistrationRequest request) {
-        log.info("Received registration request for user: {}", request.username());
+        log.info(
+                "Received registration request for user: {}",
+                LogSanitizer.sanitizeForLog(request.username()));
         userRegistrationService.registerUserAndCustomer(request);
         return ResponseEntity.ok(new RegistrationMessageResponse("User registered successfully"));
     }

@@ -34,7 +34,8 @@ deployment/
 │   │   └── README.md                # Pyroscope Java agent setup instructions
 │   ├── tempo/
 │   │   └── tempo.yml                # Distributed tracing configuration
-│   └── otel-collector-config.yml    # OpenTelemetry Collector pipeline configuration
+│   ├── otel-collector-config.yml    # OpenTelemetry Collector pipeline config (docker-compose-tools.yml)
+│   └── otel-collector-lgtm-config.yml # OpenTelemetry Collector pipeline config (docker-compose.yml -> grafana-lgtm)
 ├── terraform/                       # Keycloak realm Terraform configuration & runner
 ├── docker-compose.yml               # Core services only
 ├── docker-compose-tools.yml         # Full stack with observability
@@ -215,12 +216,17 @@ Credential management checklist
 - [ ] Schedule regular password/secret rotation
 
 
-### 📋 Log Collection (OpenTelemetry Collector)
-**File**: `config/otel-collector-config.yml`
+### 📋 Telemetry & Log Collection (OpenTelemetry Collector)
+Two collector configurations are maintained under `deployment/config/` so every service exports to `http://otel-collector:4318` without split-brain endpoints:
 
-- **OTLP Ingestion**: Receives logs over OTLP gRPC (`4317`) and HTTP (`4318`)
-- **Log Streaming**: Exports logs via `otlphttp/loki` to `http://loki:3100/otlp`
-- **Resource Enrichment**: Adds `deployment.environment` and `service.namespace` attributes
+- **`config/otel-collector-lgtm-config.yml`** (used by `docker-compose.yml`):
+  - **OTLP Ingestion**: Receives traces, metrics, and logs over OTLP gRPC (`4317`) and HTTP (`4318`).
+  - **LGTM Forwarding**: Exports all signals via `otlp_grpc/lgtm` to `grafana-lgtm:4317` (`tls.insecure: true`).
+  - **Resource Enrichment**: Upserts `deployment.environment: "local"` and `service.namespace: "retail-store"`.
+- **`config/otel-collector-config.yml`** (used by `docker-compose-tools.yml`):
+  - **OTLP Ingestion**: Receives traces, metrics, and logs over OTLP gRPC (`4317`) and HTTP (`4318`).
+  - **Signal Routing**: Exports traces via `otlp_grpc/tempo` to `tempo:4317`, exposes Prometheus metrics at `0.0.0.0:8889`, and exports logs via `otlp_http/loki` to `http://loki:3100/otlp`.
+  - **Resource Enrichment**: Upserts `deployment.environment: "local"` and `service.namespace: "retail-store"`.
 
 ### 🔍 Distributed Tracing (Tempo)
 **File**: `config/tempo/tempo.yml`

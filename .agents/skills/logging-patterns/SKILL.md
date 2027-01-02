@@ -73,16 +73,7 @@ The `traceId` field in JSON logs is the same trace ID visible in Jaeger, Tempo, 
 ### Profile-Based Switching
 
 ```yaml
-# application.yml (default - JSON for AI/prod)
-spring:
-  profiles:
-    default: json-logs
-
----
-spring:
-  config:
-    activate:
-      on-profile: json-logs
+# application.yml (default - JSON for AI/prod, active under every profile including docker)
 logging:
   structured:
     format:
@@ -93,6 +84,10 @@ spring:
   config:
     activate:
       on-profile: human-logs
+logging:
+  structured:
+    format:
+      console: ""
 # No structured format = human-readable default
 logging:
   pattern:

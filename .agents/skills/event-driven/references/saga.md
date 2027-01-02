@@ -61,9 +61,10 @@ public class PaymentEventHandler {
         OrderCreatedEvent event = jsonMapper.readValue(record.value(), OrderCreatedEvent.class);
         try {
             paymentService.charge(event.orderId(), event.amount());
-            // Publish PaymentCompleted
+            outboxRepository.save(OutboxEvent.of("PaymentCompleted", event.orderId()));
         } catch (PaymentException e) {
-            // Publish PaymentFailed → triggers compensating action
+            // Publish PaymentFailed durably via the outbox → triggers compensating action
+            outboxRepository.save(OutboxEvent.of("PaymentFailed", event.orderId(), e.getMessage()));
         }
     }
 }

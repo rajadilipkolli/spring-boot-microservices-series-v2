@@ -66,14 +66,15 @@ spec:
           failureThreshold: 20
         lifecycle:
           preStop:
-            exec:
-              command: ["sh", "-c", "sleep 10"]
+            sleep:
+              seconds: 10
         resources:
           requests:
             memory: "512Mi"
             cpu: "250m"
           limits:
             memory: "1Gi"
+      terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

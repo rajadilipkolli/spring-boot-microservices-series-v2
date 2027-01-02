@@ -48,9 +48,6 @@ services:
     image: grafana/otel-lgtm:0.44.0
     extra_hosts: [ 'host.docker.internal:host-gateway' ]
     container_name: grafana-lgtm
-    depends_on:
-      otel-collector:
-        condition: service_started
     environment:
       - OTEL_METRIC_EXPORT_INTERVAL=500
       - ENABLE_LOGS_ALL=true # Enable logs for all components
@@ -68,7 +65,10 @@ services:
     container_name: otel-collector
     command: ["--config=/etc/otel-collector-config.yml"]
     volumes:
-      - ./config/otel-collector-config.yml:/etc/otel-collector-config.yml
+      - ./config/otel-collector-lgtm-config.yml:/etc/otel-collector-config.yml
+    depends_on:
+      grafana-lgtm:
+        condition: service_healthy
     networks:
       - microservice-network
 
@@ -265,7 +265,7 @@ services:
       - OTEL_SERVICE_NAME=naming-server
       - OTEL_RESOURCE_ATTRIBUTES=service.name=naming-server,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
       - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-      - JAVA_TOOL_OPTIONS=-XX:MaxDirectMemorySize=64M
+      - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -XX:MaxDirectMemorySize=64M
     restart: unless-stopped
 
   api-gateway:

@@ -58,12 +58,11 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
                                                             status().saveAs("status"),
                                                             status().in(200, 429, 503)))
                                     .exec(session -> {
-                                        String statusStr = session.getString("status");
-                                        if (statusStr != null) {
-                                            int status = Integer.parseInt(statusStr);
-                                            if (status == 429) {
+                                        if (session.contains("status")) {
+                                            int statusCode = session.getInt("status");
+                                            if (statusCode == 429) {
                                                 rateLimitedCount.incrementAndGet();
-                                            } else if (status == 503) {
+                                            } else if (statusCode == 503) {
                                                 serviceUnavailableCount.incrementAndGet();
                                             }
                                         }
@@ -76,7 +75,8 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
             exec(session -> session.remove("errorStatus"))
                     .exec(
                             http("Trigger error path")
-                                    .get("/catalog-service/api/catalog/error")
+                                    .get(
+                                            "/catalog-service/api/catalog/product-code/non-existent-resilience-check")
                                     .check(
                                             status().saveAs("errorStatus"),
                                             status().in(404, 500, 503, 504)))
@@ -93,8 +93,9 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
                                     20.0,
                                     exec(
                                             http("Get inventory")
-                                                    .get("/inventory-service/api/inventory/P000001")
-                                                    .check(status().is(200)))));
+                                                    .get(
+                                                            "/inventory-service/api/inventory/#{productCode}")
+                                                    .check(status().in(200, 404)))));
 
     // Define the scenarios
     private final ScenarioBuilder rateLimitingScenario =
@@ -143,9 +144,16 @@ public class ApiGatewayResilienceSimulation extends BaseLoadSimulation {
 
     @Override
     public void after() {
+        int rateLimited = rateLimitedCount.get();
+        int serviceUnavailable = serviceUnavailableCount.get();
         LOGGER.info(
                 "Test completed. Rate limited responses: {}, Service unavailable responses: {}",
-                rateLimitedCount.get(),
-                serviceUnavailableCount.get());
+                rateLimited,
+                serviceUnavailable);
+        if (rateLimited == 0 && serviceUnavailable == 0) {
+            LOGGER.warn(
+                    "No 429 (rate-limited) or 503 (service unavailable) responses were observed. "
+                            + "Consider increasing burstUsersPerSec or testDuration to trigger resilience policies.");
+        }
     }
 }

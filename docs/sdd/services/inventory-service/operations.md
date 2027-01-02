@@ -79,11 +79,11 @@ until nc -z kafka 9092; do echo waiting for kafka; sleep 2; done;
 
 ## 3. Observability & Telemetry
 
-- **Metrics & Traces Exporter**:
-  In `application-docker.yml` and Kubernetes `shared-config`, metrics and traces are exported via OTLP:
-  - Metrics URL: `http://grafana-lgtm:4318/v1/metrics` (interval: `10s`)
-  - Traces URL: `http://grafana-lgtm:4318/v1/traces`
-  - Logs URL: `http://grafana-lgtm:4318/v1/logs`
+- **Metrics, Traces & Logs Exporter**:
+  In `application-docker.yml` and Kubernetes `shared-config`, metrics, traces, and logs are exported via OTLP (routed through `otel-collector` to `grafana-lgtm` in `docker-compose.yml` or `tempo`/`prometheus`/`loki` in `docker-compose-tools.yml`):
+  - Metrics URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/metrics` (interval: `10s`)
+  - Traces URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/traces`
+  - Logs URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/logs`
 - **Sampling Probability**: `1.0` (100% of traces captured).
 - **Correlation ID Logging**: SLF4J MDC pattern `[%X{traceId:-},%X{spanId:-}]`.
 

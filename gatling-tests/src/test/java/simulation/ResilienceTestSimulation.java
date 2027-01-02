@@ -4,7 +4,7 @@ import static config.Configuration.CONSTANT_USERS;
 import static config.Configuration.RAMP_DURATION_SECONDS;
 import static config.Configuration.SLA_RESILIENCE_P95_MS;
 import static config.Configuration.TEST_DURATION_SECONDS;
-import static data.Feeders.validProductFeeder;
+import static data.Feeders.productCreationFeeder;
 import static io.gatling.javaapi.core.CoreDsl.StringBody;
 import static io.gatling.javaapi.core.CoreDsl.constantUsersPerSec;
 import static io.gatling.javaapi.core.CoreDsl.exec;
@@ -73,12 +73,11 @@ public class ResilienceTestSimulation extends BaseLoadSimulation {
                                                     status().in(200, 429, 503)
                                                             .saveAs("responseStatus")))
                                     .exec(session -> {
-                                        String statusStr = session.getString("responseStatus");
-                                        if (statusStr != null) {
-                                            int status = Integer.parseInt(statusStr);
-                                            if (status == 429) {
+                                        if (session.contains("responseStatus")) {
+                                            int statusCode = session.getInt("responseStatus");
+                                            if (statusCode == 429) {
                                                 rateLimitedCount.incrementAndGet();
-                                            } else if (status == 503) {
+                                            } else if (statusCode == 503) {
                                                 serviceUnavailableCount.incrementAndGet();
                                             }
                                         }
@@ -87,7 +86,7 @@ public class ResilienceTestSimulation extends BaseLoadSimulation {
 
     ScenarioBuilder resilienceScenario =
             scenario("Resilience Test Workflow")
-                    .feed(validProductFeeder())
+                    .feed(productCreationFeeder())
                     .randomSwitch()
                     .on(
                             new Choice.WithWeight(40.0, ScenarioBuilders.createProductChain()),
@@ -125,9 +124,16 @@ public class ResilienceTestSimulation extends BaseLoadSimulation {
 
     @Override
     public void after() {
+        int rateLimited = rateLimitedCount.get();
+        int serviceUnavailable = serviceUnavailableCount.get();
         LOGGER.info(
                 "Resilience Test completed. Rate limited responses: {}, Service unavailable responses: {}",
-                rateLimitedCount.get(),
-                serviceUnavailableCount.get());
+                rateLimited,
+                serviceUnavailable);
+        if (rateLimited == 0 && serviceUnavailable == 0) {
+            LOGGER.warn(
+                    "No 429 (rate-limited) or 503 (service unavailable) responses were observed. "
+                            + "Consider increasing constantUsers or testDuration to trigger resilience policies.");
+        }
     }
 }

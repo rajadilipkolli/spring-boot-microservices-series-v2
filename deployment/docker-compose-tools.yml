@@ -179,6 +179,8 @@ services:
     depends_on:
       postgresql:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     deploy:
       resources:
         limits:
@@ -268,13 +270,16 @@ services:
         condition: service_started
       tempo:
         condition: service_healthy
+      otel-collector:
+        condition: service_started
     environment:
+    - SPRING_PROFILES_ACTIVE=docker
     - SPRING_CONFIG_IMPORT=configserver:http://dockerUser:dockerSecret@config-server:8888/
     - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
     - OTEL_SERVICE_NAME=naming-server
     - OTEL_RESOURCE_ATTRIBUTES=service.name=naming-server,service.version=0.0.1-SNAPSHOT,service.namespace=retail-store,deployment.environment=local
     - OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true
-    - JAVA_TOOL_OPTIONS=-XX:MaxDirectMemorySize=64M
+    - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -XX:MaxDirectMemorySize=64M
     restart: unless-stopped
 
   api-gateway:
@@ -693,7 +698,9 @@ services:
     networks:
     - microservice-network
     depends_on:
-      grafana:
+      tempo:
+        condition: service_healthy
+      loki:
         condition: service_started
 
   alertmanager:

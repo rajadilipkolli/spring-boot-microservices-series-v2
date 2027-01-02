@@ -189,7 +189,7 @@ public class ProductGeneratorService {
      */
     public Mono<Boolean> generateAndSaveProducts(String idempotencyKey, Integer batchSize) {
         return generateProducts(idempotencyKey, batchSize)
-                .flatMap(productService::saveProduct, 16)
+                .flatMap(productService::saveProduct, 4)
                 .then(Mono.just(Boolean.TRUE));
     }
 

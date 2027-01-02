@@ -26,7 +26,7 @@ spec:
       labels:
         app: config-server
     spec:
-      terminationGracePeriodSeconds: 40
+      terminationGracePeriodSeconds: 45
       containers:
       - env:
         - name: SPRING_PROFILES_ACTIVE
@@ -58,11 +58,8 @@ spec:
         image: dockertmt/mmv2-config-server:0.0.1-SNAPSHOT
         lifecycle:
           preStop:
-            exec:
-              command:
-              - sh
-              - -c
-              - sleep 10
+            sleep:
+              seconds: 10
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness

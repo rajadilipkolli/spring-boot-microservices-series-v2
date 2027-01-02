@@ -46,7 +46,7 @@ public class Book {
 @Override
 public boolean equals(Object o) {
     if (this == o) return true;
-    return o instanceof Order other && id != null && id.equals(other.id);
+    return o instanceof Order other && getId() != null && getId().equals(other.getId());
 }
 
 @Override
@@ -169,7 +169,7 @@ public class Customer {
 
 // Custom column name
 @Entity
-@SoftDelete(columnName = "is_active", converter = NumericBooleanConverter.class)
+@SoftDelete(columnName = "is_active", strategy = SoftDeleteType.ACTIVE, converter = NumericBooleanConverter.class)
 public class Product {
     // ...
 }

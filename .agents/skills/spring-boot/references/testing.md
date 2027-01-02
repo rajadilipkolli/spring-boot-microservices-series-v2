@@ -132,7 +132,8 @@ class UserIntegrationTest {
 
         // When & Then
         restTestClient.post()
-            .uri("/api/v1/users")
+            .uri("/api/users")
+            .headers(headers -> headers.setBearerAuth(adminToken))
             .contentType(MediaType.APPLICATION_JSON)
             .body(request)
             .exchange()
@@ -158,7 +159,8 @@ class UserIntegrationTest {
 
         // When & Then
         restTestClient.post()
-            .uri("/api/v1/users")
+            .uri("/api/users")
+            .headers(headers -> headers.setBearerAuth(adminToken))
             .contentType(MediaType.APPLICATION_JSON)
             .body(request)
             .exchange()
@@ -355,25 +357,15 @@ class UserServiceIntegrationTest {
 
     private final UserService userService;
     private final UserRepository userRepository;
-    private final Flyway flyway;
 
-    UserServiceIntegrationTest(UserService userService, UserRepository userRepository, Flyway flyway) {
+    UserServiceIntegrationTest(UserService userService, UserRepository userRepository) {
         this.userService = userService;
         this.userRepository = userRepository;
-        this.flyway = flyway;
     }
 
     @BeforeEach
     void setUp() {
         userRepository.deleteAll();
-    }
-
-    @Test
-    @DisplayName("Should apply all Flyway migrations")
-    void migrationsApplied() {
-        // Only when the app uses Flyway: migrations ran and Hibernate validated the schema
-        assertThat(flyway.info().current()).isNotNull();
-        assertThat(flyway.info().pending()).isEmpty();
     }
 
     @Test
@@ -623,7 +615,7 @@ With `style: hexagonal`, an `ArchitectureTest` enforces the layer boundaries. De
 - Mock external dependencies, use real DB with Testcontainers
 - Achieve 85%+ code coverage
 - Test happy path and edge cases
-- Use @Transactional for test data cleanup
+- Use `@Transactional` rollback only for work performed in the test transaction; use explicit cleanup (`@BeforeEach` / `deleteAll()`) for HTTP integration tests with `RANDOM_PORT` since server-side requests commit in a separate transaction
 - Separate unit tests from integration tests
 - Use parameterized tests for multiple scenarios
 - Test security rules and validation
