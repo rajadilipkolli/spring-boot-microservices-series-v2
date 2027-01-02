@@ -79,13 +79,21 @@ spec:
         readinessProbe:
           initialDelaySeconds: 10
           periodSeconds: 10
+          timeoutSeconds: 5
+          tcpSocket:
+            port: 9092
+        livenessProbe:
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 5
           tcpSocket:
             port: 9092
         resources:
           limits:
-            cpu: 1000m
+            memory: 1Gi
           requests:
             cpu: 200m
+            memory: 512Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

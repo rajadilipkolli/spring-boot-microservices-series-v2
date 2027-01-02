@@ -23,7 +23,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
 /**
- * Shared base exception handler for servlet-based microservices returning RFC 7807 {@link
+ * Shared base exception handler for servlet-based microservices returning RFC 9457 {@link
  * ProblemDetail} responses.
  */
 public abstract class AbstractServletExceptionHandler {
@@ -41,6 +41,8 @@ public abstract class AbstractServletExceptionHandler {
             URI.create("https://api.microservices.com/errors/invalid-request");
     protected static final URI SERVICE_UNAVAILABLE_ERROR_TYPE =
             URI.create("https://api.microservices.com/errors/service-unavailable");
+    protected static final URI INTERNAL_ERROR_TYPE =
+            URI.create("https://api.microservices.com/errors/internal-error");
 
     /** Returns HTTP 400 problem details with field violations sorted by field name. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -56,7 +58,8 @@ public abstract class AbstractServletExceptionHandler {
                                         fieldError.getObjectName(),
                                         fieldError.getField(),
                                         fieldError.getRejectedValue(),
-                                        Objects.requireNonNull(fieldError.getDefaultMessage())))
+                                        Objects.requireNonNullElse(
+                                                fieldError.getDefaultMessage(), "Invalid value")))
                         .sorted(
                                 Comparator.comparing(
                                         ApiValidationError::field,
@@ -91,10 +94,11 @@ public abstract class AbstractServletExceptionHandler {
     public ResponseEntity<@NonNull ProblemDetail> handleGenericException(Exception ex) {
         log.error("Unexpected error occurred: ", ex);
         ProblemDetail problemDetail =
-                ProblemDetail.forStatusAndDetail(
-                        HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
-        problemDetail.setTitle("Internal Server Error");
-        problemDetail.setProperty("timestamp", Instant.now());
+                buildProblemDetail(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "An unexpected error occurred",
+                        "Internal Server Error",
+                        INTERNAL_ERROR_TYPE);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problemDetail);
     }
 

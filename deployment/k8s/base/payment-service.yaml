@@ -26,6 +26,7 @@ spec:
       labels:
         app: payment-service
     spec:
+      terminationGracePeriodSeconds: 40
       containers:
       - env:
         - name: CONFIG_SERVER_USR
@@ -78,12 +79,19 @@ spec:
         - configMapRef:
             name: shared-config
         image: dockertmt/mmv2-payment-service:0.0.1-SNAPSHOT
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - sleep 10
         livenessProbe:
           httpGet:
             path: /payment-service/actuator/health/liveness
             port: 18085
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         name: payment-service
         ports:
         - containerPort: 18085
@@ -91,11 +99,10 @@ spec:
           httpGet:
             path: /payment-service/actuator/health/readiness
             port: 18085
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 1400Mi
           requests:
             cpu: 200m
@@ -112,6 +119,7 @@ spec:
             path: /payment-service/actuator/health/liveness
             port: 18085
           periodSeconds: 10
+          timeoutSeconds: 5
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume

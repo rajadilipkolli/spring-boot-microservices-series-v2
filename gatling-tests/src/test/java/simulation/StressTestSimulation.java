@@ -20,6 +20,7 @@ import static io.gatling.javaapi.core.CoreDsl.slo;
 import static io.gatling.javaapi.http.HttpDsl.http;
 import static io.gatling.javaapi.http.HttpDsl.status;
 
+import io.gatling.javaapi.core.ChainBuilder;
 import io.gatling.javaapi.core.Choice;
 import io.gatling.javaapi.core.ScenarioBuilder;
 import io.gatling.javaapi.core.Slo;
@@ -71,6 +72,20 @@ public class StressTestSimulation extends BaseLoadSimulation {
         };
     }
 
+    private static ChainBuilder browseAndPickRandomProduct() {
+        return exec(session -> session.remove("productCode"))
+                .exec(
+                        http("Browse catalog")
+                                .get("/catalog-service/api/catalog?limit=20")
+                                .check(status().is(200))
+                                .check(
+                                        jsonPath("$.data[*].productCode")
+                                                .findRandom()
+                                                .optional()
+                                                .saveAs("productCode")))
+                .exitHereIfFailed();
+    }
+
     // Set up the simulation
     public StressTestSimulation() {
         LOGGER.info("Starting StressTestSimulation with 3-phase injection profile");
@@ -86,20 +101,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                 new Choice.WithWeight(30.0, ScenarioBuilders.searchChain()),
                                 new Choice.WithWeight(
                                         15.0,
-                                        exec(session -> session.remove("productCode"))
-                                                .exec(
-                                                        http("Browse catalog")
-                                                                .get(
-                                                                        "/catalog-service/api/catalog?limit=20")
-                                                                .check(status().is(200))
-                                                                .check(
-                                                                        jsonPath(
-                                                                                        "$.data[*].productCode")
-                                                                                .findRandom()
-                                                                                .optional()
-                                                                                .saveAs(
-                                                                                        "productCode")))
-                                                .exitHereIfFailed()
+                                        browseAndPickRandomProduct()
                                                 .exec(
                                                         doIf(session ->
                                                                         session.contains(
@@ -109,20 +111,7 @@ public class StressTestSimulation extends BaseLoadSimulation {
                                                                                 .getProductChain()))),
                                 new Choice.WithWeight(
                                         15.0,
-                                        exec(session -> session.remove("productCode"))
-                                                .exec(
-                                                        http("Browse catalog")
-                                                                .get(
-                                                                        "/catalog-service/api/catalog?limit=20")
-                                                                .check(status().is(200))
-                                                                .check(
-                                                                        jsonPath(
-                                                                                        "$.data[*].productCode")
-                                                                                .findRandom()
-                                                                                .optional()
-                                                                                .saveAs(
-                                                                                        "productCode")))
-                                                .exitHereIfFailed()
+                                        browseAndPickRandomProduct()
                                                 .exec(
                                                         doIf(session ->
                                                                         session.contains(

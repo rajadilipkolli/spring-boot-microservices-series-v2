@@ -86,7 +86,7 @@ jobs:
       - name: Start Services via Docker Compose
         run: |
           echo "Starting services using compose file: $COMPOSE_FILE"
-          docker compose -f "$COMPOSE_FILE" --profile terraform up -d
+          docker compose -f "$COMPOSE_FILE" up -d
 
       - name: Wait for Services to be Ready
         run: |
@@ -200,4 +200,4 @@ jobs:
         if: always()
         run: |
           echo "Stopping services for compose file: $COMPOSE_FILE"
-          docker compose -f "$COMPOSE_FILE" --profile terraform down -v --remove-orphans
+          docker compose -f "$COMPOSE_FILE" down -v --remove-orphans

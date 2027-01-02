@@ -116,14 +116,14 @@ patches:
         name: https-443
         port: 443
         targetPort: 8443
-# Keep CPU requests lean so all services + operators schedule cleanly on a 4 vCPU Kind node.
+# Set CPU requests high enough for stable HPA utilization calculations (75% of 200m = 150m).
 - target:
     kind: Deployment
     name: "^(api-gateway|catalog-service|config-server|inventory-service|order-service|payment-service|retail-store-webapp|service-registry)$"
   patch: |-
     - op: replace
       path: /spec/template/spec/containers/0/resources/requests/cpu
-      value: "50m"
+      value: "200m"
 
 - target:
     kind: StatefulSet

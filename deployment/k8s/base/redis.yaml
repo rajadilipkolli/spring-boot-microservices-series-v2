@@ -43,9 +43,17 @@ spec:
             - ping
           initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          exec:
+            command:
+            - redis-cli
+            - ping
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 512Mi
           requests:
             cpu: 50m

@@ -45,17 +45,34 @@ spec:
           exec:
             command:
             - pg_isready
+            - -h
+            - 127.0.0.1
             - -U
             - appuser
             - -d
             - appdb
           initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          exec:
+            command:
+            - pg_isready
+            - -h
+            - 127.0.0.1
+            - -U
+            - appuser
+            - -d
+            - appdb
+          initialDelaySeconds: 20
+          periodSeconds: 20
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
+            memory: 1Gi
           requests:
             cpu: 200m
+            memory: 256Mi
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

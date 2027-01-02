@@ -77,6 +77,8 @@ spec:
           value: keycloak
         - name: OTEL_RESOURCE_ATTRIBUTES
           value: service.name=keycloak,service.version=0.0.1-SNAPSHOT
+        - name: JAVA_OPTS_APPEND
+          value: -XX:MaxRAMPercentage=75.0
         image: quay.io/keycloak/keycloak:26.8.4
         name: keycloak
         ports:
@@ -88,9 +90,16 @@ spec:
             port: 9000
           initialDelaySeconds: 10
           periodSeconds: 10
+          timeoutSeconds: 5
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 9000
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 1400Mi
           requests:
             cpu: 200m

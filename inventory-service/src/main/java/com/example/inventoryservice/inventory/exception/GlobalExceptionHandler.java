@@ -5,6 +5,7 @@
 
 package com.example.inventoryservice.inventory.exception;
 
+import com.example.common.logging.LogSanitizer;
 import com.example.common.web.AbstractServletExceptionHandler;
 import jakarta.validation.ConstraintViolationException;
 import java.net.URI;
@@ -69,7 +70,7 @@ class GlobalExceptionHandler extends AbstractServletExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<@NonNull ProblemDetail> handleHttpMessageNotReadable(
             HttpMessageNotReadableException ex) {
-        log.warn("Bad request: {}", ex.getMessage());
+        log.warn("Bad request: {}", LogSanitizer.sanitizeException(ex));
         ProblemDetail problemDetail =
                 buildProblemDetail(
                         HttpStatus.BAD_REQUEST,
@@ -87,9 +88,10 @@ class GlobalExceptionHandler extends AbstractServletExceptionHandler {
     })
     public ResponseEntity<@NonNull ProblemDetail> handleMissingRequestValue(
             MissingRequestValueException ex) {
-        log.warn("Missing request value: {}", ex.getMessage());
+        String sanitized = LogSanitizer.sanitizeException(ex);
+        log.warn("Missing request value: {}", sanitized);
         ProblemDetail problemDetail =
-                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, sanitized);
         problemDetail.setTitle("Bad Request");
         problemDetail.setProperty("timestamp", Instant.now());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(problemDetail);
@@ -99,7 +101,7 @@ class GlobalExceptionHandler extends AbstractServletExceptionHandler {
     @ExceptionHandler(ProductAlreadyExistsException.class)
     public ResponseEntity<@NonNull ProblemDetail> handleProductAlreadyExistsException(
             ProductAlreadyExistsException ex) {
-        log.warn("Product already exists: {}", ex.getMessage());
+        log.warn("Product already exists: {}", LogSanitizer.sanitizeException(ex));
         ProblemDetail problemDetail = ex.getBody();
         return ResponseEntity.status(ex.getStatusCode()).body(problemDetail);
     }

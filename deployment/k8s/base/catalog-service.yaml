@@ -26,6 +26,7 @@ spec:
       labels:
         app: catalog-service
     spec:
+      terminationGracePeriodSeconds: 40
       containers:
       - env:
         - name: CONFIG_SERVER_USR
@@ -71,7 +72,7 @@ spec:
               key: POSTGRES_PASSWORD
               name: postgres-credentials
         - name: JAVA_TOOL_OPTIONS
-          value: -XX:MaxDirectMemorySize=64m -Xmx400m
+          value: -XX:MaxDirectMemorySize=64m -XX:MaxRAMPercentage=75.0
         - name: APPLICATION_INVENTORY_SERVICE_URL
           value: http://inventory-service:18181/inventory-service
         - name: SPRING_DATA_REDIS_HOST
@@ -84,12 +85,19 @@ spec:
         - configMapRef:
             name: shared-config
         image: dockertmt/mmv2-catalog-service:0.0.1-SNAPSHOT
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - sleep 10
         livenessProbe:
           httpGet:
             path: /catalog-service/actuator/health/liveness
             port: 18080
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         name: catalog-service
         ports:
         - containerPort: 18080
@@ -97,11 +105,10 @@ spec:
           httpGet:
             path: /catalog-service/actuator/health/readiness
             port: 18080
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 1400Mi
           requests:
             cpu: 200m
@@ -118,6 +125,7 @@ spec:
             path: /catalog-service/actuator/health/liveness
             port: 18080
           periodSeconds: 10
+          timeoutSeconds: 5
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume

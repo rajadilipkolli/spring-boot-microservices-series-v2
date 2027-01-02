@@ -26,6 +26,7 @@ spec:
       labels:
         app: service-registry
     spec:
+      terminationGracePeriodSeconds: 40
       containers:
       - env:
         - name: CONFIG_SERVER_USR
@@ -48,12 +49,19 @@ spec:
         - configMapRef:
             name: shared-config
         image: dockertmt/mmv2-service-registry-25:0.0.1-SNAPSHOT
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - sleep 10
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8761
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         name: service-registry
         ports:
         - containerPort: 8761
@@ -61,11 +69,10 @@ spec:
           httpGet:
             path: /actuator/health/readiness
             port: 8761
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 1400Mi
           requests:
             cpu: 200m
@@ -82,6 +89,7 @@ spec:
             path: /actuator/health/liveness
             port: 8761
           periodSeconds: 10
+          timeoutSeconds: 5
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume

@@ -194,10 +194,11 @@ services:
   # Terraform service is the recommended forward-looking path.
   #
   # To use:
-  #   docker compose -f docker-compose-tools.yml --profile terraform up terraform
+  #   docker compose -f docker-compose-tools.yml up terraform
   # ---------------------------------------------------------------------------
   terraform:
     image: dockertmt/mmv2-keycloak-terraform-runner:0.0.1-SNAPSHOT
+    # Runs as root so local bind-mount writes to terraform.tfstate succeed.
     user: "root"
     depends_on:
       keycloak:
@@ -219,6 +220,10 @@ services:
   config-server:
     container_name: config-server
     image: dockertmt/mmv2-config-server:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -245,6 +250,10 @@ services:
   naming-server:
     container_name: naming-server
     image: dockertmt/mmv2-service-registry-25:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -271,6 +280,10 @@ services:
   api-gateway:
     container_name: api-gateway
     image: dockertmt/mmv2-api-gateway:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -308,6 +321,10 @@ services:
   catalog-service:
     container_name: catalog-service
     image: dockertmt/mmv2-catalog-service:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -353,6 +370,10 @@ services:
   inventory-service:
     container_name: inventory-service
     image: dockertmt/mmv2-inventory-service:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -374,7 +395,7 @@ services:
     environment:
       # Note: Enabling Tomcat MBean Registry has a minor impact on memory and startup time (~1-2MB overhead), but is required in Spring Boot 3 to expose Tomcat metrics (tomcat_threads_*, etc) to Micrometer.
     - SERVER_TOMCAT_MBEANREGISTRY_ENABLED=true
-    - SPRING_PROFILES_ACTIVE= docker
+    - SPRING_PROFILES_ACTIVE=docker
     - SPRING_CONFIG_IMPORT=configserver:http://dockerUser:dockerSecret@config-server:8888/
     - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
     - OTEL_SERVICE_NAME=inventory-service
@@ -387,7 +408,7 @@ services:
     - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
     - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
-      -XX:MaxDirectMemorySize=64M -Xmx400m
+      -XX:MaxDirectMemorySize=64M -XX:MaxRAMPercentage=75.0
     volumes:
     - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     restart: unless-stopped
@@ -395,6 +416,10 @@ services:
   order-service:
     container_name: order-service
     image: dockertmt/mmv2-order-service:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -417,7 +442,7 @@ services:
     environment:
       # Note: Enabling Tomcat MBean Registry has a minor impact on memory and startup time (~1-2MB overhead), but is required in Spring Boot 3 to expose Tomcat metrics (tomcat_threads_*, etc) to Micrometer.
     - SERVER_TOMCAT_MBEANREGISTRY_ENABLED=true
-    - SPRING_PROFILES_ACTIVE= docker
+    - SPRING_PROFILES_ACTIVE=docker
     - SPRING_CONFIG_IMPORT=configserver:http://dockerUser:dockerSecret@config-server:8888/
     - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
     - OTEL_SERVICE_NAME=order-service
@@ -438,6 +463,10 @@ services:
   payment-service:
     container_name: payment-service
     image: dockertmt/mmv2-payment-service:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts: ['host.docker.internal:host-gateway']
     deploy:
       resources:
@@ -459,7 +488,7 @@ services:
     environment:
       # Note: Enabling Tomcat MBean Registry has a minor impact on memory and startup time (~1-2MB overhead), but is required in Spring Boot 3 to expose Tomcat metrics (tomcat_threads_*, etc) to Micrometer.
     - SERVER_TOMCAT_MBEANREGISTRY_ENABLED=true
-    - SPRING_PROFILES_ACTIVE= docker
+    - SPRING_PROFILES_ACTIVE=docker
     - SPRING_CONFIG_IMPORT=configserver:http://dockerUser:dockerSecret@config-server:8888/
     - APPLICATION_ORDER_SERVICE_URL=http://order-service:18282/order-service
     - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
@@ -480,6 +509,10 @@ services:
 
   retailstore-webapp:
     image: dockertmt/mmv2-retail-store-webapp:0.0.1-SNAPSHOT
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     container_name: retailstore-webapp
     extra_hosts: ['host.docker.internal:host-gateway']
     environment:
@@ -501,7 +534,7 @@ services:
     - PYROSCOPE_PROFILER_ALLOC=${PYROSCOPE_PROFILER_ALLOC:-512k}
     - PYROSCOPE_PROFILER_LOCK=${PYROSCOPE_PROFILER_LOCK:-10ms}
     - JAVA_TOOL_OPTIONS=-javaagent:/workspace/BOOT-INF/classes/agent/opentelemetry-javaagent.jar -javaagent:/opt/pyroscope/pyroscope.jar
-      -XX:MaxDirectMemorySize=64M -Xmx400m
+      -XX:MaxDirectMemorySize=64M -XX:MaxRAMPercentage=75.0
     volumes:
     - ./config/pyroscope/pyroscope.jar:/opt/pyroscope/pyroscope.jar:ro
     ports:

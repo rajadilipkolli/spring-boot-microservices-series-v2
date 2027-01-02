@@ -13,9 +13,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -148,7 +148,7 @@ public class ProductGeneratorService {
                     new ProductType(
                             "Aromatherapy Essential Oil Diffuser",
                             "Home Goods",
-                            "Quiet ultrasonic %s essential oil diffuser featuring ambient ambient lighting and automatic safety shut-off.",
+                            "Quiet ultrasonic %s essential oil diffuser featuring ambient lighting and automatic safety shut-off.",
                             BigDecimal.valueOf(18.99),
                             BigDecimal.valueOf(59.99)),
                     new ProductType(
@@ -187,10 +187,9 @@ public class ProductGeneratorService {
      * @return true after all saves complete
      * @throws IllegalArgumentException if a supplied batch size is outside the allowed range
      */
-    @Transactional
     public Mono<Boolean> generateAndSaveProducts(String idempotencyKey, Integer batchSize) {
         return generateProducts(idempotencyKey, batchSize)
-                .flatMap(productService::saveProduct)
+                .flatMap(productService::saveProduct, 16)
                 .then(Mono.just(Boolean.TRUE));
     }
 
@@ -203,7 +202,6 @@ public class ProductGeneratorService {
      * @return the generated requests
      * @throws IllegalArgumentException if a supplied batch size is outside the allowed range
      */
-    @Transactional
     public Flux<ProductRequest> generateProducts(String idempotencyKey, Integer batchSize) {
         validateBatchSize(batchSize);
         int resolvedBatchSize = batchSize != null ? batchSize : DEFAULT_GENERATION_BATCH_SIZE;
@@ -213,6 +211,7 @@ public class ProductGeneratorService {
     }
 
     private static String batchCode(String idempotencyKey) {
+        Objects.requireNonNull(idempotencyKey, "idempotencyKey must not be null");
         try {
             return HexFormat.of()
                     .formatHex(

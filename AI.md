@@ -11,13 +11,24 @@ This is a microservices-based system built with:
 - **Observability**: Prometheus, Grafana, OpenTelemetry, and Micrometer.
 
 ## 📜 Development Skills & Playbooks
-To ensure consistency and follow project-specific standards, specialized playbooks are stored in the `.ai/skills/` directory. **Always refer to these files before performing the following tasks:**
+To ensure consistency and follow project-specific standards, skills are stored in `.agents/skills/` (auto-discovered by both Gemini Antigravity and VS Code). **Always refer to the relevant skill before performing a task:**
 
-1.  **Native Hints**: [implement_native_hints.skill.md](./.ai/skills/implement_native_hints.skill.md) – How to register reflection/proxy hints for GraalVM.
-2.  **New Microservice**: [add_new_microservice.skill.md](./.ai/skills/add_new_microservice.skill.md) – Step-by-step scaffolding of a new service.
-3.  **Architecture**: [solve_modulith_violations.skill.md](./.ai/skills/solve_modulith_violations.skill.md) – Resolving Spring Modulith violations.
-4.  **Database**: [manage_database_migration.skill.md](./.ai/skills/manage_database_migration.skill.md) – Using Liquibase across XML/YAML/JSON formats.
-5.  **Kubernetes Deployment**: [add_kubernetes_deployment.skill.md](./.ai/skills/add_kubernetes_deployment.skill.md) – Deploying and validating the stack on Kind with the CI overlay.
+### Core Skills (from `claude-ai-spring-boot`)
+- **Spring Boot**: [spring-boot](./.agents/skills/spring-boot/SKILL.md)
+- **Conventions**: [conventions](./.agents/skills/conventions/SKILL.md)
+- **Modern Java**: [java-modern](./.agents/skills/java-modern/SKILL.md)
+- **JPA Patterns**: [jpa-patterns](./.agents/skills/jpa-patterns/SKILL.md)
+- **Event-Driven / Kafka**: [event-driven](./.agents/skills/event-driven/SKILL.md)
+- **Testing Patterns**: [testing-patterns](./.agents/skills/testing-patterns/SKILL.md)
+- **Logging Patterns**: [logging-patterns](./.agents/skills/logging-patterns/SKILL.md)
+- **Code Quality**: [code-quality](./.agents/skills/code-quality/SKILL.md)
+- **Review Triage**: [review-triage](./.agents/skills/review-triage/SKILL.md)
+
+### Project-Specific Skills
+- **Nullability (JSpecify)**: [jspecify](./.agents/skills/jspecify/SKILL.md)
+
+### Agent Personas
+Reusable role definitions live in `.agents/agents/`: `architect`, `code-reviewer`, `devops-engineer`, `kubernetes-specialist`, `security-engineer`, and `spring-boot-engineer`.
 
 ## 🛠️ Global Constraints
 - **Formatting**: Use Google Java Format (AOSP style) enforced by Spotless.

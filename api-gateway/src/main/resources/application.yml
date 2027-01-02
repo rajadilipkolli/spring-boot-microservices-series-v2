@@ -24,6 +24,7 @@ management:
       mode: full
 server:
   port: 8765
+  shutdown: graceful
 spring:
   application:
     name: api-gateway

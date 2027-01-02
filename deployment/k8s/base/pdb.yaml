@@ -4,7 +4,7 @@ metadata:
   name: api-gateway-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: api-gateway
@@ -15,7 +15,7 @@ metadata:
   name: retail-store-webapp-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: retail-store-webapp
@@ -26,7 +26,7 @@ metadata:
   name: order-service-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: order-service
@@ -37,7 +37,7 @@ metadata:
   name: catalog-service-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: catalog-service
@@ -48,7 +48,7 @@ metadata:
   name: inventory-service-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: inventory-service
@@ -59,7 +59,7 @@ metadata:
   name: payment-service-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: payment-service
@@ -70,7 +70,7 @@ metadata:
   name: config-server-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: config-server
@@ -81,7 +81,7 @@ metadata:
   name: service-registry-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: service-registry
@@ -92,7 +92,7 @@ metadata:
   name: keycloak-pdb
   namespace: retailstore
 spec:
-  minAvailable: 1
+  maxUnavailable: 1
   selector:
     matchLabels:
       app: keycloak
