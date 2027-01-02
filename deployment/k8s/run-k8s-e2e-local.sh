@@ -15,6 +15,7 @@
 #    jobrunr-auth secrets
 # 4. Executes ./deployment/k8s/deploy.sh <overlay> (Envoy Gateway, CRDs,
 #    Cert-Manager, CNPG, ESO, Strimzi Kafka, Vault sync, and rollouts)
+# 4b. Validates the catalog PDB and completes a rollout before API traffic
 # 5. Optional (--chaos): installs Chaos Mesh and runs chaos resilience tests
 # 6. Runs E2E integration tests & consumer group checks against the Gateway
 #    (uses HTTPS + truststore/--cacert for prod)
@@ -266,6 +267,29 @@ fi
 # ---------------------------------------------------------------------------
 echo "=> Step 4: Deploying '${OVERLAY}' Overlay via unified deploy.sh..."
 (cd "$SCRIPT_DIR" && "${BASH:-bash}" ./deploy.sh "$OVERLAY")
+
+# ---------------------------------------------------------------------------
+# 4b. Validate Catalog PDB and Rollout
+# ---------------------------------------------------------------------------
+echo "=> Step 4b: Validating catalog PDB..."
+kubectl get pdb -n "$NAMESPACE" catalog-service-pdb
+min_avail=$(kubectl get pdb -n "$NAMESPACE" catalog-service-pdb -o jsonpath="{.spec.minAvailable}")
+if [ "$min_avail" -ne 1 ]; then
+  echo "PDB minAvailable check failed: expected 1, got $min_avail" >&2
+  exit 1
+fi
+
+# Finish the catalog rollout before the API suite opens gateway connections.
+# Rollout status can report success while the old pod is still terminating.
+echo "=> Validating catalog deployment rollout..."
+catalog_pods=$(kubectl get pods -n "$NAMESPACE" -l app=catalog-service -o name)
+kubectl rollout restart deployment/catalog-service -n "$NAMESPACE"
+kubectl rollout status deployment/catalog-service -n "$NAMESPACE" --timeout=120s
+while IFS= read -r old_catalog_pod; do
+  if [[ -n "$old_catalog_pod" ]]; then
+    kubectl wait --for=delete "$old_catalog_pod" -n "$NAMESPACE" --timeout=120s
+  fi
+done <<< "$catalog_pods"
 
 # ---------------------------------------------------------------------------
 # 5. Optional: Install Chaos Mesh controller & CRDs
@@ -555,24 +579,6 @@ elif [ "$status_disallowed" -eq 0 ]; then
 else
   echo "Disallowed path blocked (nc status: $status_disallowed)."
 fi
-
-# ---------------------------------------------------------------------------
-# 10. Validate PDBs and Node Drain (Mirrors CI: Validate PDBs and Node Drain)
-# ---------------------------------------------------------------------------
-echo "=> Step 10: Validating PDBs..."
-kubectl get pdb -n "$NAMESPACE" catalog-service-pdb
-min_avail=$(kubectl get pdb -n "$NAMESPACE" catalog-service-pdb -o jsonpath="{.spec.minAvailable}")
-if [ "$min_avail" -ne 1 ]; then
-  echo "PDB minAvailable check failed: expected 1, got $min_avail" >&2
-  exit 1
-fi
-
-# ---------------------------------------------------------------------------
-# 11. Validate Rollout Strategy (Mirrors CI: Validate Rollout and Deployment Strategy)
-# ---------------------------------------------------------------------------
-echo "=> Step 11: Validating Rollout Strategy..."
-kubectl rollout restart deployment/catalog-service -n "$NAMESPACE"
-kubectl rollout status deployment/catalog-service -n "$NAMESPACE" --timeout=120s
 
 # ---------------------------------------------------------------------------
 # 12. Validate Ingress Security (prod overlay only)

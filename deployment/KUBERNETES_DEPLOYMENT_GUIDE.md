@@ -331,7 +331,18 @@ The Kubernetes workflow skips container-stop circuit-breaker induction and valid
 - **Keycloak hostname**: Verify `keycloak.local` and `retailstore.local` resolve to the gateway address.
 - **Gateway readiness**: Check the envoy-gateway controller and envoy proxy pods if host requests fail.
 
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:9e3797d8c3b18d77ef213580ddbb928255972a26017d47753b5df8b2269c0f32 -->
+
 ## CI Diagnostics
+
+The Kubernetes E2E runner checks the catalog disruption budget and restarts the
+catalog deployment before sending E2E API traffic. It waits for the rollout and
+for the old catalog pods to be deleted, then runs the Java E2E suite against the
+gateway. The CI Playwright suite uses the same cluster after those checks pass.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 When the workflow fails, download the `k8s-diagnostics` artifact from the failed
 GitHub Actions run (or inspect `k8s-diagnostics/` locally after running
