@@ -191,7 +191,7 @@ jobs:
           name: Start Services via Docker Compose
           no_output_timeout: 15m
           command: |
-            docker compose -f deployment/docker-compose.yml --profile terraform up -d
+            docker compose -f deployment/docker-compose.yml up -d
       - run:
           name: Wait for Services to be Ready
           no_output_timeout: 5m
@@ -406,13 +406,13 @@ jobs:
           no_output_timeout: 15m
           command: |
             mkdir -p deployment/config/pyroscope
-            curl -fSL -o deployment/config/pyroscope/pyroscope.jar \
+            curl --proto '=https' --tlsv1.2 -fSL -o deployment/config/pyroscope/pyroscope.jar \
               https://github.com/grafana/pyroscope-java/releases/latest/download/pyroscope.jar
             cd deployment
             TRACING_PROBABILITY=0.01 OTEL_TRACES_SAMPLER=parentbased_traceidratio OTEL_TRACES_SAMPLER_ARG=0.01 \
               PYROSCOPE_PROFILER_ALLOC="" PYROSCOPE_PROFILER_LOCK="" \
               LOGGING_LEVEL_ROOT=WARN \
-              docker compose -f docker-compose-tools.yml --profile terraform up -d
+              docker compose -f docker-compose-tools.yml up -d
             docker ps -a
       - run:
           name: Run Gatling tests
@@ -567,13 +567,13 @@ jobs:
             python3 ./scripts/extract-baseline.py "${LATEST_HTML}" > ../docs/baselines/main-baseline.json
             git config --local user.email "github-actions[bot]@users.noreply.github.com"
             git config --local user.name "github-actions[bot]"
-            git remote set-url origin "https://${GITHUB_TOKEN}@github.com/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}.git"
             git add ../docs/baselines/main-baseline.json
             if git diff --staged --quiet; then
               echo "Baseline unchanged."
             else
               git commit -m "perf: update performance baseline [skip ci]"
-              git push origin main
+              AUTH_HEADER=$(printf "x-access-token:%s" "${GITHUB_TOKEN}" | base64 -w0)
+              git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH_HEADER}" push origin main
             fi
 
   contract-tests:

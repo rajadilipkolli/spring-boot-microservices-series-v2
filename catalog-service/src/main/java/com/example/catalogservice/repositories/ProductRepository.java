@@ -74,7 +74,12 @@ public interface ProductRepository extends ReactiveCrudRepository<Product, Long>
             """)
     Flux<Product> findActiveCursorPageAfter(long lastId, int limit);
 
-    /** Fetches the first {@code limit} active products matching term via ILIKE ordered by ID. */
+    /**
+     * Fetches the first {@code limit} active products matching term via ILIKE ordered by ID.
+     *
+     * <p>{@code ORDER BY id + 0 ASC} is an intentional PostgreSQL planner hint so the planner uses
+     * the {@code pg_trgm} GIN indexes instead of walking {@code pk_products}.
+     */
     @Query(
             """
             SELECT * FROM products

@@ -1,8 +1,12 @@
 server:
   port: 18181
+  shutdown: graceful
   servlet:
     contextPath: /${spring.application.name}
 spring:
+  mvc:
+    problemdetails:
+      enabled: true
   application:
     name: inventory-service
   liquibase:

@@ -3,7 +3,9 @@ data:
   APP_MULTITENANCY_RLS_ENABLED: 'true'
   CONFIG_SERVER_HOST: config-server
   CONFIG_SERVER_PORT: '8888'
+  SERVER_SHUTDOWN: graceful
   SPRING_CONFIG_IMPORT: configserver:http://config-server:8888/
+  SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE: 25s
   SPRING_PROFILES_ACTIVE: kubernetes
 kind: ConfigMap
 metadata:

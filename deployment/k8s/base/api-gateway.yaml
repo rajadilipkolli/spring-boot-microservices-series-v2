@@ -26,6 +26,7 @@ spec:
       labels:
         app: api-gateway
     spec:
+      terminationGracePeriodSeconds: 40
       containers:
       - env:
         - name: CONFIG_SERVER_USR
@@ -49,7 +50,7 @@ spec:
         - name: SPRING_DATA_REDIS_HOST
           value: redis
         - name: JAVA_TOOL_OPTIONS
-          value: -XX:MaxDirectMemorySize=64m -Xmx400m
+          value: -XX:MaxDirectMemorySize=64m -XX:MaxRAMPercentage=75.0
         - name: OTEL_SERVICE_NAME
           value: api-gateway
         - name: OTEL_RESOURCE_ATTRIBUTES
@@ -58,12 +59,19 @@ spec:
         - configMapRef:
             name: shared-config
         image: dockertmt/mmv2-api-gateway:0.0.1-SNAPSHOT
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - sleep 10
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness
             port: 8765
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         name: api-gateway
         ports:
         - containerPort: 8765
@@ -71,11 +79,10 @@ spec:
           httpGet:
             path: /actuator/health/readiness
             port: 8765
-          initialDelaySeconds: 5
           periodSeconds: 10
+          timeoutSeconds: 5
         resources:
           limits:
-            cpu: 1000m
             memory: 1400Mi
           requests:
             cpu: 200m
@@ -92,6 +99,7 @@ spec:
             path: /actuator/health/liveness
             port: 8765
           periodSeconds: 10
+          timeoutSeconds: 5
         volumeMounts:
         - mountPath: /tmp
           name: tmp-volume
