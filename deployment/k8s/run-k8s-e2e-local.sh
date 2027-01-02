@@ -22,8 +22,6 @@
 # 7. Validates NetworkPolicy and PodDisruptionBudget resources
 # 8. Validates Kafka persistence (StatefulSet for ci, Strimzi pod for prod)
 # 9. Validates NetworkPolicy isolation
-# 10. Validates PodDisruptionBudgets
-# 11. Validates Rollout and Deployment strategy
 # 12. For 'prod' overlay: validates Ingress Security (HTTPS redirect & public
 #     JobRunr isolation returning 404 on public Gateway)
 # 13. Optional (RUN_AUTOSCALING_TEST=true): installs KEDA, applies the
@@ -273,9 +271,9 @@ echo "=> Step 4: Deploying '${OVERLAY}' Overlay via unified deploy.sh..."
 # ---------------------------------------------------------------------------
 echo "=> Step 4b: Validating catalog PDB..."
 kubectl get pdb -n "$NAMESPACE" catalog-service-pdb
-min_avail=$(kubectl get pdb -n "$NAMESPACE" catalog-service-pdb -o jsonpath="{.spec.minAvailable}")
-if [ "$min_avail" -ne 1 ]; then
-  echo "PDB minAvailable check failed: expected 1, got $min_avail" >&2
+max_unavailable=$(kubectl get pdb -n "$NAMESPACE" catalog-service-pdb -o jsonpath='{.spec.maxUnavailable}')
+if [[ "$max_unavailable" != 1 ]]; then
+  echo "PDB maxUnavailable check failed: expected 1, got ${max_unavailable:-<unset>}" >&2
   exit 1
 fi
 
@@ -290,6 +288,39 @@ while IFS= read -r old_catalog_pod; do
     kubectl wait --for=delete "$old_catalog_pod" -n "$NAMESPACE" --timeout=120s
   fi
 done <<< "$catalog_pods"
+
+# Pod deletion does not invalidate Eureka's registry responses or the gateway's
+# local discovery caches. Check the full registry view used by a new gateway.
+catalog_ips=$(kubectl get pods -n "$NAMESPACE" -l app=catalog-service -o json |
+  jq -ce '[.items[].status.podIP | strings] | unique | select(length > 0)')
+registry_pods=$(kubectl get pods -n "$NAMESPACE" -l app=service-registry -o json |
+  jq -er '.items | select(length > 0) | .[].metadata.name')
+echo "=> Waiting for Eureka to advertise only the replacement catalog pods..."
+registry_deadline=$((SECONDS + 120))
+while IFS= read -r registry_pod; do
+  registry_path="/api/v1/namespaces/$NAMESPACE/pods/$registry_pod:8761/proxy/eureka/apps"
+  until MSYS_NO_PATHCONV=1 kubectl get --raw "$registry_path" --request-timeout=5s |
+    jq -e --argjson expected "$catalog_ips" '
+      [.applications.application[] | select(.name == "CATALOG-SERVICE") |
+        .instance[] | select(.status == "UP") | .ipAddr] | unique == $expected
+    ' >/dev/null; do
+    if (( SECONDS >= registry_deadline )); then
+      echo "Eureka pod $registry_pod did not converge to catalog pod IPs $catalog_ips" >&2
+      exit 1
+    fi
+    sleep 2
+  done
+done <<< "$registry_pods"
+
+echo "=> Restarting the API gateway to clear stale discovery data..."
+gateway_pods=$(kubectl get pods -n "$NAMESPACE" -l app=api-gateway -o name)
+kubectl rollout restart deployment/api-gateway -n "$NAMESPACE"
+kubectl rollout status deployment/api-gateway -n "$NAMESPACE" --timeout=120s
+while IFS= read -r old_gateway_pod; do
+  if [[ -n "$old_gateway_pod" ]]; then
+    kubectl wait --for=delete "$old_gateway_pod" -n "$NAMESPACE" --timeout=120s
+  fi
+done <<< "$gateway_pods"
 
 # ---------------------------------------------------------------------------
 # 5. Optional: Install Chaos Mesh controller & CRDs
