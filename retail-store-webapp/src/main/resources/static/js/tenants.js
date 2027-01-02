@@ -94,7 +94,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const response = await window.retailUI.apiFetch('/api/admin/tenants', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(payload),
+                timeoutMs: 60000
             });
             const body = await response.json().catch(() => ({}));
             if (response.ok) {
