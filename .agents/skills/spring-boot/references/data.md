@@ -189,7 +189,7 @@ public class UserService {
     public UserService(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
-    
+
     public Page<User> searchUsers(UserSearchCriteria criteria, Pageable pageable) {
         Specification<User> spec = Specification
             .where(UserSpecifications.hasEmail(criteria.email()))
@@ -228,7 +228,7 @@ public class OrderService {
         this.inventoryService = inventoryService;
         this.notificationService = notificationService;
     }
-    
+
     @Transactional
     public Order createOrder(OrderCreateRequest request) {
         // All operations in single transaction
