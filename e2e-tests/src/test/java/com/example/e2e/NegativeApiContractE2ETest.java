@@ -6,12 +6,9 @@
 package com.example.e2e;
 
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.anyOf;
-import static org.hamcrest.Matchers.is;
 
 import com.example.e2e.auth.KeycloakAuthClient;
 import com.example.e2e.config.E2EConfig;
-import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -24,8 +21,8 @@ class NegativeApiContractE2ETest {
 
     @BeforeAll
     static void setup() {
-        RestAssured.baseURI = E2EConfig.getBaseUrl();
-        userToken = KeycloakAuthClient.getDefaultUserToken();
+        E2EConfig.initRestAssured();
+        userToken = KeycloakAuthClient.getAccessToken();
     }
 
     @Test
@@ -46,7 +43,7 @@ class NegativeApiContractE2ETest {
     }
 
     @Test
-    @DisplayName("Missing order/product/customer returns 404")
+    @DisplayName("Missing order/product returns 404")
     void missingResourcesReturn404() {
         given().header("Authorization", "Bearer " + userToken)
                 .when()
@@ -58,7 +55,7 @@ class NegativeApiContractE2ETest {
                 .when()
                 .get("/catalog-service/api/catalog/product-code/DOES-NOT-EXIST-E2E")
                 .then()
-                .statusCode(anyOf(is(404), is(400)));
+                .statusCode(404);
     }
 
     @Test

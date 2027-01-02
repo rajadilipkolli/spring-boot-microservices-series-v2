@@ -10,7 +10,8 @@ MDC attaches context (request ID, user ID) to every log line in the current thre
 
 ```java
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+// Spring Boot 4.0 registers the server observation filter at HIGHEST_PRECEDENCE + 1.
+@Order(Ordered.HIGHEST_PRECEDENCE + 2)
 public class MdcFilter implements Filter {
 
     @Override
@@ -31,7 +32,8 @@ public class MdcFilter implements Filter {
 
             chain.doFilter(request, response);
         } finally {
-            MDC.clear();
+            MDC.remove("requestId");
+            MDC.remove("clientIp");
         }
     }
 }

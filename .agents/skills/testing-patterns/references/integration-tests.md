@@ -94,8 +94,13 @@ class ProductIntegrationTest {
 // Separate UI-specific test class (requires the Maven build-info goal; public /actuator/info, see conventions)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureRestTestClient
+@Testcontainers(disabledWithoutDocker = true)
 @ActiveProfiles("test")
 class StatusEndpointsIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     private final RestTestClient restTestClient;
     private final BuildProperties buildProperties;

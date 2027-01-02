@@ -25,7 +25,7 @@ sequenceDiagram
         
         ConfigServer->>Security: Configure SecurityFilterChain<br/>(HTTP Basic Auth)
         Security->>Security: Set credentials<br/>(dev-usr/dev-pass)
-        Security->>Security: Disable CSRF<br/>(allow /encrypt, /decrypt)
+        Security->>Security: Exempt encryption POSTs from CSRF
         Security-->>ConfigServer: Security configuration ready
         
         ConfigServer->>Actuator: Enable management endpoints<br/>(exposure.include=*)
@@ -256,7 +256,7 @@ sequenceDiagram
 - **HTTP Basic Auth**: Secure access to configuration endpoints
 - **Property Encryption**: Support for encrypted sensitive properties
 - **Cipher Support**: Automatic encryption/decryption of {cipher} prefixed values
-- **CSRF Disabled**: Allow POST requests to /encrypt and /decrypt endpoints
+- **CSRF**: Exempt POST requests to the default and application/profile encryption endpoints; HTTP Basic authentication still applies.
 
 ### 📁 **Configuration Management**
 - **Multi-Format Support**: YAML and Properties file formats
@@ -295,6 +295,8 @@ config-repository/
 | `/{application}/{profile}/{label}` | GET | Get service configuration | HTTP Basic |
 | `/encrypt` | POST | Encrypt property value | HTTP Basic |
 | `/decrypt` | POST | Decrypt property value | HTTP Basic |
+| `/encrypt/{name}/{profiles}` | POST | Encrypt for an application and profiles | HTTP Basic |
+| `/decrypt/{name}/{profiles}` | POST | Decrypt for an application and profiles | HTTP Basic |
 | `/actuator/health` | GET | Config server health | HTTP Basic |
 | `/actuator/env` | GET | Environment properties | HTTP Basic |
 | `/actuator/refresh` | POST | Refresh configuration | HTTP Basic |

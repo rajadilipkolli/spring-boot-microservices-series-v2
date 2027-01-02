@@ -88,8 +88,7 @@ logging:
   structured:
     format:
       console: ""
-# No structured format = human-readable default
-logging:
+  # No structured format = human-readable default
   pattern:
     console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
 ```

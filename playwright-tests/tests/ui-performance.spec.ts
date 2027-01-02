@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const NAV_BUDGET_MS = Number(process.env.UI_PERF_NAV_BUDGET_MS ?? 5000);
 const TTFB_BUDGET_MS = Number(process.env.UI_PERF_TTFB_BUDGET_MS ?? 2000);
@@ -15,7 +15,7 @@ interface WebVitals {
   cls: number;
 }
 
-async function collectWebVitals(page: import('@playwright/test').Page, path: string): Promise<WebVitals> {
+async function installWebVitalsObserver(page: Page): Promise<void> {
   await page.addInitScript(() => {
     (window as unknown as { __webVitals: { lcp: number | null; cls: number } }).__webVitals = {
       lcp: null,
@@ -45,9 +45,42 @@ async function collectWebVitals(page: import('@playwright/test').Page, path: str
       // CLS not supported in this context
     }
   });
+}
 
-  await page.goto(path, { waitUntil: 'load' });
+const routeContent = {
+  '/products': { api: '/api/products', rows: '.card.product', items: 'data' },
+  '/cart': { api: '/api/cart', rows: '#customer-details tbody tr', items: 'items' },
+  '/orders': { api: '/api/orders', rows: 'tbody tr', items: 'data' },
+  '/inventory': { api: '/api/inventory', rows: '.card.inventory', items: 'data' },
+} as const;
+
+async function collectWebVitals(page: Page, url: URL, content?: (typeof routeContent)[keyof typeof routeContent]): Promise<WebVitals> {
+  const navigation = async () => {
+    const response = await page.goto(url.href, { waitUntil: 'load' });
+    expect(response?.ok(), `Navigation to ${url.pathname} returned ${response?.status()}`).toBe(true);
+    expect(page.url(), `Final URL for ${url.pathname}`).toBe(url.href);
+  };
+
+  if (content) {
+    const [response] = await Promise.all([
+      page.waitForResponse(response => {
+        const apiUrl = new URL(response.url());
+        return apiUrl.origin === url.origin && apiUrl.pathname === content.api
+          && response.request().method() === 'GET';
+      }, { timeout: 15_000 }),
+      navigation(),
+    ]);
+    expect(response.ok(), `${content.api} returned ${response.status()}`).toBe(true);
+    const payload = await response.json();
+    expect(Array.isArray(payload[content.items]), `Expected a list from ${content.api}`).toBe(true);
+    await expect(page.locator(content.rows)).toHaveCount(payload[content.items].length);
+  } else {
+    await navigation();
+  }
+
+  // Allow the paint and layout observers to receive entries for the rendered content.
   await page.waitForTimeout(300);
+  expect(page.url(), `URL while measuring ${url.pathname}`).toBe(url.href);
 
   return page.evaluate(() => {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
@@ -66,8 +99,9 @@ async function collectWebVitals(page: import('@playwright/test').Page, path: str
 
 test.describe('RetailStore UI Performance (Core Web Vitals)', () => {
   for (const path of ['/login', '/registration']) {
-    test(`${path} meets navigation and Core Web Vitals budgets`, async ({ page }, testInfo) => {
-      const vitals = await collectWebVitals(page, path);
+    test(`${path} meets navigation and Core Web Vitals budgets`, async ({ page, baseURL }, testInfo) => {
+      await installWebVitalsObserver(page);
+      const vitals = await collectWebVitals(page, new URL(path, baseURL));
 
       await testInfo.attach(`web-vitals-${path.replaceAll('/', '_') || 'root'}.json`, {
         body: JSON.stringify(vitals, null, 2),
@@ -88,7 +122,7 @@ test.describe('RetailStore UI Performance (Core Web Vitals)', () => {
     });
   }
 
-  test('authenticated pages meet navigation and Core Web Vitals budgets', async ({ page }, testInfo) => {
+  test('authenticated pages meet navigation and Core Web Vitals budgets', async ({ page, baseURL }, testInfo) => {
     const adminUser = process.env.E2E_ADMIN_USER ?? 'retail';
     const adminPass = process.env.E2E_ADMIN_PASS ?? 'demo-throwaway-retail-pass';
 
@@ -99,9 +133,12 @@ test.describe('RetailStore UI Performance (Core Web Vitals)', () => {
     await page.locator('#password').fill(adminPass);
     await page.locator('#kc-login').click();
     await expect(page).toHaveURL(/\/products$/);
+    // Leave the login landing page so its product request cannot satisfy the first measurement.
+    await page.goto('about:blank');
 
-    for (const path of ['/products', '/cart', '/orders', '/inventory']) {
-      const vitals = await collectWebVitals(page, path);
+    await installWebVitalsObserver(page);
+    for (const [path, content] of Object.entries(routeContent)) {
+      const vitals = await collectWebVitals(page, new URL(path, baseURL), content);
       await testInfo.attach(`web-vitals-auth-${path.replaceAll('/', '_')}.json`, {
         body: JSON.stringify(vitals, null, 2),
         contentType: 'application/json',

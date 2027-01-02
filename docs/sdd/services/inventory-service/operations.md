@@ -80,10 +80,8 @@ until nc -z kafka 9092; do echo waiting for kafka; sleep 2; done;
 ## 3. Observability & Telemetry
 
 - **Metrics, Traces & Logs Exporter**:
-  In `application-docker.yml` and Kubernetes `shared-config`, metrics, traces, and logs are exported via OTLP (routed through `otel-collector` to `grafana-lgtm` in `docker-compose.yml` or `tempo`/`prometheus`/`loki` in `docker-compose-tools.yml`):
-  - Metrics URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/metrics` (interval: `10s`)
-  - Traces URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/traces`
-  - Logs URL: `${OTEL_EXPORTER_OTLP_ENDPOINT:http://otel-collector:4318}/v1/logs`
+  Docker Compose attaches the OpenTelemetry Java agent and sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318`. The collector routes metrics, traces, and logs to `grafana-lgtm` in `docker-compose.yml`, or to Prometheus, Tempo, and Loki in `docker-compose-tools.yml`.
+  In Kubernetes, apply the [observability overlay](../../../../deployment/k8s/overlays/observability/kustomization.yaml) to attach the agent and set the OTLP endpoint for inventory-service. The base deployment and its `shared-config` ConfigMap do not configure OTLP export.
 - **Sampling Probability**: `1.0` (100% of traces captured).
 - **Correlation ID Logging**: SLF4J MDC pattern `[%X{traceId:-},%X{spanId:-}]`.
 

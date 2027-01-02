@@ -34,7 +34,7 @@ logging:
 
 # When YOU need to read logs manually:
 # Option 1: Pipe or capture JSON console output for jq
-# java -jar app.jar | tee app.log | jq .
+# java -jar app.jar --spring.main.banner-mode=off | tee app.log | jq .
 # (then later: tail -f app.log | jq .)
 
 # Option 2: Switch profile temporarily
