@@ -148,7 +148,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                     .feed(productCreationFeeder())
                     .exec(assignTenantCustomer())
                     .exec(session -> {
-                        LOGGER.info(">>> Starting Workflow for user: {}", session.userId());
+                        LOGGER.debug(">>> Starting Workflow for user: {}", session.userId());
                         return session;
                     })
                     .exec(createProduct)
@@ -166,7 +166,7 @@ public class CreateProductSimulation extends BaseLoadSimulation {
                     .pause(_ -> randomPause())
                     .exec(createOrder)
                     .exec(session -> {
-                        LOGGER.info(">>> Finished Workflow for user: {}", session.userId());
+                        LOGGER.debug(">>> Finished Workflow for user: {}", session.userId());
                         return session;
                     });
 

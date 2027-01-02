@@ -88,7 +88,7 @@
                     <buildArgs>
                         <arg>-H:-AddAllFileSystemProviders</arg>
                         <arg>--strict-image-heap</arg>
-                        <arg>--initialize-at-build-time=org.bouncycastle,net.i2p.crypto.eddsa.EdDSASecurityProvider</arg>
+                        <arg>--initialize-at-build-time=org.bouncycastle,net.i2p.crypto.eddsa.EdDSASecurityProvider,org.apache.sshd.common.file.root.RootedFileSystemProvider</arg>
                         <arg>--initialize-at-run-time=org.bouncycastle.jcajce.provider.drbg.DRBG$Default,org.bouncycastle.jcajce.provider.drbg.DRBG$NonceAndIV</arg>
                         <arg>-H:IncludeResources=config-repository/.*</arg>
                     </buildArgs>
@@ -139,7 +139,6 @@
             <plugin>
                 <groupId>org.cyclonedx</groupId>
                 <artifactId>cyclonedx-maven-plugin</artifactId>
-                <version>2.9.3</version>
                 <configuration>
                     <schemaVersion>1.6</schemaVersion>
                     <outputFormat>all</outputFormat>

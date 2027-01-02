@@ -26,7 +26,7 @@ spec:
       labels:
         app: catalog-service
     spec:
-      terminationGracePeriodSeconds: 40
+      terminationGracePeriodSeconds: 45
       containers:
       - env:
         - name: CONFIG_SERVER_USR
@@ -87,11 +87,8 @@ spec:
         image: dockertmt/mmv2-catalog-service:0.0.1-SNAPSHOT
         lifecycle:
           preStop:
-            exec:
-              command:
-              - sh
-              - -c
-              - sleep 10
+            sleep:
+              seconds: 10
         livenessProbe:
           httpGet:
             path: /catalog-service/actuator/health/liveness

@@ -83,7 +83,7 @@ class ProductControllerTest {
 ```
 
 - Assert error bodies as Problem Details (`$.status`, `$.errors[*].field`, `$.errors[*].code`), never on `message` texts.
-- With Spring Security in the project, add `@Import(SecurityConfig.class)` and `@WithMockUser`: `@WebMvcTest` does not pick up the `SecurityFilterChain` bean of a `@Configuration` class, and the default chain answers a POST without a CSRF token with 403.
+- With Spring Security in the project, add `@Import(SecurityConfig.class)` and `@WithMockUser`: `@WebMvcTest` does not pick up the `SecurityFilterChain` bean of a `@Configuration` class, and the default chain answers a POST without a CSRF token with 403. When the imported `SecurityConfig` keeps CSRF enabled, add `.with(csrf())` (from `SecurityMockMvcRequestPostProcessors`) to state-changing `POST`/`PUT`/`PATCH`/`DELETE` requests.
 - `@WebMvcTest` creates no repositories or services: every bean the controller injects needs a `@MockitoBean`, including a repository newly added to an existing controller.
 
 ---

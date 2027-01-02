@@ -26,7 +26,7 @@ spec:
       labels:
         app: retail-store-webapp
     spec:
-      terminationGracePeriodSeconds: 40
+      terminationGracePeriodSeconds: 45
       containers:
       - env:
         - name: SERVER_REQUEST_HEADER_FORWARDED_STRATEGY
@@ -68,11 +68,8 @@ spec:
         image: dockertmt/mmv2-retail-store-webapp:0.0.1-SNAPSHOT
         lifecycle:
           preStop:
-            exec:
-              command:
-              - sh
-              - -c
-              - sleep 10
+            sleep:
+              seconds: 10
         livenessProbe:
           httpGet:
             path: /actuator/health/liveness

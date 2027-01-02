@@ -128,7 +128,6 @@
 			<plugin>
 				<groupId>org.cyclonedx</groupId>
 				<artifactId>cyclonedx-maven-plugin</artifactId>
-				<version>2.9.3</version>
 				<configuration>
 					<schemaVersion>1.6</schemaVersion>
 					<outputFormat>all</outputFormat>

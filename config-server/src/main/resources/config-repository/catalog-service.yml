@@ -11,7 +11,7 @@ resilience4j:
         failureRateThreshold: 50
         eventConsumerBufferSize: 10
         recordExceptions:
-          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.reactive.function.client.WebClientResponseException
           - java.util.concurrent.TimeoutException
           - java.io.IOException
         ignoreExceptions:
@@ -42,7 +42,7 @@ resilience4j:
         maxAttempts: 3
         waitDuration: 100
         retryExceptions:
-          - org.springframework.web.client.HttpServerErrorException
+          - org.springframework.web.reactive.function.client.WebClientResponseException
           - java.util.concurrent.TimeoutException
           - java.io.IOException
         ignoreExceptions:
@@ -94,7 +94,7 @@ resilience4j:
   timelimiter:
     configs:
       default:
-        cancelRunningFuture: false
+        cancelRunningFuture: true
         timeoutDuration: 5s
     instances:
       # default:

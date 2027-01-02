@@ -57,3 +57,5 @@ order-service/target/
 
 # Downloaded Pyroscope Java agent JAR
 deployment/config/pyroscope/pyroscope.jar
+/playwright-tests/test-results/
+/playwright-tests/playwright-report/index.html

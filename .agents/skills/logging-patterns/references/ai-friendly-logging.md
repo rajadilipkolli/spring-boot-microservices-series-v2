@@ -33,8 +33,9 @@ logging:
       console: logstash  # Spring Boot 4.x
 
 # When YOU need to read logs manually:
-# Option 1: Use jq
-# tail -f app.log | jq .
+# Option 1: Pipe or capture JSON console output for jq
+# java -jar app.jar --spring.main.banner-mode=off | tee app.log | jq .
+# (then later: tail -f app.log | jq .)
 
 # Option 2: Switch profile temporarily
 # java -jar app.jar --spring.profiles.active=human-logs

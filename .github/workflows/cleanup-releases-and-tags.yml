@@ -34,6 +34,10 @@ jobs:
 
       - name: Delete old GitHub releases (keep latest)
         run: |
+          if ! [[ "${RETAIN_COUNT}" =~ ^[0-9]+$ ]]; then
+            echo "ERROR: retain_count must be a non-negative integer (got '${RETAIN_COUNT}')." >&2
+            exit 1
+          fi
           mapfile -t RELEASES < <(
             gh release list --limit 1000 --json tagName,createdAt \
               --jq 'sort_by(.createdAt) | reverse | .[].tagName'

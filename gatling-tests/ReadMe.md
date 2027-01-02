@@ -98,7 +98,7 @@ The following properties can be customized via Maven system properties. Note tha
   - Product selection for detail and checkout flows queries `/catalog-service/api/catalog?limit=20` directly without calling `updateInventoryChain` on the checkout path (keeping `updateInventoryChain` in the 5% product-creation branch).
   - Global and order-flow SLOs (`Place order`, `Get order status`) enforce `SLA_STRESS_P95_MS` (`3500` ms); catalog, search, product creation/detail, and inventory SLOs enforce `SLA_P95_MS` (`5000` ms).
 - **Baseline Regression Check (`scripts/compare-baseline.sh`)**:
-  - Compares global and per-operation `mean_ms`, `p95_ms`, and `p99_ms` against `docs/baselines/main-baseline.json` (`run-tests.sh` passes a `10.0%` threshold; standalone/CircleCI defaults to `15%`).
+  - Compares global and per-operation `mean_ms`, `p95_ms`, and `p99_ms` against `docs/baselines/main-baseline.json` (`run-tests.sh` defaults to `15%` and accepts a `THRESHOLD` override; standalone/CircleCI defaults to `15%`).
   - Applies a `MIN_DELTA_MS` floor (default `100` ms, 4th argument) so a metric fails only when both percentage increase exceeds the threshold and absolute delta exceeds `MIN_DELTA_MS`.
   - Uses `scripts/extract-baseline.py`, which reads `js/stats.json` (Gatling 3.10+) with `index.html` fallback for Gatling 3.13+/3.17.0 reports (CircleCI diagnostics also parse Gatling 3.17.0 `index.html` SLOs directly).
 

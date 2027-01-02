@@ -7,7 +7,7 @@
         endpoint: 0.0.0.0:4318
 
 processors:
-  batch:
+  batch: {}
   memory_limiter:
     check_interval: 1s
     limit_mib: 1000
@@ -15,20 +15,20 @@ processors:
   resource:
     attributes:
       - key: deployment.environment
-        value: "production"
-        action: insert
+        value: "local"
+        action: upsert
       - key: service.namespace
-        value: "retailstore"
-        action: insert
+        value: "retail-store"
+        action: upsert
 
 exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
   prometheus:
     endpoint: "0.0.0.0:8889"
-  otlphttp/loki:
+  otlp_http/loki:
     endpoint: "http://loki:3100/otlp"
 
 service:
@@ -36,7 +36,7 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlp/tempo]
+      exporters: [otlp_grpc/tempo]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
@@ -44,4 +44,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, batch]
-      exporters: [otlphttp/loki]
+      exporters: [otlp_http/loki]

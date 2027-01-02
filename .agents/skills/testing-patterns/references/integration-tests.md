@@ -19,14 +19,12 @@ class ProductIntegrationTest {
     private final ProductRepository productRepository;
     private final Flyway flyway;
     private final JdbcTemplate jdbc;
-    private final BuildProperties buildProperties;
 
-    ProductIntegrationTest(RestTestClient restTestClient, ProductRepository productRepository, Flyway flyway, JdbcTemplate jdbc, BuildProperties buildProperties) {
+    ProductIntegrationTest(RestTestClient restTestClient, ProductRepository productRepository, Flyway flyway, JdbcTemplate jdbc) {
         this.restTestClient = restTestClient;
         this.productRepository = productRepository;
         this.flyway = flyway;
         this.jdbc = jdbc;
-        this.buildProperties = buildProperties;
     }
 
     @Test
@@ -41,8 +39,9 @@ class ProductIntegrationTest {
     void databaseRejectsNegativePrice() {
         // Migration defines CONSTRAINT ck_products_price CHECK (price >= 0)
         assertThatThrownBy(() -> jdbc.update(
-                "INSERT INTO products (name, price, version) VALUES ('Widget', -1, 0)"))
-            .isInstanceOf(DataIntegrityViolationException.class);
+                "INSERT INTO products (name, price, version, created_at, updated_at) VALUES ('Widget', -1, 0, now(), now())"))
+            .isInstanceOf(DataIntegrityViolationException.class)
+            .hasMessageContaining("ck_products_price");
     }
 
     @BeforeEach
@@ -57,6 +56,7 @@ class ProductIntegrationTest {
         var request = new ProductCreateRequest("Widget", new BigDecimal("10.00"));
         var created = restTestClient.post()
             .uri("/api/v1/products")
+            .headers(headers -> headers.setBearerAuth(token))
             .contentType(MediaType.APPLICATION_JSON)
             .body(request)
             .exchange()
@@ -70,6 +70,7 @@ class ProductIntegrationTest {
         // Read
         restTestClient.get()
             .uri("/api/v1/products/{id}", id)
+            .headers(headers -> headers.setBearerAuth(token))
             .exchange()
             .expectStatus().isOk()
             .expectBody(ProductResponse.class)
@@ -78,16 +79,37 @@ class ProductIntegrationTest {
         // Delete
         restTestClient.delete()
             .uri("/api/v1/products/{id}", id)
+            .headers(headers -> headers.setBearerAuth(token))
             .exchange()
             .expectStatus().isNoContent();
 
         restTestClient.get()
             .uri("/api/v1/products/{id}", id)
+            .headers(headers -> headers.setBearerAuth(token))
             .exchange()
             .expectStatus().isNotFound();
     }
+}
 
-    // Only when the API is built for a UI (public /actuator/info, see conventions)
+// Separate UI-specific test class (requires the Maven build-info goal; public /actuator/info, see conventions)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
+@Testcontainers(disabledWithoutDocker = true)
+@ActiveProfiles("test")
+class StatusEndpointsIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
+
+    private final RestTestClient restTestClient;
+    private final BuildProperties buildProperties;
+
+    StatusEndpointsIntegrationTest(RestTestClient restTestClient, BuildProperties buildProperties) {
+        this.restTestClient = restTestClient;
+        this.buildProperties = buildProperties;
+    }
+
     @Test
     @DisplayName("Health and info are public; other Actuator endpoints are not")
     void statusEndpointsArePublic() {
